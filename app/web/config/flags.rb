@@ -24,8 +24,8 @@ module Html2rss
         auto_source_enabled: Definition.new(
           env_key: 'AUTO_SOURCE_ENABLED', type: :boolean, default: -> { RuntimeEnv.non_production? }
         ),
-        studio_enabled: Definition.new(
-          env_key: 'STUDIO_ENABLED', type: :boolean, default: -> { RuntimeEnv.non_production? }
+        refine_enabled: Definition.new(
+          env_key: 'REFINE_ENABLED', type: :boolean, default: -> { RuntimeEnv.non_production? }
         ),
         config_catalog_enabled: Definition.new(env_key: 'CONFIG_CATALOG_ENABLED', type: :boolean, default: -> { true }),
         feeds_cache_max_size: Definition.new(
@@ -47,7 +47,7 @@ module Html2rss
         )
       }.freeze
       MANAGED_ENV_PREFIXES = %w[
-        AUTO_SOURCE_ CONFIG_CATALOG_ FEEDS_CACHE_ RATE_LIMIT_ RETRY_AFTER_ STUDIO_
+        AUTO_SOURCE_ CONFIG_CATALOG_ FEEDS_CACHE_ RATE_LIMIT_ RETRY_AFTER_ REFINE_
       ].freeze
       KNOWN_ENV_KEYS = Set.new(DEFINITIONS.values.map(&:env_key)).freeze
 
@@ -120,7 +120,7 @@ module Html2rss
 
       # @!method auto_source_enabled?
       #   @return [Boolean]
-      # @!method studio_enabled?
+      # @!method refine_enabled?
       #   @return [Boolean]
       # @!method config_catalog_enabled?
       #   @return [Boolean]
