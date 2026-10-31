@@ -12,7 +12,10 @@ module Html2rss
     #
     # Wire encoding and signature verification are unified inside this class to
     # keep the token lifetime concerns cohesive.
-    FeedToken = Data.define(:username, :url, :expires_at, :signature, :strategy) do
+    FeedToken = Data.define(:username, :url, :expires_at, :signature, :strategy, :selectors) do
+      # @param selectors [Hash{Symbol=>Object}, nil] client-authored selectors covered by the signature
+      def initialize(selectors: nil, **) = super
+
       # @return [Boolean]
       def expired?
         Time.now.to_i > expires_at
@@ -35,10 +38,12 @@ module Html2rss
         # @param username [String]
         # @param url [String]
         # @param strategy [String, nil]
+        # @param selectors [Hash{Symbol=>Object}, nil] validated via {SelectorsDocument.parse}
         # @param expires_in [Integer] seconds (default: 10 years)
         # @return [String, nil] encoded signed token when inputs are valid.
-        def generate(username, url, strategy: nil, expires_in: DEFAULT_EXPIRY)
-          token = Signer.create(username:, url:, strategy:, expires_in:, secret_key: RuntimeEnv.secret_key)
+        def generate(username, url, strategy: nil, selectors: nil, expires_in: DEFAULT_EXPIRY)
+          token = Signer.create(username:, url:, strategy:, selectors:, expires_in:,
+                                secret_key: RuntimeEnv.secret_key)
           token && Codec.encode(token)
         end
 
@@ -100,6 +105,7 @@ module Html2rss
             strategy = token.strategy
             payload = { u: token.username, l: token.url, e: token.expires_at }
             payload[:t] = strategy if strategy
+            payload[:c] = token.selectors if token.selectors
             { p: payload, s: token.signature }
           end
 
@@ -138,8 +144,8 @@ module Html2rss
           # @return [Html2rss::Web::FeedToken]
           def decoded_token(token_data)
             payload, signature = token_data.values_at(:p, :s)
-            username, url, expires_at, strategy = payload.values_at(:u, :l, :e, :t)
-            FeedToken.new(username:, url:, expires_at:, signature:, strategy:)
+            username, url, expires_at, strategy, selectors = payload.values_at(:u, :l, :e, :t, :c)
+            FeedToken.new(username:, url:, expires_at:, signature:, strategy:, selectors:)
           end
 
           # @param token_data [Object]
@@ -147,7 +153,7 @@ module Html2rss
           def valid_token_data?(token_data)
             case token_data
             in { s: String => signature, p: { u: String, l: String, e: Integer } => payload }
-              !signature.empty? && (payload[:t] in nil | String)
+              !signature.empty? && (payload[:t] in nil | String) && (payload[:c] in nil | Hash)
             else
               false
             end
@@ -165,10 +171,12 @@ module Html2rss
           # @param url [String]
           # @param secret_key [String]
           # @param strategy [String, nil]
+          # @param selectors [Hash{Symbol=>Object}, nil]
           # @param expires_in [Integer]
           # @return [Html2rss::Web::FeedToken, nil]
-          def create(username:, url:, secret_key:, strategy: nil, expires_in: DEFAULT_EXPIRY)
-            unsigned = FeedToken.new(username:, url:, expires_at: Time.now.to_i + expires_in, signature: nil, strategy:)
+          def create(username:, url:, secret_key:, strategy: nil, selectors: nil, expires_in: DEFAULT_EXPIRY) # rubocop:disable Metrics/ParameterLists
+            unsigned = FeedToken.new(username:, url:, expires_at: Time.now.to_i + expires_in, signature: nil,
+                                     strategy:, selectors:)
             return unless valid_inputs?(unsigned, secret_key)
 
             unsigned.with(signature: sign(unsigned, secret_key))
@@ -206,6 +214,7 @@ module Html2rss
             strategy = token.strategy
             payload = { username: token.username, url: token.url, expires_at: token.expires_at }
             payload[:strategy] = strategy if strategy
+            payload[:selectors] = token.selectors if token.selectors
             payload
           end
 
@@ -230,7 +239,7 @@ module Html2rss
           # @return [Boolean]
           def valid_inputs?(token, secret_key)
             valid_username?(token.username) && UrlValidator.valid_url?(token.url) && valid_secret_key?(secret_key) &&
-              valid_strategy?(token.strategy)
+              valid_strategy?(token.strategy) && (token.selectors in nil | Hash)
           end
 
           # @param username [Object]

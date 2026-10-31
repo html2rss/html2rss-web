@@ -63,7 +63,7 @@ module Html2rss
           # @param feed_token [Html2rss::Web::FeedToken]
           # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           def build_token_source(feed_request, feed_token)
-            generator_input = token_generator_input(feed_token.url, resolved_strategy(feed_token))
+            generator_input = token_generator_input(feed_token)
             resolved_source(
               source_kind: :token,
               cache_identity: token_cache_identity(feed_request.token),
@@ -139,26 +139,13 @@ module Html2rss
             raise ForbiddenError, 'Access Denied'
           end
 
+          # Re-validates the signed selectors; only reached after the signature verified.
+          #
           # @param feed_token [Html2rss::Web::FeedToken]
-          # @return [String]
-          def resolved_strategy(feed_token)
-            strategy = feed_token.strategy.to_s.strip
-            default = Config.default_strategy_name.to_s
-            return default if strategy.empty? || strategy == default
-            raise BadRequestError, 'Unsupported strategy' unless RequestService.strategy_registered?(strategy)
-
-            strategy
-          end
-
-          # @param url [String]
-          # @param strategy [String]
           # @return [Hash{Symbol=>Object}]
-          def token_generator_input(url, strategy)
-            LocalConfig.global.slice(:stylesheets, :headers).merge(
-              channel: { url: },
-              auto_source: {},
-              strategy: strategy.to_sym
-            )
+          def token_generator_input(feed_token)
+            GeneratorInput.for_token(url: feed_token.url, strategy: feed_token.strategy,
+                                     selectors: SelectorsDocument.parse(feed_token.selectors))
           end
         end
       end
