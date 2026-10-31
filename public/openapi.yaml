@@ -1,5 +1,5 @@
 ---
-openapi: 3.0.3
+openapi: 3.1.0
 info:
   title: html2rss-web API
   version: 1.20.0
@@ -64,8 +64,16 @@ paths:
                             - enabled
                             - access_token_required
                             type: object
+                          refine:
+                            properties:
+                              enabled:
+                                type: boolean
+                            required:
+                            - enabled
+                            type: object
                         required:
                         - feed_creation
+                        - refine
                         - catalog
                         type: object
                     required:
@@ -132,11 +140,13 @@ paths:
                             last_result:
                               properties:
                                 at:
-                                  nullable: true
-                                  type: string
+                                  type:
+                                  - string
+                                  - 'null'
                                 code:
-                                  nullable: true
-                                  type: string
+                                  type:
+                                  - string
+                                  - 'null'
                                 state:
                                   type: string
                               required:
@@ -149,107 +159,125 @@ paths:
                                 defaults:
                                   properties:
                                     blog:
-                                      nullable: true
-                                      type: string
+                                      type:
+                                      - string
+                                      - 'null'
                                     city:
-                                      nullable: true
-                                      type: string
+                                      type:
+                                      - string
+                                      - 'null'
                                     id:
-                                      nullable: true
-                                      type: string
+                                      type:
+                                      - string
+                                      - 'null'
                                     orcid_id:
-                                      nullable: true
-                                      type: string
+                                      type:
+                                      - string
+                                      - 'null'
                                     r:
-                                      nullable: true
-                                      type: string
+                                      type:
+                                      - string
+                                      - 'null'
                                     region:
-                                      nullable: true
-                                      type: string
+                                      type:
+                                      - string
+                                      - 'null'
                                     section:
-                                      nullable: true
-                                      type: string
+                                      type:
+                                      - string
+                                      - 'null'
                                     sort:
-                                      nullable: true
-                                      type: string
+                                      type:
+                                      - string
+                                      - 'null'
                                     user_id:
-                                      nullable: true
-                                      type: string
+                                      type:
+                                      - string
+                                      - 'null'
                                   type: object
                                 schema:
                                   properties:
                                     blog:
-                                      nullable: true
                                       properties:
                                         type:
                                           type: string
                                       required:
                                       - type
-                                      type: object
+                                      type:
+                                      - object
+                                      - 'null'
                                     city:
-                                      nullable: true
                                       properties:
                                         type:
                                           type: string
                                       required:
                                       - type
-                                      type: object
+                                      type:
+                                      - object
+                                      - 'null'
                                     id:
-                                      nullable: true
                                       properties:
                                         type:
                                           type: string
                                       required:
                                       - type
-                                      type: object
+                                      type:
+                                      - object
+                                      - 'null'
                                     orcid_id:
-                                      nullable: true
                                       properties:
                                         type:
                                           type: string
                                       required:
                                       - type
-                                      type: object
+                                      type:
+                                      - object
+                                      - 'null'
                                     r:
-                                      nullable: true
                                       properties:
                                         type:
                                           type: string
                                       required:
                                       - type
-                                      type: object
+                                      type:
+                                      - object
+                                      - 'null'
                                     region:
-                                      nullable: true
                                       properties:
                                         type:
                                           type: string
                                       required:
                                       - type
-                                      type: object
+                                      type:
+                                      - object
+                                      - 'null'
                                     section:
-                                      nullable: true
                                       properties:
                                         type:
                                           type: string
                                       required:
                                       - type
-                                      type: object
+                                      type:
+                                      - object
+                                      - 'null'
                                     sort:
-                                      nullable: true
                                       properties:
                                         type:
                                           type: string
                                       required:
                                       - type
-                                      type: object
+                                      type:
+                                      - object
+                                      - 'null'
                                     user_id:
-                                      nullable: true
                                       properties:
                                         type:
                                           type: string
                                       required:
                                       - type
-                                      type: object
+                                      type:
+                                      - object
+                                      - 'null'
                                   type: object
                               required:
                               - schema
@@ -900,6 +928,105 @@ paths:
       summary: Readiness probe
       tags:
       - Health
+  "/refine/validate":
+    post:
+      description: Validate refine selectors
+      operationId: validateRefineSelectors
+      parameters:
+      - in: header
+        name: Authorization
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                selectors:
+                  properties:
+                    items:
+                      properties:
+                        selector:
+                          type: string
+                      required:
+                      - selector
+                      type: object
+                    title:
+                      properties:
+                        selector:
+                          type: string
+                      required:
+                      - selector
+                      type: object
+                  required:
+                  - items
+                  - title
+                  type: object
+                url:
+                  type: string
+              required:
+              - url
+              - selectors
+              type: object
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    properties:
+                      report:
+                        properties:
+                          issues:
+                            items: {}
+                            type: array
+                          success:
+                            type: boolean
+                        required:
+                        - success
+                        - issues
+                        type: object
+                      selectors:
+                        properties:
+                          items:
+                            properties:
+                              selector:
+                                type: string
+                            required:
+                            - selector
+                            type: object
+                          title:
+                            properties:
+                              selector:
+                                type: string
+                            required:
+                            - selector
+                            type: object
+                        required:
+                        - items
+                        - title
+                        type: object
+                      yaml:
+                        type: string
+                    required:
+                    - report
+                    - selectors
+                    - yaml
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - data
+                type: object
+          description: returns a successful report and exportable YAML
+      security:
+      - BearerAuth: []
+      summary: Validate refine selectors
+      tags:
+      - Refine
   "/strategies":
     get:
       description: List extraction strategies
@@ -968,3 +1095,5 @@ tags:
   description: Feed extraction strategy discovery.
 - name: Feeds
   description: Feed creation and feed rendering operations.
+- name: Refine
+  description: Selector validation, preview and suggestions (REFINE_ENABLED).

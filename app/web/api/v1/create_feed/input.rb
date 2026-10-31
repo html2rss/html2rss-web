@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'json'
-
 module Html2rss
   module Web
     module Api
@@ -10,7 +8,6 @@ module Html2rss
           ##
           # Parses, normalizes and authorizes the client-supplied feed creation input.
           module Input
-            MAX_BODY_BYTES = 64 * 1024
             # Top-level body keys collected into the signed Refine options, see {RefineOptionsDocument}.
             REFINE_OPTION_KEYS = %w[filters auto_source channel].freeze
             HOSTNAME_INPUT_REGEXP = %r{
@@ -24,8 +21,7 @@ module Html2rss
               # @return [FeedMetadata::CreateParams]
               # @raise [BadRequestError, ForbiddenError] on malformed or disallowed input.
               def call(request, account)
-                raise BadRequestError, 'Payload too large' if request.content_length.to_i > MAX_BODY_BYTES
-
+                JsonBody.enforce_limit!(request)
                 params = request_params(request)
                 selectors = validated_selectors(params['selectors'])
                 FeedMetadata::CreateParams.new(url: validated_url(params['url'], account),
@@ -38,26 +34,7 @@ module Html2rss
               def request_params(request)
                 return request.params unless request.env['CONTENT_TYPE'].to_s.include?('application/json')
 
-                request.GET.merge(parsed_json_body(request))
-              end
-
-              def parsed_json_body(request)
-                raw_body = read_limited_body(request)
-                return {} unless raw_body.match?(/\S/)
-
-                case JSON.parse(raw_body)
-                in Hash => parsed then parsed
-                else raise BadRequestError, 'Invalid JSON payload'
-                end
-              rescue JSON::ParserError
-                raise BadRequestError, 'Invalid JSON payload'
-              end
-
-              def read_limited_body(request)
-                request.body.read(MAX_BODY_BYTES + 1).to_s.tap do |raw_body|
-                  request.body.rewind
-                  raise BadRequestError, 'Payload too large' if raw_body.bytesize > MAX_BODY_BYTES
-                end
+                request.GET.merge(JsonBody.object(request))
               end
 
               def validated_url(raw_url, account)
