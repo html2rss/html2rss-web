@@ -363,7 +363,7 @@ registries:
 - **`sync.pin_version` / `sync.max_version`** — fetch a specific tag or reject manifests newer than the cap.
 - **`auto_promote: false`** — default; verified bundles land in `REGISTRY_DATA_ROOT/<id>/.staging/` until `bin/html2rss-web registry promote`.
 - **`allowed_channel_domains`** — optional suffix allowlist enforced when the bundle loads.
-- **`catalog: false`** — private registry: configs are served at `/{registry.id}.rss` but excluded from the public catalog API (privacy for internal feeds).
+- **`catalog: false`** — hides the registry's feeds from `GET /api/v1/configs` only. They stay reachable at `/{registry.id}.rss` for anyone who knows the id; this is not access control.
 - Restrict outbound hosts with `REGISTRY_SYNC_ALLOWED_HOSTS` (comma-separated hostnames).
 
 ### Air-gapped / offline path mount

@@ -94,6 +94,12 @@ When auto-source is not enough, add a single-feed YAML to the built-in `local` r
 html2rss-web registry add path/to/feed.yml
 ```
 
+Registry feeds with `catalog: false` (the `local` default) are only hidden from `GET /api/v1/configs`; they stay reachable at `/<id>.rss`.
+
+### Agent bridge (MCP / CLI)
+
+The html2rss MCP server and CLI `apply save:true` write the validated feed into `HTML2RSS_REGISTRY_DIR`. Point that at the instance's local registry (default `data/registries/local`, inside the `registry-data` volume, `/app/data/registries/local` in compose) and the instance serves the feed at `/<id>.rss` without a restart: the registry index reloads when the bundle manifest mtime changes. The image runs as the `html2rss` user, uid/gid `991`; a host-side writer must create files readable by uid 991 and, to write into the volume, run as or chown to that uid. `POST /api/v1/feeds` is auto-source only and ignores curated selectors, so use this path (or `registry add`) for hand-tuned feeds.
+
 See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/).
 
 ## Migrating from feeds.yml

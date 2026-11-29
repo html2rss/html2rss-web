@@ -81,6 +81,60 @@ RSpec.describe Html2rss::Web::CLI do
         expect(stdout.string).to include('official')
       end
 
+      it 'verifies valid registry bundles', :aggregate_failures do
+        exit_code = described_class.run(
+          ['registry', 'verify', '--registry', 'official', '--dir', 'spec/fixtures/registries/official'],
+          out: stdout,
+          err: stderr
+        )
+        expect(exit_code).to eq(0)
+        expect(stdout.string).to include("Verified registry bundle 'official' (test-fixture)")
+      end
+
+      it 'reports failure on invalid registry verification', :aggregate_failures do
+        exit_code = described_class.run(
+          ['registry', 'verify', '--registry', 'official', '--dir', 'tmp/non-existent'],
+          out: stdout,
+          err: stderr
+        )
+        expect(exit_code).to eq(1)
+        expect(stderr.string).to include('Registry verification failed')
+      end
+
+      it 'handles unknown registry subcommands', :aggregate_failures do
+        exit_code = described_class.run(%w[registry invalid-sub], out: stdout, err: stderr)
+        expect(exit_code).to eq(1)
+        expect(stderr.string).to include('Unknown registry command: "invalid-sub"')
+      end
+    end
+
+    context 'with a path-mode local and a sync-mode official registry' do
+      let(:config) { File.join(Dir.pwd, 'tmp', 'cli-sync-registries.yml') }
+
+      before do
+        FileUtils.mkdir_p(File.dirname(config))
+        File.write(config, {
+          'precedence' => %w[local official],
+          'registries' => {
+            'local' => { 'path' => File.join(Dir.pwd, 'tmp', 'cli-sync-local'), 'catalog' => false },
+            'official' => {
+              'sync' => { 'channel' => 'html2rss-official' }, 'catalog' => true,
+              'public_key_id' => 'test-key', 'public_key' => RegistrySyncTestHelpers::TEST_PUBLIC_KEY
+            }
+          }
+        }.to_yaml)
+        ENV['REGISTRIES_CONFIG'] = config
+        Html2rss::Web::Registry::Config.reload!
+        Html2rss::Web::Registry::Index.reload!
+      end
+
+      after do
+        FileUtils.rm_f(config)
+        ENV['REGISTRIES_CONFIG'] = RegistryTestHelpers::DEFAULT_REGISTRIES_CONFIG
+        Html2rss::Web::Registry::Config.reload!
+        Html2rss::Web::Registry::Index.reload!
+      end
+
       it 'runs registry sync', :aggregate_failures do
         allow(Html2rss::Web::Registry::Sync).to receive_messages(run: nil, cli_exit_code: 0)
 
@@ -93,7 +147,8 @@ RSpec.describe Html2rss::Web::CLI do
         allow(Html2rss::Web::Registry::Sync).to receive_messages(run: nil, cli_exit_code: 0)
 
         expect(described_class.run(%w[registry sync], out: stdout, err: stderr)).to eq(0)
-        expect(Html2rss::Web::Registry::Sync).to have_received(:run).once.with(registry_id: 'official', dry_run: false)
+        expect(Html2rss::Web::Registry::Sync).to have_received(:run).once.with(registry_id: 'official',
+                                                                               dry_run: false)
       end
 
       it 'rejects a path-mode registry id with one line', :aggregate_failures do
@@ -125,32 +180,6 @@ RSpec.describe Html2rss::Web::CLI do
         exit_code = described_class.run(%w[registry promote --registry official], out: stdout, err: stderr)
         expect(exit_code).to eq(0)
         expect(Html2rss::Web::Registry::Sync).to have_received(:promote_staged!).with(registry_id: 'official')
-      end
-
-      it 'verifies valid registry bundles', :aggregate_failures do
-        exit_code = described_class.run(
-          ['registry', 'verify', '--registry', 'official', '--dir', 'spec/fixtures/registries/official'],
-          out: stdout,
-          err: stderr
-        )
-        expect(exit_code).to eq(0)
-        expect(stdout.string).to include("Verified registry bundle 'official' (test-fixture)")
-      end
-
-      it 'reports failure on invalid registry verification', :aggregate_failures do
-        exit_code = described_class.run(
-          ['registry', 'verify', '--registry', 'official', '--dir', 'tmp/non-existent'],
-          out: stdout,
-          err: stderr
-        )
-        expect(exit_code).to eq(1)
-        expect(stderr.string).to include('Registry verification failed')
-      end
-
-      it 'handles unknown registry subcommands', :aggregate_failures do
-        exit_code = described_class.run(%w[registry invalid-sub], out: stdout, err: stderr)
-        expect(exit_code).to eq(1)
-        expect(stderr.string).to include('Unknown registry command: "invalid-sub"')
       end
     end
 
