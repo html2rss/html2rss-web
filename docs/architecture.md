@@ -50,7 +50,7 @@ Requests enter via `Falcon`, dispatch through `config.ru` and `app.rb`, and are 
 
 The `Html2rss::Web::Feeds::SourceResolver` determines where feed configuration comes from based on route target:
 
-- **Static (`target_kind: :static`)**: Pre-defined in a registry bundle (add custom feeds with `html2rss-web registry add`).
+- **Static (`target_kind: :static`)**: Pre-defined in a registry bundle (add custom feeds with `html2rss-web registry add`; migrating an old `config/feeds.yml`: see [README](../README.md#migrating-from-feedsyml)).
 - **Token (`target_kind: :token`)**: Generated from validated feed token payload + `FeedChrome` defaults.
 
 ### 3. Fetching & Rendering

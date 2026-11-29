@@ -42,8 +42,8 @@ module Html2rss
       def run_registry(args, out:, err:) # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity
         case args.first
         when 'status' then registry_status(args[1..] || [], out:)
-        when 'sync' then registry_sync(args[1..] || [])
-        when 'promote' then registry_promote(args[1..] || [])
+        when 'sync' then registry_sync(args[1..] || [], err:)
+        when 'promote' then registry_promote(args[1..] || [], err:)
         when 'verify' then registry_verify(args[1..] || [], out:, err:)
         when 'add' then registry_add(args[1..] || [], out:, err:)
         when 'import-feeds-yml' then registry_import_feeds_yml(args[1..] || [], out:, err:)
@@ -73,8 +73,9 @@ module Html2rss
 
       ##
       # @param args [Array<String>]
+      # @param err [IO]
       # @return [Integer]
-      def registry_sync(args)
+      def registry_sync(args, err:) # rubocop:disable Metrics/MethodLength
         options = { registry_id: nil, dry_run: false }
         OptionParser.new do |opts|
           opts.banner = 'Usage: html2rss-web registry sync [options]'
@@ -86,12 +87,15 @@ module Html2rss
           Registry::Sync.run(registry_id:, dry_run: options[:dry_run])
         end
         Registry::Sync.cli_exit_code
+      rescue Registry::Errors::Error => error
+        registry_failure(error, err:)
       end
 
       ##
       # @param args [Array<String>]
+      # @param err [IO]
       # @return [Integer]
-      def registry_promote(args)
+      def registry_promote(args, err:) # rubocop:disable Metrics/MethodLength
         options = { registry_id: nil }
         OptionParser.new do |opts|
           opts.banner = 'Usage: html2rss-web registry promote [options]'
@@ -102,6 +106,23 @@ module Html2rss
           Registry::Sync.promote_staged!(registry_id:)
         end
         Registry::Sync.cli_exit_code
+      rescue Registry::Errors::Error => error
+        registry_failure(error, err:)
+      end
+
+      ##
+      # One-line failure for sync and promote; signature failures name the remediation.
+      #
+      # @param error [Registry::Errors::Error]
+      # @param err [IO]
+      # @return [Integer]
+      def registry_failure(error, err:)
+        message = error.message
+        if message.match?(/signature|public_key_id/i)
+          message += ' (pin or rotate public_key in config/registries.yml; see README "Registry key rotation")'
+        end
+        err.puts "Registry failed: #{message}"
+        1
       end
 
       ##
@@ -243,9 +264,15 @@ module Html2rss
       # @param registry_id [String, nil]
       # @return [Array<String>]
       def target_registry_ids(registry_id)
-        return Array(registry_id) if registry_id
+        return Registry::Config.precedence.select { Registry::Config.entry(it).mode == :sync } unless registry_id
 
-        Registry::Config.precedence
+        mode = Registry::Config.entry(registry_id)&.mode
+        if mode == :path
+          raise Registry::Errors::ConfigError,
+                "Registry '#{registry_id}' is path mode; it has nothing to sync"
+        end
+
+        [registry_id]
       end
 
       ##
@@ -274,7 +301,8 @@ module Html2rss
       def format_time(value) = value ? value.utc.iso8601 : '-'
 
       private_class_method :run_registry, :registry_status, :registry_sync, :registry_promote,
-                           :registry_verify, :registry_add, :registry_import_feeds_yml, :run_healthcheck, :run_version,
+                           :registry_verify, :registry_add, :registry_import_feeds_yml, :registry_failure,
+                           :run_healthcheck, :run_version,
                            :print_root_help, :print_registry_help, :target_registry_ids,
                            :print_status_table, :format_time
     end

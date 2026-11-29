@@ -49,6 +49,22 @@ The quickstart runs in development mode for evaluation. For permanent or public 
 
    Open `http://localhost:4000/` (or your LAN IP). Paste `HTML2RSS_ACCESS_TOKEN` when the UI asks for it.
 
+### Registry environment
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `REGISTRY_SYNC_INTERVAL_HOURS` | `24` | Background sync interval; `0` disables it (offline). |
+| `REGISTRY_SYNC_ON_BOOT` | `false` | `true` syncs official once at boot. |
+| `REGISTRY_SYNC_INTERVAL_SECONDS` | `86400` | Loop interval of the compose `registry-sync` service. |
+| `REGISTRIES_CONFIG` | `config/registries.yml` | Registry definition file. |
+| `REGISTRY_DATA_ROOT` | `tmp/registry-data` (compose sets `/app/data/registries`, the `registry-data` volume) | Where local, staged and active bundles live (the `registry-data` volume). |
+| `REGISTRY_EMBEDDED_ROOT` | `/app/registries` | Baked-in official bundle. |
+| `REGISTRY_SYNC_ALLOWED_HOSTS` | none | Extra comma-separated hosts allowed for sync downloads. |
+
+### Registry key rotation
+
+Official bundles are verified against the `public_key` pinned in `config/registries.yml`. When `registry sync` reports a signature failure, confirm the new publisher key with the html2rss-configs release notes, replace `public_key` and `public_key_id` in your `registries.yml`, then run `html2rss-web registry sync`. Do not disable verification.
+
 ## Network and reverse proxy
 
 **Compose exposure:** `html2rss-web` publishes `4000:4000` on all interfaces so LAN devices can reach the UI; protect the instance with `HTML2RSS_ACCESS_TOKEN` (demo token only for quickstart). `botasaurus` stays on the Compose network in quickstart, or `127.0.0.1:4010` in production — never all-interfaces. CI enforces this via `bin/compose-contract-verify`.

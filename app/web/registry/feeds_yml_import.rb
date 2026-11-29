@@ -12,7 +12,7 @@ module Html2rss
       # Migrates a pre-registry +config/feeds.yml+ into the +local+ registry bundle.
       #
       # Splits the +feeds:+ map into single-feed YAML, gives each feed a +registry.id+
-      # (kept, else derived like core +Html2rss::Curation::Inventory::FeedId.default+:
+      # (kept, else derived like core +Html2rss::Registry::LocalBundle::FeedId.default+:
       # URL host plus path, lowercased) and a +directory.title+, and keeps the old
       # feed key as +registry.aliases+ so existing feed URLs still resolve. Settings
       # the registry cannot carry (extra accounts, stylesheets, headers) become warnings.
@@ -32,8 +32,9 @@ module Html2rss
             feeds = document[:feeds]
             raise Errors::LoadError, "No feeds: map found in #{path}" unless feeds.is_a?(Hash) && !feeds.empty?
 
-            added = add_feeds!(split(feeds))
-            Result.new(ids: added.ids, path: added.path, warnings: warnings(document))
+            yaml_by_key, skipped = split(feeds)
+            added = add_feeds!(yaml_by_key)
+            Result.new(ids: added.ids, path: added.path, warnings: warnings(document) + alias_warnings(skipped))
           end
 
           ##
@@ -74,9 +75,28 @@ module Html2rss
           end
 
           # @param feeds [Hash{Symbol => Hash}]
-          # @return [Hash{String => String}] old feed key => single-feed YAML
+          # @return [Array(Hash{String => String}, Array<String>)] old feed key => single-feed YAML,
+          #   and the old keys that cannot serve as +registry.aliases+
           def split(feeds)
-            feeds.to_h { |key, feed| [key.to_s, YAML.dump(registered(key.to_s, feed))] }
+            skipped = []
+            yamls = feeds.to_h do |key, feed|
+              skipped << key.to_s unless alias_usable?(key.to_s)
+              [key.to_s, YAML.dump(registered(key.to_s, feed))]
+            end
+            [yamls, skipped]
+          end
+
+          # @param key [String]
+          # @return [Boolean] whether +key+ passes the core +registry.id+ format
+          def alias_usable?(key) = key.match?(Html2rss::Config::Validator::REGISTRY_ID_FORMAT)
+
+          # @param skipped [Array<String>]
+          # @return [Array<String>]
+          def alias_warnings(skipped)
+            return [] if skipped.empty?
+
+            ['Old feed keys not usable as registry aliases (lowercase letters, digits, . _ / - only): ' \
+             "#{skipped.join(', ')}. Their old feed URLs will not resolve; subscribers need the new id."]
           end
 
           # @param key [String]
@@ -97,12 +117,13 @@ module Html2rss
             registry = feed[:registry] || {}
             derived = default_id(feed.dig(:channel, :url))
             id = registry[:id] || (derived.empty? ? key : derived)
-            aliases = registry[:aliases] || (key == id ? [] : [key])
+            aliases = registry[:aliases] || (key == id || !alias_usable?(key) ? [] : [key])
             registry.merge(id:, aliases:)
           end
 
           ##
-          # Mirrors +Html2rss::Curation::Inventory::FeedId.default+ (core, branch brain/t5b).
+          # Mirrors +Html2rss::Registry::LocalBundle::FeedId.default+ (core,
+          # lib/html2rss/registry/local_bundle/feed_id.rb).
           #
           # @param url [String, nil]
           # @return [String] empty when the URL has no host

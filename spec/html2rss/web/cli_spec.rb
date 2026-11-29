@@ -89,6 +89,36 @@ RSpec.describe Html2rss::Web::CLI do
         expect(Html2rss::Web::Registry::Sync).to have_received(:run).with(registry_id: 'official', dry_run: true)
       end
 
+      it 'syncs only sync-mode registries without --registry', :aggregate_failures do
+        allow(Html2rss::Web::Registry::Sync).to receive_messages(run: nil, cli_exit_code: 0)
+
+        expect(described_class.run(%w[registry sync], out: stdout, err: stderr)).to eq(0)
+        expect(Html2rss::Web::Registry::Sync).to have_received(:run).once.with(registry_id: 'official', dry_run: false)
+      end
+
+      it 'rejects a path-mode registry id with one line', :aggregate_failures do
+        expect(described_class.run(%w[registry sync --registry local], out: stdout, err: stderr)).to eq(1)
+        expect(stderr.string.lines.size).to eq(1)
+        expect(stderr.string).to include("Registry 'local' is path mode")
+      end
+
+      it 'turns a sync signature failure into a one-line remediation', :aggregate_failures do
+        allow(Html2rss::Web::Registry::Sync).to receive(:run)
+          .and_raise(Html2rss::Web::Registry::Errors::SyncError, 'bad signature')
+
+        expect(described_class.run(%w[registry sync], out: stdout, err: stderr)).to eq(1)
+        expect(stderr.string).to include('bad signature', 'public_key', 'Registry key rotation')
+        expect(stderr.string.lines.size).to eq(1)
+      end
+
+      it 'turns a promote failure into one line', :aggregate_failures do
+        allow(Html2rss::Web::Registry::Sync).to receive(:promote_staged!)
+          .and_raise(Html2rss::Web::Registry::Errors::SyncError, 'no staged bundle')
+
+        expect(described_class.run(%w[registry promote], out: stdout, err: stderr)).to eq(1)
+        expect(stderr.string).to eq("Registry failed: no staged bundle\n")
+      end
+
       it 'runs registry promote', :aggregate_failures do
         allow(Html2rss::Web::Registry::Sync).to receive_messages(promote_staged!: nil, cli_exit_code: 0)
 
@@ -313,6 +343,14 @@ RSpec.describe Html2rss::Web::CLI do
         with_local_registry do
           expect(run_import(write_legacy("auth: {}\n"))).to eq(1)
           expect(stderr.string).to include('Import failed', 'No feeds')
+        end
+      end
+
+      it 'skips old keys that fail the registry id format and warns', :aggregate_failures do
+        with_local_registry do
+          expect(run_import(write_legacy(legacy_yaml.sub('plain:', '"Bad Key":')))).to eq(0)
+          expect(stderr.string).to include('Bad Key', 'not usable as registry aliases')
+          expect(Html2rss::Web::Registry::Index.current.config_for('example.com/news')).not_to be_nil
         end
       end
 
