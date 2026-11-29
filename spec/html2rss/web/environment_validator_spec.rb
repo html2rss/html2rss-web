@@ -125,6 +125,7 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
 
     it 'fails boot naming each account whose token is a placeholder, without printing the token', :aggregate_failures do
       stub_validation_logging
+      allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true)
       allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return(
         [{ username: 'demo', token: 'CHANGE_ME_DEMO_TOKEN', allowed_urls: [] },
          { username: 'ops', token: 'CHANGE_ME_anything-else-long', allowed_urls: [] },
@@ -261,16 +262,16 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
       expect(Kernel).to have_received(:warn).with('Each account token must be a non-empty string.')
     end
 
-    it 'rejects the placeholder create-feed token even when auto source is disabled' do
+    it 'allows the placeholder create-feed token when auto source is disabled' do
       accounts = [{ username: 'admin', token: 'CHANGE_ME_ADMIN_TOKEN' }]
 
-      expect(run_checked(accounts:, auto_source: false)).to eq(1)
+      expect(run_checked(accounts:, auto_source: false)).to be_nil
     end
 
-    it 'rejects the health-check placeholder on any username' do
+    it 'ignores the health-check placeholder for other usernames' do
       accounts = [{ username: 'other', token: 'CHANGE_ME_HEALTH_CHECK_TOKEN' }]
 
-      expect(run_checked(accounts:)).to eq(1)
+      expect(run_checked(accounts:)).to be_nil
     end
 
     it 'ignores a non-placeholder token on the health-check account' do

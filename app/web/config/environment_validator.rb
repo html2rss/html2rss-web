@@ -123,9 +123,13 @@ module Html2rss
           )
         end
 
+        # Account tokens authorize only feed creation, which requires auto source.
+        #
         # @param accounts [Array<Hash{Symbol=>Object}>]
         # @return [void]
         def validate_placeholder_account_tokens!(accounts)
+          return unless auto_source_enabled?
+
           usernames = accounts.select { |acc| RuntimeEnv.placeholder_token?(acc[:token]) }.map { |acc| acc[:username] }
           return if usernames.empty?
 
