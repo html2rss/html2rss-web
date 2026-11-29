@@ -80,6 +80,25 @@ html2rss-web registry add path/to/feed.yml
 
 See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/).
 
+## Migrating from feeds.yml
+
+Feeds now live in registries (`config/registries.yml`): the `local` registry (yours, wins on conflicts) before `official` (baked into the image, synced in the background). `config/feeds.yml` is no longer read, and the app refuses to boot while that file exists.
+
+1. With the old `feeds.yml` still mounted, import your feeds into the local registry as a one-off (the new image refuses to boot while the file exists):
+
+   ```bash
+   docker compose run --rm html2rss-web html2rss-web registry import-feeds-yml /app/config/feeds.yml
+   ```
+
+   Each feed becomes one YAML with a `registry.id` (kept if set, else the channel URL's host and path, e.g. `example.com/news`) and a `directory.title` (the channel title, else the id). The old feed key is added as `registry.aliases`, so existing `/<key>` feed URLs keep resolving.
+2. Remove the `feeds.yml` bind mount and the file. The local registry lives on the `registry-data` volume (`/app/data/registries`); keep that volume across upgrades.
+3. Read the import warnings:
+   - **Accounts:** only `admin` (`HTML2RSS_ACCESS_TOKEN`) and `health-check` (`HEALTH_CHECK_TOKEN`) exist. Extra accounts and their `allowed_urls` are gone; clients that used them must switch to the admin token or stop.
+   - **Stylesheets and headers:** the instance-wide values are the built-in defaults (`Feeds::FeedChrome`). Custom values do not carry over; add `stylesheets:` or `headers:` to the feed YAMLs that need them.
+4. Offline or air-gapped: set `REGISTRY_SYNC_INTERVAL_HOURS=0` to disable background sync. The image's baked official bundle stays active.
+
+Official feed ids can change between releases; check `html2rss-web registry status` after the upgrade.
+
 ## Development (Docker)
 
 Needs any Docker-compatible engine (Docker Desktop, OrbStack, Colima, Podman); the first `make` builds the image. Run setup, lint, and tests inside the `dev` compose service built from the `dev` stage of the root `Dockerfile`:

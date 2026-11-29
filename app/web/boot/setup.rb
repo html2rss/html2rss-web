@@ -52,6 +52,7 @@ module Html2rss
 
           # @return [void]
           def validate_environment!
+            EnvironmentValidator.validate_no_legacy_feeds_yml!
             EnvironmentValidator.validate_environment!
             EnvironmentValidator.validate_production_security!
             Flags.validate!

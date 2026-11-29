@@ -49,6 +49,24 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
     end
   end
 
+  describe '.validate_no_legacy_feeds_yml!' do
+    it 'passes when no legacy feeds file exists' do
+      allow(File).to receive(:exist?).with('config/feeds.yml').and_return(false)
+
+      expect { described_class.validate_no_legacy_feeds_yml! }.not_to raise_error
+    end
+
+    it 'aborts boot naming the migration command and docs', :aggregate_failures do
+      stub_validation_logging
+      allow(File).to receive(:exist?).with('config/feeds.yml').and_return(true)
+
+      expect { described_class.validate_no_legacy_feeds_yml! }.to raise_error(SystemExit)
+      expect_config_validation('legacy_feeds_yml', 'Unsupported config/feeds.yml found')
+      expect(Kernel).to have_received(:warn).with(%r{registry import-feeds-yml config/feeds\.yml})
+      expect(Kernel).to have_received(:warn).with(/#migrating-from-feedsyml/)
+    end
+  end
+
   describe '.validate_production_security!' do
     it 'logs weak production secret keys before exiting' do
       stub_validation_logging

@@ -6,6 +6,9 @@ module Html2rss
     # Environment validation for html2rss-web
     # Handles validation of environment variables and configuration
     module EnvironmentValidator # rubocop:disable Metrics/ModuleLength
+      LEGACY_FEEDS_FILE = 'config/feeds.yml'
+      MIGRATION_DOCS_URL = 'https://github.com/html2rss/html2rss-web#migrating-from-feedsyml'
+
       # rubocop:disable-next Metrics/ClassLength
       class << self
         ##
@@ -19,6 +22,22 @@ module Html2rss
           else
             show_production_error
           end
+        end
+
+        ##
+        # Refuses to boot while a pre-registry +config/feeds.yml+ exists, because it
+        # would otherwise be ignored and its feeds, accounts and chrome silently lost.
+        # @return [void]
+        def validate_no_legacy_feeds_yml!
+          return unless File.exist?(LEGACY_FEEDS_FILE)
+
+          fail_boot!(
+            'legacy_feeds_yml', "Unsupported #{LEGACY_FEEDS_FILE} found",
+            "ERROR: #{LEGACY_FEEDS_FILE} is no longer read; feeds now live in registries.",
+            "Migrate it: html2rss-web registry import-feeds-yml #{LEGACY_FEEDS_FILE}",
+            'Then remove the file or its bind mount. Extra accounts are not migrated.',
+            "Docs: #{MIGRATION_DOCS_URL}"
+          )
         end
 
         ##

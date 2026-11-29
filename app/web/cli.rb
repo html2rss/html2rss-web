@@ -39,13 +39,14 @@ module Html2rss
       # @param out [IO]
       # @param err [IO]
       # @return [Integer]
-      def run_registry(args, out:, err:) # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength
+      def run_registry(args, out:, err:) # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity
         case args.first
         when 'status' then registry_status(args[1..] || [], out:)
         when 'sync' then registry_sync(args[1..] || [])
         when 'promote' then registry_promote(args[1..] || [])
         when 'verify' then registry_verify(args[1..] || [], out:, err:)
         when 'add' then registry_add(args[1..] || [], out:, err:)
+        when 'import-feeds-yml' then registry_import_feeds_yml(args[1..] || [], out:, err:)
         when '-h', '--help', 'help', nil
           print_registry_help(out:)
           0
@@ -154,6 +155,27 @@ module Html2rss
       end
 
       ##
+      # @param args [Array<String>]
+      # @param out [IO]
+      # @param err [IO]
+      # @return [Integer]
+      def registry_import_feeds_yml(args, out:, err:) # rubocop:disable Metrics/MethodLength
+        path = args.first
+        if path.to_s.strip.empty?
+          err.puts 'Usage: html2rss-web registry import-feeds-yml PATH'
+          return 1
+        end
+
+        result = Registry::FeedsYmlImport.call(path)
+        out.puts "Imported #{result.ids.join(', ')} into local registry at #{result.path}"
+        result.warnings.each { err.puts "WARNING: #{it}" }
+        0
+      rescue StandardError => error
+        err.puts "Import failed: #{error.message}"
+        1
+      end
+
+      ##
       # @param out [IO]
       # @param err [IO]
       # @return [Integer]
@@ -194,6 +216,7 @@ module Html2rss
             registry promote [--registry ID]            Promote verified staged bundle to active
             registry verify [--registry ID] [--dir DIR] Verify registry bundle signature and integrity
             registry add FILE_OR_DIR                    Add feed YAML into the local registry bundle
+            registry import-feeds-yml PATH              Migrate a pre-registry config/feeds.yml into the local registry
             healthcheck                                 Verify container process liveness
             version                                     Print version and runtime information
         HELP
@@ -212,6 +235,7 @@ module Html2rss
             promote   Promote staged verified bundle to active
             verify    Verify bundle signature and file integrity against pinned configuration
             add       Add feed YAML file(s) into the built-in local registry bundle
+            import-feeds-yml  Migrate a pre-registry feeds.yml into the local registry bundle
         HELP
       end
 
@@ -250,7 +274,7 @@ module Html2rss
       def format_time(value) = value ? value.utc.iso8601 : '-'
 
       private_class_method :run_registry, :registry_status, :registry_sync, :registry_promote,
-                           :registry_verify, :registry_add, :run_healthcheck, :run_version,
+                           :registry_verify, :registry_add, :registry_import_feeds_yml, :run_healthcheck, :run_version,
                            :print_root_help, :print_registry_help, :target_registry_ids,
                            :print_status_table, :format_time
     end

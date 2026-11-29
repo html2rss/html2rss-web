@@ -144,6 +144,8 @@ RSpec.describe Html2rss::Web::CLI do
       after do
         FileUtils.rm_rf(local_root)
         FileUtils.rm_f(config_path)
+        FileUtils.rm_f(legacy)
+        FileUtils.rm_f(legacy)
       end
 
       def with_local_registry(&)
@@ -240,6 +242,83 @@ RSpec.describe Html2rss::Web::CLI do
         end
       ensure
         FileUtils.rm_f(feed)
+      end
+
+      def legacy_yaml
+        <<~YAML
+          auth:
+            accounts:
+              - username: admin
+                token: x
+              - username: demo
+                token: y
+                allowed_urls: ["https://example.com"]
+          stylesheets:
+            - href: /custom.xsl
+              media: all
+              type: text/xsl
+          headers:
+            "User-Agent": custom
+          feeds:
+            plain:
+              channel:
+                url: https://Example.com/News/
+                title: Example News
+              selectors: &selectors
+                items:
+                  selector: article
+                title:
+                  selector: h1
+                url:
+                  extractor: href
+            keeps:
+              registry:
+                id: example.com/keeps
+              directory:
+                title: Kept Title
+              channel:
+                url: https://example.com/other
+              selectors: *selectors
+        YAML
+      end
+
+      def legacy = File.join(Dir.pwd, 'tmp', 'cli-legacy-feeds.yml')
+
+      def write_legacy(yaml = legacy_yaml)
+        File.write(legacy, yaml)
+        legacy
+      end
+
+      def run_import(path)
+        described_class.run(['registry', 'import-feeds-yml', path], out: stdout, err: stderr)
+      end
+
+      it 'imports feeds into registry ids with titles and old-key aliases', :aggregate_failures do
+        with_local_registry do
+          expect(run_import(write_legacy)).to eq(0)
+          index = Html2rss::Web::Registry::Index.current
+          expect(index.config_for('plain')).to include(channel: hash_including(title: 'Example News'))
+          expect(index.config_for('example.com/keeps')).to include(directory: hash_including(title: 'Kept Title'))
+        end
+      end
+
+      it 'warns about accounts, stylesheets and headers that were not migrated', :aggregate_failures do
+        with_local_registry do
+          run_import(write_legacy)
+          expect(stderr.string).to include('Accounts not migrated: demo', 'Stylesheets differ', 'Headers differ')
+        end
+      end
+
+      it 'fails when the file has no feeds map', :aggregate_failures do
+        with_local_registry do
+          expect(run_import(write_legacy("auth: {}\n"))).to eq(1)
+          expect(stderr.string).to include('Import failed', 'No feeds')
+        end
+      end
+
+      it 'prints usage without a path', :aggregate_failures do
+        expect(described_class.run(%w[registry import-feeds-yml], out: stdout, err: stderr)).to eq(1)
+        expect(stderr.string).to include('Usage: html2rss-web registry import-feeds-yml PATH')
       end
 
       it 'leaves the previous bundle when a directory add fails', :aggregate_failures do
