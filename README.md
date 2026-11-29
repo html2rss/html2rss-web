@@ -100,6 +100,8 @@ Registry feeds with `catalog: false` (the `local` default) are only hidden from 
 
 The html2rss MCP server and CLI `apply save:true` write the validated feed into `HTML2RSS_REGISTRY_DIR`. Point that at the instance's local registry (default `data/registries/local`, inside the `registry-data` volume, `/app/data/registries/local` in compose) and the instance serves the feed at `/<id>.rss` without a restart: the registry index reloads when the bundle manifest mtime changes. The image runs as the `html2rss` user, uid/gid `991`; a host-side writer must create files readable by uid 991 and, to write into the volume, run as or chown to that uid. `POST /api/v1/feeds` is auto-source only and ignores curated selectors, so use this path (or `registry add`) for hand-tuned feeds.
 
+**Run one writer per instance.** `html2rss-web registry add` installs by swapping in a staged directory, while the agent writer locks `<dir>/.lock` inside the bundle directory. After a swap the two lock different files, so a concurrent save and `registry add` can silently lose one. Until html2rss-web uses the core writer, do not run `registry add` (or `import-feeds-yml`) on an instance whose directory agents save to; use one or the other.
+
 See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/).
 
 ## Migrating from feeds.yml

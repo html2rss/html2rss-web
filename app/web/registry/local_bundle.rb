@@ -30,6 +30,7 @@ module Html2rss
           def add!(source)
             definition = local_definition!
             feeds = load_and_validate_sources!(source)
+            # Planned: replace this swap-install with core LocalBundle#import (shares the core writer's flock).
             install_bundle!(definition.path, feeds)
             Index.reload!
             Result.new(ids: feeds.keys.sort, path: definition.path)
