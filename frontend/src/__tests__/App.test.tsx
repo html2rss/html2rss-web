@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
+import type { FeedCreationError } from '../api/contracts';
 import { App } from '../components/App';
 import { COPY } from '../journey/copy';
 
@@ -17,7 +18,7 @@ vi.mock('../hooks/useApiMetadata', () => ({
 }));
 
 vi.mock('../catalog/useCatalogEntries', () => ({
-  useCatalogEntries: vi.fn(() => []),
+  useCatalogEntries: vi.fn(() => ({ entries: [], starters: [] })),
 }));
 
 import { useAccessToken } from '../session/accessToken';
@@ -29,6 +30,12 @@ const mockUseAccessToken = useAccessToken as any;
 const mockUseApiMetadata = useApiMetadata as any;
 const mockUseFeedCreation = useFeedCreation as any;
 const mockUseCatalogEntries = useCatalogEntries as any;
+
+const catalogHook = (entries: unknown[] = [], starters?: string[]) => ({
+  entries,
+  starters: starters ?? entries.map((entry: any) => entry.id).slice(0, 3),
+});
+
 const mockCreatedFeedResult = {
   feed: {
     id: 'feed-123',
@@ -49,6 +56,7 @@ const mockCreatedFeedResult = {
 async function expectCreateRemountedWithoutErrorChrome() {
   await waitFor(() => {
     expect(screen.queryByText(COPY.createFailedTitle)).not.toBeInTheDocument();
+    expect(screen.queryByText(COPY.createFailedRetryTitle)).not.toBeInTheDocument();
   });
   expect(document.querySelector('.form-shell')).toHaveAttribute('data-state', 'create');
   await waitFor(() => {
@@ -63,13 +71,19 @@ describe('App', () => {
   const mockClearCreationError = vi.fn();
   const mockClearResult = vi.fn();
   const mockRetryPreviewFetch = vi.fn();
+  /** Mirrors useFeedCreation: reject sets error; clearError clears it (App mock was static). */
+  let creationHookError: FeedCreationError | undefined;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    creationHookError = undefined;
     history.replaceState({}, '', 'http://localhost:3000/#/create');
     localStorage.clear();
     mockCreateFeed.mockResolvedValue(mockCreatedFeedResult);
-    mockUseCatalogEntries.mockReturnValue([]);
+    mockClearCreationError.mockImplementation(() => {
+      creationHookError = undefined;
+    });
+    mockUseCatalogEntries.mockReturnValue(catalogHook());
 
     mockUseAccessToken.mockReturnValue({
       token: undefined,
@@ -99,15 +113,22 @@ describe('App', () => {
       error: undefined,
     });
 
-    mockUseFeedCreation.mockReturnValue({
+    mockUseFeedCreation.mockImplementation(() => ({
       isCreating: false,
       result: undefined,
-      error: undefined,
-      createFeed: mockCreateFeed,
+      error: creationHookError,
+      createFeed: async (url: string, token: string) => {
+        try {
+          return await mockCreateFeed(url, token);
+        } catch (error) {
+          creationHookError = error as FeedCreationError;
+          throw error;
+        }
+      },
       clearError: mockClearCreationError,
       clearResult: mockClearResult,
       retryPreviewFetch: mockRetryPreviewFetch,
-    });
+    }));
   });
 
   const creationFailure = {
@@ -148,7 +169,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
 
     await waitFor(() => {
-      expect(screen.getByText(COPY.createFailedTitle)).toBeInTheDocument();
+      expect(screen.getByText(COPY.createFailedRetryTitle)).toBeInTheDocument();
     });
   }
 
@@ -161,6 +182,7 @@ describe('App', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.getByLabelText(COPY.utilities)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.bookmarkletTitle })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.iosShortcutTitle })).toBeInTheDocument();
     expect(document.querySelector('.form-shell')).toHaveAttribute('data-state', 'create');
   });
 
@@ -346,17 +368,128 @@ describe('App', () => {
     expect(mockCreateFeed).not.toHaveBeenCalled();
   });
 
+  const faoStarter = {
+    id: 'fao.org/newsroom',
+    path: '/fao.org/newsroom.rss',
+    title: 'FAO Newsroom',
+    description: 'News and media from the Food and Agriculture Organization.',
+    channelUrl: 'https://www.fao.org/newsroom',
+    parameterDefaults: {},
+    lastResult: { state: 'unknown' },
+  };
+
+  it('shows lean included-feed starters on empty create when creation is enabled', async () => {
+    mockUseCatalogEntries.mockReturnValue(catalogHook([faoStarter], ['fao.org/newsroom']));
+    mockUseAccessToken.mockReturnValue({
+      token: 'session-token',
+      hasToken: true,
+      saveToken: mockSaveToken,
+      clearToken: mockClearToken,
+      isLoading: false,
+      error: undefined,
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'FAO Newsroom' })).toHaveAttribute(
+        'href',
+        '/fao.org/newsroom.rss'
+      );
+    });
+    const starters = screen.getByRole('status');
+    expect(starters.querySelector('.ui-eyebrow')?.textContent).toBe(COPY.feedDirectory);
+    expect(screen.queryByText(COPY.feedDirectoryIntro)).not.toBeInTheDocument();
+    expect(screen.queryByText(COPY.feedDirectoryLearnMore)).not.toBeInTheDocument();
+    expect(document.querySelector('.notice')).toBeNull();
+    expect(screen.getByRole('list', { name: COPY.feedDirectory })).toBeInTheDocument();
+    const directoryLinks = screen.getAllByRole('link', { name: COPY.browseFeedDirectory(1) });
+    expect(directoryLinks).toHaveLength(2);
+    for (const link of directoryLinks) {
+      expect(link).toHaveAttribute(
+        'href',
+        'https://html2rss.github.io/feed-directory/#!url=http%3A%2F%2Flocalhost%3A3000%2F'
+      );
+      expect(link).toHaveClass('utility-link');
+    }
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText(COPY.urlLabel));
+    });
+  });
+
+  it('hides included-feed starters when the URL field is non-empty', async () => {
+    mockUseCatalogEntries.mockReturnValue(catalogHook([faoStarter], ['fao.org/newsroom']));
+    mockUseAccessToken.mockReturnValue({
+      token: 'session-token',
+      hasToken: true,
+      saveToken: mockSaveToken,
+      clearToken: mockClearToken,
+      isLoading: false,
+      error: undefined,
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'FAO Newsroom' })).toBeInTheDocument();
+    });
+
+    fireEvent.input(screen.getByLabelText(COPY.urlLabel), {
+      target: { value: 'example.com/articles' },
+    });
+
+    expect(screen.queryByRole('link', { name: 'FAO Newsroom' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: COPY.feedDirectory })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.browseFeedDirectory(1) })).toHaveAttribute(
+      'href',
+      'https://html2rss.github.io/feed-directory/#!url=http%3A%2F%2Flocalhost%3A3000%2F'
+    );
+  });
+
+  it('hides included-feed starters when catalog find has hits', async () => {
+    mockUseCatalogEntries.mockReturnValue(
+      catalogHook([
+        faoStarter,
+        {
+          id: 'anthropic.com/news',
+          path: '/anthropic.com/news.rss',
+          title: 'Anthropic — News',
+          description: 'Product and research announcements from Anthropic.',
+          channelUrl: 'https://www.anthropic.com/news',
+          parameterDefaults: {},
+          lastResult: { state: 'unknown' },
+        },
+      ])
+    );
+    mockUseAccessToken.mockReturnValue({
+      token: 'session-token',
+      hasToken: true,
+      saveToken: mockSaveToken,
+      clearToken: mockClearToken,
+      isLoading: false,
+      error: undefined,
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'FAO Newsroom' })).toBeInTheDocument();
+    });
+
+    fireEvent.input(screen.getByLabelText(COPY.urlLabel), {
+      target: { value: 'www.anthropic.com/news' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Anthropic — News' })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('link', { name: 'FAO Newsroom' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: COPY.feedDirectory })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.browseFeedDirectory(2) })).toBeInTheDocument();
+  });
+
   it('promotes included feeds when feed creation is disabled', async () => {
-    mockUseCatalogEntries.mockReturnValue([
-      {
-        id: 'microsoft.com/azure-products',
-        path: '/microsoft.com/azure-products.rss',
-        title: 'Azure product updates',
-        description: 'Follow Microsoft Azure product announcements from your own instance.',
-        channelUrl: 'https://azure.microsoft.com/updates',
-        parameterDefaults: {},
-      },
-    ]);
+    mockUseCatalogEntries.mockReturnValue(catalogHook([faoStarter], ['fao.org/newsroom']));
 
     mockUseApiMetadata.mockReturnValue({
       metadata: {
@@ -380,26 +513,35 @@ describe('App', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText(COPY.includedFeedsTitle)).toBeInTheDocument();
+      expect(document.querySelector('.notice__title')?.textContent).toBe(COPY.feedDirectory);
     });
-    expect(screen.getByRole('link', { name: 'Azure product updates' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'FAO Newsroom' })).toHaveAttribute(
       'href',
-      '/microsoft.com/azure-products.rss'
+      '/fao.org/newsroom.rss'
     );
     expect(screen.getByText(COPY.creationDisabled)).toBeInTheDocument();
+    expect(screen.getByText(COPY.feedDirectoryIntro)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.feedDirectoryLearnMore })).toHaveAttribute(
+      'href',
+      'https://html2rss.github.io/web-application/guides/use-the-feed-directory/'
+    );
+    expect(document.querySelector('.notice')).not.toBeNull();
   });
 
   it('suggests included feeds when the URL matches the catalog', async () => {
-    mockUseCatalogEntries.mockReturnValue([
-      {
-        id: 'anthropic.com/news',
-        path: '/anthropic.com/news.rss',
-        title: 'Anthropic — News',
-        description: 'Product and research announcements from Anthropic.',
-        channelUrl: 'https://www.anthropic.com/news',
-        parameterDefaults: {},
-      },
-    ]);
+    mockUseCatalogEntries.mockReturnValue(
+      catalogHook([
+        {
+          id: 'anthropic.com/news',
+          path: '/anthropic.com/news.rss',
+          title: 'Anthropic — News',
+          description: 'Product and research announcements from Anthropic.',
+          channelUrl: 'https://www.anthropic.com/news',
+          parameterDefaults: {},
+          lastResult: { state: 'unknown' },
+        },
+      ])
+    );
 
     render(<App />);
 
@@ -417,24 +559,28 @@ describe('App', () => {
   });
 
   it('lists multiple catalog find hits for a text query including defaults href', async () => {
-    mockUseCatalogEntries.mockReturnValue([
-      {
-        id: 'bbc.com/mundo',
-        path: '/bbc.com/mundo.rss',
-        title: 'BBC — Mundo',
-        description: 'Spanish-language news from BBC Mundo.',
-        channelUrl: 'https://www.bbc.com/mundo',
-        parameterDefaults: {},
-      },
-      {
-        id: 'bbc.co.uk/available_episodes',
-        path: '/bbc.co.uk/available_episodes.rss',
-        title: 'BBC Sounds — Programme episodes',
-        description: 'Available episodes for a BBC programme on Sounds.',
-        channelUrl: 'https://www.bbc.co.uk/programmes/%<id>s/episodes/player',
-        parameterDefaults: { id: 'b006wkfp' },
-      },
-    ]);
+    mockUseCatalogEntries.mockReturnValue(
+      catalogHook([
+        {
+          id: 'bbc.com/mundo',
+          path: '/bbc.com/mundo.rss',
+          title: 'BBC — Mundo',
+          description: 'Spanish-language news from BBC Mundo.',
+          channelUrl: 'https://www.bbc.com/mundo',
+          parameterDefaults: {},
+          lastResult: { state: 'unknown' },
+        },
+        {
+          id: 'bbc.co.uk/available_episodes',
+          path: '/bbc.co.uk/available_episodes.rss',
+          title: 'BBC Sounds — Programme episodes',
+          description: 'Available episodes for a BBC programme on Sounds.',
+          channelUrl: 'https://www.bbc.co.uk/programmes/%<id>s/episodes/player',
+          parameterDefaults: { id: 'b006wkfp' },
+          lastResult: { state: 'unknown' },
+        },
+      ])
+    );
 
     render(<App />);
 
@@ -462,24 +608,28 @@ describe('App', () => {
     const assignSpy = vi.fn();
     vi.stubGlobal('location', { ...location, assign: assignSpy });
 
-    mockUseCatalogEntries.mockReturnValue([
-      {
-        id: 'bbc.com/mundo',
-        path: '/bbc.com/mundo.rss',
-        title: 'BBC — Mundo',
-        description: 'Spanish-language news from BBC Mundo.',
-        channelUrl: 'https://www.bbc.com/mundo',
-        parameterDefaults: {},
-      },
-      {
-        id: 'bbc.co.uk/available_episodes',
-        path: '/bbc.co.uk/available_episodes.rss',
-        title: 'BBC Sounds — Programme episodes',
-        description: 'Available episodes for a BBC programme on Sounds.',
-        channelUrl: 'https://www.bbc.co.uk/programmes/%<id>s/episodes/player',
-        parameterDefaults: { id: 'b006wkfp' },
-      },
-    ]);
+    mockUseCatalogEntries.mockReturnValue(
+      catalogHook([
+        {
+          id: 'bbc.com/mundo',
+          path: '/bbc.com/mundo.rss',
+          title: 'BBC — Mundo',
+          description: 'Spanish-language news from BBC Mundo.',
+          channelUrl: 'https://www.bbc.com/mundo',
+          parameterDefaults: {},
+          lastResult: { state: 'unknown' },
+        },
+        {
+          id: 'bbc.co.uk/available_episodes',
+          path: '/bbc.co.uk/available_episodes.rss',
+          title: 'BBC Sounds — Programme episodes',
+          description: 'Available episodes for a BBC programme on Sounds.',
+          channelUrl: 'https://www.bbc.co.uk/programmes/%<id>s/episodes/player',
+          parameterDefaults: { id: 'b006wkfp' },
+          lastResult: { state: 'unknown' },
+        },
+      ])
+    );
 
     render(<App />);
 
@@ -513,16 +663,19 @@ describe('App', () => {
       error: undefined,
     });
 
-    mockUseCatalogEntries.mockReturnValue([
-      {
-        id: 'bbc.com/mundo',
-        path: '/bbc.com/mundo.rss',
-        title: 'BBC — Mundo',
-        description: 'Spanish-language news from BBC Mundo.',
-        channelUrl: 'https://www.bbc.com/mundo',
-        parameterDefaults: {},
-      },
-    ]);
+    mockUseCatalogEntries.mockReturnValue(
+      catalogHook([
+        {
+          id: 'bbc.com/mundo',
+          path: '/bbc.com/mundo.rss',
+          title: 'BBC — Mundo',
+          description: 'Spanish-language news from BBC Mundo.',
+          channelUrl: 'https://www.bbc.com/mundo',
+          parameterDefaults: {},
+          lastResult: { state: 'unknown' },
+        },
+      ])
+    );
 
     render(<App />);
 
@@ -580,6 +733,7 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: COPY.createAnother })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.openFeed })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.bookmarkletTitle })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.iosShortcutTitle })).toBeInTheDocument();
     expect(screen.getByText('Example Feed')).toBeInTheDocument();
     expect(screen.getByText(COPY.feedReady)).toBeInTheDocument();
     expect(screen.getByText(COPY.previewUnavailable)).toBeInTheDocument();
@@ -611,7 +765,7 @@ describe('App', () => {
     render(<App />);
 
     expect(document.querySelector('.form-shell')).toHaveAttribute('data-state', 'error');
-    expect(screen.getByText(COPY.createFailedTitle)).toBeInTheDocument();
+    expect(screen.getByText(COPY.createFailedRetryTitle)).toBeInTheDocument();
     expect(screen.getByText('Access denied')).toBeInTheDocument();
   });
 
@@ -625,7 +779,7 @@ describe('App', () => {
         retryable: false,
         nextAction: 'correct_input',
         retryAction: 'none',
-        message: 'This website blocked automated access.',
+        message: 'This site blocked automated access. Try another URL or site.',
       },
       createFeed: mockCreateFeed,
       clearError: mockClearCreationError,
@@ -635,7 +789,11 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(screen.getByText('This website blocked automated access.')).toBeInTheDocument();
+    expect(screen.getByText(COPY.createFailedTitle)).toBeInTheDocument();
+    expect(
+      screen.getByText('This site blocked automated access. Try another URL or site.')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.tryAgain })).not.toBeInTheDocument();
   });
 
   it('shows instance metadata failure as a banner without create-error chrome', () => {
@@ -744,8 +902,9 @@ describe('App', () => {
     ].map((element) => element.textContent);
 
     expect(utilityItems).toEqual([
-      COPY.tryIncludedFeeds,
+      COPY.browseFeedDirectory(),
       COPY.bookmarkletTitle,
+      COPY.iosShortcutTitle,
       COPY.logout,
       COPY.dockerInstall,
       COPY.openapiSpec,
@@ -860,6 +1019,135 @@ describe('App', () => {
     const bookmarklet = screen.getByRole('link', { name: COPY.bookmarkletTitle });
     expect(bookmarklet.getAttribute('href')).toContain('/#/create?url=');
     expect(bookmarklet.getAttribute('href')).not.toContain('%27+encodeURIComponent');
+  });
+
+  it('shows the iOS Shortcut utility on a generic desktop environment', () => {
+    history.replaceState({}, '', 'http://localhost:3000/#/create');
+    render(<App />);
+
+    const shortcut = screen.getByRole('link', { name: COPY.iosShortcutTitle });
+    expect(shortcut).toHaveClass('utility-link');
+    expect(shortcut).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('opens iOS Shortcut help with the create-prefill prefix and three setup steps', async () => {
+    history.replaceState({}, '', 'http://localhost:3000/#/create');
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('link', { name: COPY.iosShortcutTitle }));
+
+    expect(await screen.findByText(COPY.iosShortcutActionShareSheet)).toBeInTheDocument();
+    expect(screen.getByText(COPY.iosShortcutActionUrlEncode)).toBeInTheDocument();
+    expect(screen.getByText(COPY.iosShortcutActionOpen)).toBeInTheDocument();
+    expect(screen.getByText(COPY.iosShortcutOpenDetail)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: COPY.iosShortcutActionShareSheet })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: COPY.iosShortcutActionUrlEncode })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: COPY.iosShortcutActionOpen })).not.toBeInTheDocument();
+    const prefixField = screen.getByLabelText(COPY.prefix);
+    expect(prefixField).toHaveValue('http://localhost:3000/#/create?url=');
+    expect(prefixField.closest('.notice__prefix-field')).toBeTruthy();
+    expect(screen.getByRole('button', { name: COPY.copyCreatePrefillPrefix })).toHaveTextContent(COPY.copy);
+    expect(screen.getByRole('link', { name: COPY.iosShortcutOpenEditor })).toHaveAttribute(
+      'href',
+      'shortcuts://create-shortcut'
+    );
+    expect(screen.getByRole('button', { name: COPY.close })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.iosShortcutTitle })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+  });
+
+  it('copies the create-prefill prefix from iOS Shortcut help', async () => {
+    history.replaceState({}, '', 'http://localhost:3000/#/create');
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('link', { name: COPY.iosShortcutTitle }));
+    fireEvent.click(await screen.findByRole('button', { name: COPY.copyCreatePrefillPrefix }));
+
+    await waitFor(() => {
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith('http://localhost:3000/#/create?url=');
+    });
+    expect(screen.getByText(COPY.copied)).toBeInTheDocument();
+  });
+
+  it('keeps bookmarklet help and target when iOS Shortcut help is available', async () => {
+    history.replaceState({}, '', 'http://localhost:3000/#/create');
+    render(<App />);
+
+    const bookmarklet = screen.getByRole('link', { name: COPY.bookmarkletTitle });
+    expect(bookmarklet.getAttribute('href')).toContain('javascript:window.location.assign');
+    expect(bookmarklet.getAttribute('href')).toContain('/#/create?url=');
+
+    fireEvent.click(bookmarklet);
+    expect(await screen.findByText(COPY.bookmarkletHelp)).toBeInTheDocument();
+    expect(screen.queryByLabelText(COPY.prefix)).not.toBeInTheDocument();
+    expect(bookmarklet).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: COPY.iosShortcutTitle })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+  });
+
+  it('opens only one utility help Notice at a time', async () => {
+    history.replaceState({}, '', 'http://localhost:3000/#/create');
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('link', { name: COPY.iosShortcutTitle }));
+    expect(await screen.findByLabelText(COPY.prefix)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: COPY.bookmarkletTitle }));
+    expect(await screen.findByText(COPY.bookmarkletHelp)).toBeInTheDocument();
+    expect(screen.queryByLabelText(COPY.prefix)).not.toBeInTheDocument();
+  });
+
+  it('returns focus to the iOS Shortcut control after dismissing help', async () => {
+    history.replaceState({}, '', 'http://localhost:3000/#/create');
+    render(<App />);
+
+    const shortcut = screen.getByRole('link', { name: COPY.iosShortcutTitle });
+    fireEvent.click(shortcut);
+
+    const close = await screen.findByRole('button', { name: COPY.close });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(close);
+    });
+
+    fireEvent.click(close);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(shortcut);
+    });
+    expect(screen.queryByLabelText(COPY.prefix)).not.toBeInTheDocument();
+  });
+
+  it('closes Bookmarklet help with the same Close control', async () => {
+    history.replaceState({}, '', 'http://localhost:3000/#/create');
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('link', { name: COPY.bookmarkletTitle }));
+    expect(await screen.findByText(COPY.bookmarkletHelp)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: COPY.close }));
+    expect(screen.queryByText(COPY.bookmarkletHelp)).not.toBeInTheDocument();
+  });
+
+  it('closes utility help when the token prompt opens', async () => {
+    history.replaceState({}, '', 'http://localhost:3000/#/create');
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('link', { name: COPY.iosShortcutTitle }));
+    expect(await screen.findByLabelText(COPY.prefix)).toBeInTheDocument();
+
+    fireEvent.input(screen.getByLabelText(COPY.urlLabel), {
+      target: { value: 'https://example.com/articles' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
+
+    await screen.findByRole('heading', { name: COPY.tokenTitle });
+    expect(screen.queryByLabelText(COPY.prefix)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.iosShortcutTitle })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
   });
 
   it('opens token entry immediately for bookmarklet urls when no token is saved', async () => {
@@ -1046,6 +1334,8 @@ describe('App', () => {
     await screen.findByText(
       'Could not extract feed items. Try a more specific listing URL or explicit selectors.'
     );
+    expect(screen.getByText(COPY.createFailedTitle)).toBeInTheDocument();
+    expect(screen.queryByText(COPY.createFailedRetryTitle)).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: COPY.tokenTitle })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: COPY.tryAgain })).not.toBeInTheDocument();
     expect(mockClearToken).not.toHaveBeenCalled();
@@ -1076,7 +1366,7 @@ describe('App', () => {
       expect(location.hash).toMatch(/^#\/create/);
     });
     expect(document.querySelector('dialog')).toBeNull();
-    expect(screen.getByText(COPY.createFailedTitle)).toBeInTheDocument();
+    expect(screen.getByText(COPY.createFailedRetryTitle)).toBeInTheDocument();
     expect(screen.getByText('Upstream failed')).toBeInTheDocument();
   });
 
@@ -1127,8 +1417,9 @@ describe('App', () => {
       ...screen.getByLabelText(COPY.utilities).querySelectorAll(':scope .utility-strip__items > a'),
     ].map((link) => link.textContent);
     expect(utilityLinks).toEqual([
-      COPY.tryIncludedFeeds,
+      COPY.browseFeedDirectory(),
       COPY.bookmarkletTitle,
+      COPY.iosShortcutTitle,
       COPY.dockerInstall,
       COPY.openapiSpec,
       COPY.sourceCode,
@@ -1138,7 +1429,7 @@ describe('App', () => {
       'href',
       'https://example.test/openapi.yaml'
     );
-    expect(screen.getByRole('link', { name: COPY.tryIncludedFeeds })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: COPY.browseFeedDirectory() })).toHaveAttribute(
       'href',
       'https://html2rss.github.io/feed-directory/#!url=http%3A%2F%2Flocalhost%3A3000%2F'
     );

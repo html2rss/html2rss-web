@@ -28,6 +28,33 @@ module Html2rss
     class FeedToken
       DEFAULT_EXPIRY = 315_360_000
 
+      class << self
+        # @param username [String]
+        # @param url [String]
+        # @param strategy [String, nil]
+        # @param expires_in [Integer] seconds (default: 10 years)
+        # @return [String, nil] encoded signed token when inputs are valid.
+        def generate(username, url, strategy: nil, expires_in: DEFAULT_EXPIRY)
+          token = Signer.create(username:, url:, strategy:, expires_in:, secret_key: RuntimeEnv.secret_key)
+          token && Codec.encode(token)
+        end
+
+        # Decodes and verifies an encoded token, recording usage and the request strategy.
+        #
+        # @param encoded [String, nil]
+        # @return [Html2rss::Web::FeedToken, nil]
+        def validate(encoded)
+          decoded = Codec.decode(encoded) or return
+
+          validated = Signer.validate_decoded(decoded, decoded.url, RuntimeEnv.secret_key)
+          if (strategy = validated&.strategy) && (context = RequestContext.current)
+            RequestContext.set!(context.with(strategy:))
+          end
+          SecurityLogger.log_token_usage(encoded, decoded.url, !validated.nil?)
+          validated
+        end
+      end
+
       ##
       # zlib + URL-safe Base64 codec for feed-token wire payloads.
       module Codec
@@ -123,14 +150,6 @@ module Html2rss
             FeedToken.new(username:, url:, expires_at:, signature:, strategy:)
           end
 
-          # @param encoded_token [String, nil]
-          # @param expected_url [String, nil]
-          # @param secret_key [String]
-          # @return [Html2rss::Web::FeedToken, nil]
-          def validate(encoded_token, expected_url, secret_key)
-            validate_decoded(Codec.decode(encoded_token), expected_url, secret_key)
-          end
-
           # Validates signature, URL binding, and expiry for an already-decoded token.
           #
           # @param token [Html2rss::Web::FeedToken, nil]
@@ -172,20 +191,19 @@ module Html2rss
           end
 
           # @param secret_key [String]
-          # @param payload [Hash, String]
+          # @param payload [Hash]
           # @return [String]
           def sign(secret_key, payload)
-            data = payload.is_a?(String) ? payload : JSON.generate(payload)
-            OpenSSL::HMAC.hexdigest(HMAC_ALGORITHM, secret_key, data)
+            OpenSSL::HMAC.hexdigest(HMAC_ALGORITHM, secret_key, JSON.generate(payload))
           end
 
           # @param first [String, nil]
-          # @param second [String, nil]
+          # @param second [String]
           # @return [Boolean]
           def signatures_match?(first, second)
-            return false unless first && second && first.bytesize == second.bytesize
+            return false unless first
 
-            first.each_byte.zip(second.each_byte).reduce(0) { |acc, (a, b)| acc | (a ^ b) }.zero?
+            OpenSSL.secure_compare(first, second)
           end
 
           # @param username [Object]
@@ -201,8 +219,7 @@ module Html2rss
           # @param username [Object]
           # @return [Boolean]
           def valid_username?(username)
-            username.is_a?(String) && !username.empty? && username.length <= 100 &&
-              username.match?(/\A[a-zA-Z0-9_-]+\z/)
+            username.is_a?(String) && username.length <= 100 && username.match?(/\A[a-zA-Z0-9_-]+\z/)
           end
 
           # @param secret_key [Object]
@@ -216,7 +233,7 @@ module Html2rss
           def valid_strategy?(strategy)
             return true if strategy.nil?
 
-            strategy.is_a?(String) && !strategy.empty? && strategy.length <= 50 && strategy.match?(/\A[a-z0-9_]+\z/)
+            strategy.is_a?(String) && strategy.length <= 50 && strategy.match?(/\A[a-z0-9_]+\z/)
           end
         end
       end

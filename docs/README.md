@@ -17,10 +17,10 @@ Welcome! This is the canonical source of truth for contributing to `html2rss-web
 
 `html2rss-web` converts arbitrary websites into RSS 2.0 feeds.
 
-- **Backend**: Ruby + Roda under the `Html2rss::Web` namespace.
+- **Backend**: Ruby + Falcon + Roda under the `Html2rss::Web` namespace.
 - **Frontend**: Preact + Vite, built into `frontend/dist` and served at `/` in production.
-- **Feed extraction**: Delegated to the `html2rss` gem.
-- **Distribution**: Docker Compose / Dev Container first.
+- **Feed extraction**: Delegated to the `html2rss` gem (HTTPX non-blocking transport layer).
+- **Distribution**: Docker Compose first (`dev` target for local work).
 
 ### Source Of Truth
 
@@ -31,12 +31,16 @@ Welcome! This is the canonical source of truth for contributing to `html2rss-web
 
 ---
 
-## Development Setup (Dev Container)
+## Development Setup (Docker)
 
-Use the repository's [Dev Container](../.devcontainer/README.md) for all local development and tests.
-Running the app directly on the host is not supported.
+Run `make <target>` on the host: it delegates to the `dev` stage of the root `Dockerfile` via `docker-compose.dev.yml` (built on first use). Running the app directly on the host is not supported. On Linux, export `DEV_UID=$(id -u) DEV_GID=$(id -g)` before the first `make` so bind-mounted files stay owned by you. CI runs the same image via `.github/actions/dev-image`.
 
-### Common Commands (Inside Dev Container)
+```bash
+make setup
+make dev
+```
+
+### Common Commands
 
 | Command                        | Purpose                                                    |
 | ------------------------------ | ---------------------------------------------------------- |
@@ -74,7 +78,7 @@ Development routing defaults:
 To change or add API endpoints, follow this sequence:
 
 1. **Ruby Request Spec**: Define the new behavior or endpoint in `spec/html2rss/web/app_integration_spec.rb` or a dedicated request spec.
-2. **OpenAPI Generation**: Run `make openapi` inside the Dev Container to regenerate `public/openapi.yaml` from the spec metadata.
+2. **OpenAPI Generation**: Run `make openapi` inside the `dev` image to regenerate `public/openapi.yaml` from the spec metadata.
 3. **Verify Contract**: Run `make openapi-verify` and `make openapi-lint` to ensure the generated file matches the specs and is valid.
 4. **Frontend Client**: Keep generated client artifacts in `frontend/src/api/generated` aligned with `public/openapi.yaml`.
 
@@ -105,7 +109,7 @@ make ci-ready
 | Ruby API          | RSpec + Rack::Test       | Feed creation, retrieval, auth paths.                |
 | Frontend unit     | Vitest + Testing Library | Component rendering and hooks with mocked fetch.     |
 | Frontend contract | Vitest + MSW             | End-to-end fetch flows against mocked API responses. |
-| Docker smoke      | RSpec (`:docker`)        | Net::HTTP probes against the containerised service.  |
+| Docker smoke      | `rake` (Rakefile)        | HTTP probes against the built runtime image.         |
 
 ---
 
@@ -161,6 +165,7 @@ Search these pages for examples, plugins, and configuration options:
 - **SSRF Protection**: Delegated to the `html2rss` gem's built-in security features. Do not bypass these protections or weaken CSP.
 - **Secrets**: Never leak stack traces, auth tokens, or internal secrets in HTTP responses.
 - **Data Protection**: Auth tokens provided by users must never be exposed or logged.
+- **Compose exposure**: Web binds `4000:4000` (all interfaces) for LAN; require a strong `HTML2RSS_ACCESS_TOKEN` in production. Botasaurus must stay unpublished (quickstart) or `127.0.0.1:4010` only (production). Enforce with `bin/compose-contract-verify`.
 
 ---
 
@@ -194,13 +199,10 @@ Managed flags and environment keys:
 | Name                              | Env key                           | Type           | Default                                  |
 | --------------------------------- | --------------------------------- | -------------- | ---------------------------------------- |
 | `auto_source_enabled`             | `AUTO_SOURCE_ENABLED`             | boolean        | `true` in development/test, else `false` |
-| `async_feed_refresh_enabled`      | `ASYNC_FEED_REFRESH_ENABLED`      | boolean        | `false`                                  |
-| `async_feed_refresh_stale_factor` | `ASYNC_FEED_REFRESH_STALE_FACTOR` | integer `>= 1` | `3`                                      |
 | `health_check_token`              | `HEALTH_CHECK_TOKEN`              | string         | `nil`                                    |
 | `build_tag`                       | `BUILD_TAG`                       | string         | `unknown` outside production             |
 | `git_sha`                         | `GIT_SHA`                         | string         | `unknown` outside production             |
 | `sentry_dsn`                      | `SENTRY_DSN`                      | string         | `nil`                                    |
-| `sentry_enable_logs`              | `SENTRY_ENABLE_LOGS`              | boolean        | `false`                                  |
 
 Rules:
 
@@ -208,15 +210,30 @@ Rules:
 - Invalid managed integer flag values must fail fast at boot.
 - Unknown managed feature-style env keys must fail fast at boot.
 - `BUILD_TAG` and `GIT_SHA` are required in production so startup logs can identify the deployed build.
+- `HEALTH_CHECK_TOKEN` is the credential for private `/api/v1/health`. A blank value and `CHANGE_ME_HEALTH_CHECK_TOKEN` are rejected.
 - Add or change flags in code, tests, and this table together.
 
 ---
 
 ## Observability Contract
 
-Canonical event fields: `event_name`, `schema_version`, `request_id`, `route_group`, `actor`, `outcome`.
-
 Critical-path event families: auth, feed create, feed render, request errors.
+
+### Log contract
+
+Stdout is one JSON object per line. Operators join app lines to proxy access logs with `request_id` (equal to the `X-Request-Id` response header).
+
+| Field | Role |
+| --- | --- |
+| `event_name` | Family such as `feed.render`, `feed.create`, `request.error` |
+| `outcome` | `success` or `failure` |
+| `details.error_code` | Closed classifier code when present |
+| `details.error_message` | Sanitized free-form failure text (URLs redacted, capped) |
+| `details.strategy` | Requested scrape strategy when set |
+| `details.cache` | `hit` or `miss` on `feed.render` |
+| `duration_ms` | Whole-millisecond request age at emit time |
+| `request_id` | Correlation id; same value as `X-Request-Id` |
+| `route_group` | `health`, `catalog`, `feed_create`, `feed_render`, or `static` |
 
 ### Sentry DSN separation
 
@@ -227,63 +244,45 @@ Use separate Sentry projects for html2rss-web and botasaurus-scrape-api. Never s
 | `SENTRY_DSN` | html2rss-web | A (web) |
 | `BOTASAURUS_SENTRY_DSN` | botasaurus-scrape-api | B (scraper) |
 
-Compose requires `BOTASAURUS_SENTRY_DSN` for botasaurus and does not fall back to web `SENTRY_DSN`.
+Compose maps `BOTASAURUS_SENTRY_DSN` into the botasaurus service as optional (`${BOTASAURUS_SENTRY_DSN:-}`). It does not fall back to web `SENTRY_DSN`. Leave it unset until you want scraper error reporting.
+
+Sentry covers unexpected non-HTTP exceptions only. Operational alerts are log-based alerts in the operator's log backend.
 
 ### Compose timeout ladder
 
-Default `docker-compose.yml` aligns botasaurus-scrape-api, the html2rss gem client, and html2rss-web so the scraper exhausts its budget before the web tier aborts the request. Keep **scrape total (45) ≤ feed build (50) ≤ Rack (55)**; the **work** budget (30) applies only after the browser is ready on the scraper.
+Default `docker-compose.yml` aligns botasaurus-scrape-api, the html2rss gem client, and html2rss-web so the scraper exhausts its budget before the web tier aborts the request. Keep **scrape total (45) ≤ feed build (50) ≤ Falcon (55)**; the **work** budget (30) applies only after the browser is ready on the scraper.
 
 | Variable | Service | Default | Role |
 | --- | --- | --- | --- |
 | `SCRAPE_TIMEOUT_SECONDS` | botasaurus-scrape-api | `45` | Handler wall (queue, boot, navigate, wait) |
 | `SCRAPE_WORK_TIMEOUT_SECONDS` | botasaurus-scrape-api | `30` | Post-boot navigate, selector wait, scroll |
-| `BOTASAURUS_SCRAPE_TIMEOUT_SECONDS` | html2rss (web) | `45` | Faraday POST `/scrape` cap (mirrors scrape total) |
+| `BOTASAURUS_SCRAPE_TIMEOUT_SECONDS` | html2rss (web) | `45` | HTTPX POST `/scrape` cap (mirrors scrape total) |
 | `BOTASAURUS_SCRAPE_WORK_TIMEOUT_SECONDS` | html2rss | `30` | Max `wait_timeout_seconds` in feed YAML |
 | `HTML2RSS_TOTAL_TIMEOUT_SECONDS` | html2rss-web | `50` | Feed build budget (scrape + extraction) |
-| `RACK_TIMEOUT_SERVICE_TIMEOUT` | html2rss-web | `55` | Rack outer wall |
+| `REQUEST_TIMEOUT_SECONDS` | html2rss-web | `55` | Falcon server request timeout |
 
-When triaging `GATEWAY_TIMEOUT` or `error_category:timeout`, confirm both projects use this ladder. Scraper terminal timeouts near **45s** with web failures near **50–55s** indicate aligned budgets; scraper failures near **20–25s** while web waits longer usually mean stale `SCRAPE_*` / `BOTASAURUS_*` env on one side.
+When triaging `GATEWAY_TIMEOUT`, capacity-shaped `SERVICE_UNAVAILABLE` (queue/boot), or a scraper timeout, confirm both projects use this ladder. Scraper terminal timeouts near **45s** with web failures near **50–55s** indicate aligned budgets; scraper failures near **20–25s** while web waits longer usually mean stale `SCRAPE_*` / `BOTASAURUS_*` env on one side. Split queue/boot timeouts from work timeouts before blaming the ladder. Use `details.error_message` to separate ladder timeouts from fixed ones.
 
-## Sentry Runbook
+### On-call triage (log queries)
 
-With `SENTRY_DSN` set, html2rss-web sends unhandled exceptions (Rack middleware) and P0 operational failures (`SentryOps`) to Sentry Issues. Release is `BUILD_TAG+GIT_SHA`; environment is `RACK_ENV`.
+Start from the newest `feed.create`, `feed.render`, and `request.error` lines. Filter on `request_id`, `route_group`, `details.error_code`, and `outcome`.
 
-Structured log intake is opt-in: set `SENTRY_ENABLE_LOGS=true`. A DSN alone does not enable `SentryLogs`.
-
-Start triage from the newest `feed.create`, `feed.render`, and `request.error` events. Check release, route group, strategy, and outcome.
-
-### On-call triage
-
-1. **Confirm project** — `SENTRY_DSN` (web) vs `BOTASAURUS_SENTRY_DSN` (scraper). Scraper errors in the web project usually mean DSN mix-up.
-2. **Correlate** — copy `request_id` from one issue and search the other project.
+1. **Confirm project** — `SENTRY_DSN` (web exceptions) vs `BOTASAURUS_SENTRY_DSN` (scraper). Scraper faults in the web project usually mean DSN mix-up.
+2. **Correlate** — copy `request_id` / `X-Request-Id` across web logs, proxy access logs, and scraper logs.
 3. **Decision tree**
-   - `SCRAPER_UNAVAILABLE` / `navigation_error` → scraper down or unreachable
-   - `challenge_block` (scraper) or `BLOCKED_SURFACE` (web) → site blocked automation (product signal)
+   - `SCRAPER_UNAVAILABLE` → scraper down or unreachable
+   - `SERVICE_UNAVAILABLE` with queue/boot timeout wording in `details.error_message` → our capacity or Chromium boot, not the target site
+   - `BLOCKED_SURFACE` → site blocked automation (product signal; cached for feed TTL with `details.cacheable=true` to avoid hammering challenge pages)
    - `EXTRACTION_EMPTY` → selectors/config (product signal)
-   - `GATEWAY_TIMEOUT` / `timeout` → slow target, or timeout ladder mismatch (see **Compose timeout ladder**)
+   - `GATEWAY_TIMEOUT` → slow or hostile target, or timeout ladder mismatch (see **Compose timeout ladder**)
 
-### Alert baselines
+### Instance health
 
-After baseline traffic, configure per project:
+`/api/v1/health/live` is the restart signal (`bin/docker-healthcheck`) and does not load config. `/api/v1/health/ready` loads the registry index (`Registry::Index.current`). Private `/api/v1/health` needs a real `HEALTH_CHECK_TOKEN`.
 
-**Project B (scraper)**
+### Not collected
 
-- P0: `error_category:navigation_error` above baseline
-- P0: `error_category:timeout` sustained spike
-- Metric: `scrape.challenge_block` anomaly (product signal)
-
-**Project A (web)**
-
-- P0: `error_code:SCRAPER_UNAVAILABLE` sustained
-- P0: `request.error` spike with `kind:server`
-
-### Dashboard baselines
-
-**Scraper (B)**: outcomes by `error_category`, top `host`, `render_ms`, `scrape.challenge_block` trend
-
-**Web (A)**: `feed.render` failures by `error_code`/`strategy`, release comparison
-
-Tune alert thresholds from sustained `request.error` or `feed.render` failure spikes.
+Not collected: host CPU, memory, disk, network, visitor analytics, per-user streams, raw URLs, tokens, bodies, SQL, raw feed-token paths, queue depth, and botasaurus traces.
 
 ---
 

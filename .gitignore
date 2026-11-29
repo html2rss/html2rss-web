@@ -64,3 +64,8 @@ frontend/.astro
 # Local bundle builds
 /dist/
 
+# Local agent artifacts
+/.agents/
+
+# mutant session store
+/.mutant/

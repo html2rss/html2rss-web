@@ -1,8 +1,8 @@
 ---
-openapi: 3.2.0
+openapi: 3.0.3
 info:
   title: html2rss-web API
-  version: 1.10.1
+  version: 1.19.1
   description: RESTful API for converting websites to RSS feeds.
   contact:
     name: html2rss-web Support
@@ -148,6 +148,20 @@ paths:
                               type: object
                             id:
                               type: string
+                            last_result:
+                              properties:
+                                at:
+                                  type: string
+                                code:
+                                  nullable: true
+                                  type: string
+                                state:
+                                  type: string
+                              required:
+                              - state
+                              - code
+                              - at
+                              type: object
                             parameters:
                               properties:
                                 defaults:
@@ -169,10 +183,11 @@ paths:
                           required:
                           - id
                           - path
+                          - source
                           - directory
                           - channel
                           - parameters
-                          - source
+                          - last_result
                           type: object
                         type: array
                     required:
@@ -182,11 +197,16 @@ paths:
                     properties:
                       catalog_version:
                         type: integer
+                      starters:
+                        items:
+                          type: string
+                        type: array
                       total:
                         type: integer
                     required:
                     - total
                     - catalog_version
+                    - starters
                     type: object
                   success:
                     type: boolean
@@ -244,6 +264,8 @@ paths:
           application/json:
             schema:
               properties:
+                name:
+                  type: string
                 url:
                   type: string
               required:
@@ -303,6 +325,40 @@ paths:
                 - meta
                 type: object
           description: normalizes hostname-only input to https before feed creation
+        '400':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: returns 400 when request body exceeds maximum allowed bytes
         '401':
           content:
             application/json:
@@ -483,7 +539,7 @@ paths:
               example: 'Failed to generate feed: Invalid token'
               schema:
                 type: string
-          description: returns 503 when the server times out
+          description: returns 503 when the scraper queue times out
           headers:
             Retry-After:
               description: The number of seconds to wait before retrying the request.
@@ -773,6 +829,8 @@ components:
 tags:
 - name: Root
   description: API metadata and service-level information.
+- name: Catalog
+  description: Public feed-directory catalog metadata.
 - name: Health
   description: Health and readiness endpoints.
 - name: Strategies

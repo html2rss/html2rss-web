@@ -10,6 +10,9 @@ import type { MayCreateResult } from '../session';
 
 const EMPTY_FEED_ERRORS = { url: '', form: '' };
 
+/** Which supporting utility Notice is open; at most one at a time. */
+export type UtilityHelpKind = 'bookmarklet' | 'iosShortcut';
+
 interface RouteNavigationOptions {
   replace?: boolean;
 }
@@ -54,7 +57,7 @@ export function useFeedFlow({
   const [feedFieldErrors, setFeedFieldErrors] = useState(EMPTY_FEED_ERRORS);
   const [tokenDraft, setTokenDraft] = useState('');
   const [tokenError, setTokenError] = useState('');
-  const [bookmarkletNotice, setBookmarkletNotice] = useState('');
+  const [utilityHelp, setUtilityHelp] = useState<UtilityHelpKind | undefined>(undefined);
   const [focusCreateComposerKey, setFocusCreateComposerKey] = useState(0);
 
   const routePrefillUrl = route.kind === 'result' ? undefined : route.prefillUrl;
@@ -141,6 +144,8 @@ export function useFeedFlow({
 
       setFeedFieldErrors({ ...EMPTY_FEED_ERRORS, form: failure.message });
       if (route.kind === 'token') {
+        // Prevent create-entry auto-submit from clearing Decision error before remount runs.
+        hasAutoSubmittedReference.current = true;
         navigate({ kind: 'create', prefillUrl: normalizedUrl });
       }
       return false;
@@ -212,14 +217,22 @@ export function useFeedFlow({
     const isSameKindCreateEntry = previousKind === 'create' && previousCreateEntryKey !== createEntryKey;
     if (!didKindChangeToCreate && !isSameKindCreateEntry) return;
 
-    clearError();
     clearResult();
     setTokenError('');
     setTokenDraft('');
-    if (isSameKindCreateEntry) setFeedFieldErrors(EMPTY_FEED_ERRORS);
+    if (isSameKindCreateEntry) {
+      setFeedFieldErrors(EMPTY_FEED_ERRORS);
+      clearError();
+    } else if (feedFieldErrors.form) {
+      // token→create non-auth failure: keep Decision error for retry chrome; do not auto-retry.
+      hasAutoSubmittedReference.current = true;
+    } else {
+      // Kind change onto create without a projected form failure (e.g. result recovery).
+      clearError();
+    }
     if (!route.prefillUrl) autoSubmitUrlReference.current = undefined;
     setFocusCreateComposerKey((current) => current + 1);
-  }, [createEntryKey, route]);
+  }, [clearError, clearResult, createEntryKey, feedFieldErrors.form, route]);
 
   const viewModel = decideJourney({
     creationError,
@@ -229,6 +242,13 @@ export function useFeedFlow({
     tokenError,
     result,
   });
+
+  // Supporting Notices yield to the token dialog / non-create frames.
+  useEffect(() => {
+    if (!utilityHelp) return;
+    if (route.kind === 'create' && viewModel.kind === 'create') return;
+    setUtilityHelp(undefined);
+  }, [route.kind, utilityHelp, viewModel.kind]);
 
   return {
     viewModel,
@@ -242,7 +262,7 @@ export function useFeedFlow({
     feedFieldErrors,
     tokenDraft,
     tokenError,
-    bookmarkletNotice,
+    utilityHelp,
     focusCreateComposerKey,
     submitDisabled,
     feedCreationEnabled,
@@ -266,7 +286,7 @@ export function useFeedFlow({
       navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
     },
     onRetryPreview: retryPreviewFetch,
-    setBookmarkletNotice,
+    setUtilityHelp,
     setTokenDraft,
     setTokenError,
   };

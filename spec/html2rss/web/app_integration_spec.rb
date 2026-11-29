@@ -6,7 +6,6 @@ require 'cgi'
 require 'climate_control'
 require 'json'
 require 'securerandom'
-require_relative '../../../app'
 
 RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpec/MultipleMemoizedHelpers
   include Rack::Test::Methods
@@ -15,7 +14,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
 
   let(:feed_url) { 'https://example.com/articles' }
   let(:feed_token) do
-    Html2rss::Web::Auth.generate_feed_token(account[:username], feed_url, strategy: 'faraday')
+    Html2rss::Web::FeedToken.generate(account[:username], feed_url, strategy: 'default')
   end
   let(:encoded_feed_token) { CGI.escape(feed_token) }
 
@@ -150,7 +149,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
         'RACK_ENV' => 'production',
         'HTML2RSS_SECRET_KEY' => 'scrubbed-secret-key-for-request-specs'
       ) do
-        generated_token = Html2rss::Web::Auth.generate_feed_token(account[:username], feed_url, strategy: 'faraday')
+        generated_token = Html2rss::Web::FeedToken.generate(account[:username], feed_url, strategy: 'default')
         get "/api/v1/feeds/#{generated_token}", {}, { 'HTTP_ACCEPT' => 'application/xml' }
 
         expect(ENV.fetch('HTML2RSS_SECRET_KEY', nil)).to be_nil
@@ -218,7 +217,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
 
     it 'returns 422 when extraction yields an empty feed warning', :aggregate_failures do
       unique_empty_url = "#{feed_url}/empty-warning"
-      empty_token = Html2rss::Web::Auth.generate_feed_token(account[:username], unique_empty_url, strategy: 'faraday')
+      empty_token = Html2rss::Web::FeedToken.generate(account[:username], unique_empty_url, strategy: 'default')
       stub_empty_feed_warning_result
 
       get "/api/v1/feeds/#{empty_token}.json"
@@ -234,14 +233,11 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
         Html2rss::Web::FeedToken,
         url: feed_url,
         username: account[:username],
-        strategy: 'faraday'
+        strategy: 'default'
       )
 
       allow(Html2rss::Web::FeedToken::Codec).to receive(:decode).with(raw_token).and_return(escaped_token_payload)
       allow(Html2rss::Web::FeedToken::Codec).to receive(:decode).with(encoded_token).and_return(nil)
-      allow(Html2rss::Web::FeedToken::Signer)
-        .to receive(:validate).with(raw_token, feed_url, anything)
-        .and_return(escaped_token_payload)
       allow(Html2rss::Web::FeedToken::Signer)
         .to receive(:validate_decoded).with(escaped_token_payload, feed_url, anything)
         .and_return(escaped_token_payload)
@@ -363,7 +359,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
       end
 
       it 'returns error when feed creation fails' do
-        allow(Html2rss::Web::Auth).to receive(:generate_feed_token).and_return(nil)
+        allow(Html2rss::Web::FeedToken).to receive(:generate).and_return(nil)
 
         post '/api/v1/feeds', request_payload.to_json, auth_headers
 
@@ -419,6 +415,23 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
         expect(last_response.status).to eq(500)
         expect(json_body.dig('error', 'message')).to eq('Internal Server Error')
         expect(last_response.body).not_to include('upstream secret details')
+      end
+
+      %w[http://[::ffff:127.0.0.1]/ http://[::ffff:10.0.0.1]/].each do |mapped_url|
+        it "rejects IPv4-mapped IPv6 target #{mapped_url} as a private network", :aggregate_failures do
+          allow(Html2rss::Web::Feeds::Service).to receive(:call).and_call_original
+          admin_headers = json_headers.merge('HTTP_AUTHORIZATION' => 'Bearer admin-token-xyz789')
+
+          post '/api/v1/feeds', { url: mapped_url }.to_json, admin_headers
+
+          expect(last_response.status).to eq(403)
+          expect(json_body).to include(
+            'error' => include(
+              'code' => Html2rss::Web::ErrorClassifier::PRIVATE_NETWORK_DENIED.code,
+              'message' => Html2rss::Web::ErrorClassifier::PRIVATE_NETWORK_DENIED.message
+            )
+          )
+        end
       end
 
       it 'returns created feed metadata' do

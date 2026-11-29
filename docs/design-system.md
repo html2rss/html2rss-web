@@ -10,11 +10,11 @@ There is one shared design language and one shared primitive layer.
 
 - Shared primitives live in [public/shared-ui.css](../public/shared-ui.css).
 - App-specific composition lives in [frontend/src/styles/main.css](../frontend/src/styles/main.css).
-- Feed-specific composition lives in [public/rss.xsl](../public/rss.xsl).
+- Feed-specific composition lives in [public/feed.css](../public/feed.css) (loaded by [public/rss.xsl](../public/rss.xsl)).
 - Journey **chrome** copy lives in [frontend/src/journey/copy.ts](../frontend/src/journey/copy.ts): titles, buttons, local validation, loading labels, and aria (one string per chrome job).
 - Classified API/feed **outcomes** show `Decision#message` from the wire (`error.message` / `warning.message`). Do not remap those codes through COPY.
 
-Do not duplicate tokens, element resets, base canvas rules, card shells, inputs, item list grammar, rails, stack primitives, or brand-lockup styling in `main.css` or `rss.xsl`. If app and feed both need it, it belongs in `shared-ui.css`.
+Do not duplicate tokens, element resets, base canvas rules, card shells, inputs, item list grammar, rails, stack primitives, or brand-lockup styling in `main.css` or `feed.css`. If app and feed both need it, it belongs in `shared-ui.css`.
 
 ## Visual Thesis
 
@@ -38,12 +38,13 @@ If a page looks like it came from a different product, the change is wrong even 
 
 ## Journey Grammar (enforced)
 
-- **Create:** URL field is the task. Visiting `#/create` or `#!/create` remounts create; hashbang aliases canonicalize to `#/create`. Bare create does not auto-submit. When the typed query finds catalog entries (URL equivalence or text substring), show matching included feeds as a subordinate list under the field — never a second primary task or in-app catalog browser.
+- **Create:** URL field is the task. Visiting `#/create` or `#!/create` remounts create; hashbang aliases canonicalize to `#/create`. Bare create does not auto-submit. When the typed query finds catalog entries (URL equivalence or text substring), show matching feeds as a subordinate list under the field — never a second primary task or in-app catalog browser. On an empty Create URL, up to three Feed Directory starters may appear as subordinate chrome (lean: `.ui-eyebrow` + list + demoted `utility-link` escape under the list when creation is enabled; Notice when creation is disabled). Escape and utility-strip share **Browse Feed Directory (N)** (`catalogEntries.length`); hide starters and the under-list escape while typing, when find has hits, or while creating.
 - **Token gate:** a native `<dialog>` over the still-mounted, inert URL task (one interactive task). Auth copy is in-field (`tokenError`); ActionFeedback stays on create. Access Token persists until Logout with no storage UI.
 - **Result:** primary CTA is **Copy feed URL**. Open feed / JSON / feed-reader are demoted secondary actions and stay available while preview loads. Preview is non-blocking confirmation only.
 - **Unmatched result:** `#/result/:token` is valid only with a matching in-memory result. Missing or mismatched tokens recover onto remounted `#/create` (no API rehydrate, no failure chrome, no durable shareable result page).
 - **Status eyebrow:** one vocabulary (`Feed ready`) on the result header; preview progress lives in the preview section.
 - **Focus:** create autofocuses the URL field; token autofocuses the token field; result focuses the Copy control.
+- **Utility-help Notice:** Bookmarklet and iOS Shortcut share one Notice skeleton — title plus top-right Close (×), not a footer Dismiss text button. iOS Shortcut help uses a compact `.notice__prefix-field` DominantField Copy for the create-prefill prefix (supporting chrome, not a second primary task), ordered setup steps with emphasized Shortcuts action names (not per-step deep links), and one demoted Open Shortcuts link.
 
 ### Vocabulary
 
@@ -55,7 +56,7 @@ If a page looks like it came from a different product, the change is wrong even 
 | Result | **Feed ready** / **Copy feed URL** |
 | Retry | **Try again** (button only) |
 | Preview | **Checking preview** / **Check again** |
-| Catalog | **Included feeds** |
+| Catalog | **Feed Directory** |
 | Token | **Access token** |
 
 ## Non-Negotiable Surface Rules
@@ -120,16 +121,37 @@ This file must not redefine shared primitives (`.btn`, `.input`, `.ui-card`, `.u
 
 ### 3. Feed Composition Layer
 
-Owned by [public/rss.xsl](../public/rss.xsl).
+Owned by [public/feed.css](../public/feed.css).
 
 This file owns only feed-page specifics:
 
-- feed hero composition
-- feed metadata rows
-- feed signal chips
+- bare feed hero icon (no container chrome) and primary reader action emphasis
 - empty/error presentation
 
-Item title / meta / excerpt / actions must reuse the shared `.ui-item__*` classes.
+Item title / meta / excerpt must reuse the shared `.ui-item__*` classes in **meta → linked title → optional excerpt** order (same as the result preview). Section rhythm uses shared `layout-section-divided` on the item list and bottom metadata utility — do not add feed-only section separators.
+
+### Feed item legal-minimal surface
+
+The feed item list is index-only — not a republication surface:
+
+- linked title (`ui-item__title > a`) is the primary outbound affordance; no separate action row
+- excerpt only when the item has a real title and a non-duplicative description
+- title-less items use a short description label (72 chars max) with no excerpt
+- excerpt cap: 96 chars when shown
+- no images, bylines, tags, or inline HTML reproduction in the XSL view
+
+### Self-hosted feed surface (XSL)
+
+The XSL feed view is a human-browser presentation layer only:
+
+- local assets only (`/shared-ui.css`, `/feed.css`, `/feed-page.js`, `/feed.svg`) — zero third-party network requests
+- CSP-safe XSL output: no inline `<style>` blocks or `style=` attributes (`style-src` / `script-src` are `'self'`)
+- format and copy actions are demoted secondary controls; primary reader action keeps the orange treatment
+- no analytics hooks, cookie banners, consent UI, or privacy-policy copy
+- item lists use the same uncarded `.ui-item-list` / `.ui-item` grammar as the app result preview
+- hero IA: `ui-eyebrow` context → `ui-headline-row` (title left, bare RSS badge right) → description → stamp (`ui-eyebrow` + `time`) → `ui-actions layout-rail-reading` (buttons only)
+- feed metadata (`Source`, `Generated by`) is a bottom utility block after the item list; item count lives in the section eyebrow; omit the block when both are absent
+- brand lockup links to `/` as the instance discovery on-ramp
 
 ## Approved Primitive API
 
@@ -140,6 +162,10 @@ Prefer composing these primitives before inventing new classes:
 - `layout-rail-copy`
 - `layout-stack`
 - `layout-stack--tight`
+- `layout-section-divided`
+- `ui-headline-row`
+- `ui-meta-row`
+- `ui-lede`
 - `ui-card`
 - `ui-card--padded`
 - `ui-card--roomy`
@@ -149,12 +175,12 @@ Prefer composing these primitives before inventing new classes:
 - `ui-eyebrow--ghost`
 - `ui-item-list`
 - `ui-item`
-- `ui-item--card`
 - `ui-item__meta`
-- `ui-item__title`
+- `ui-item__title` (link child when URL present)
 - `ui-item__excerpt`
-- `ui-item__actions`
+- `ui-actions`
 - `ui-display-title`
+- `layout-shell-padding`
 - `brand-lockup`
 - `input`
 - `input--lg`
@@ -238,7 +264,8 @@ If you add `display: grid`, be able to explain why an existing stack or rail pri
 
 `make lint-css-primitives` (wired into `make lint-js`) fails when:
 
-- `frontend/src/styles/main.css` or `public/rss.xsl` redefine shared primitive selectors (including indented rules)
+- `frontend/src/styles/main.css` or `public/feed.css` redefine shared primitive selectors (including indented rules)
+- `public/rss.xsl` contains inline `<style>` elements or `style=` attributes
 - `--state-frame-*` tokens reappear
 - raw off-scale `letter-spacing` or `font-size` literals appear in app/feed composition CSS (use tokens; override shared controls via host CSS vars such as `--control-input-lg-*`)
 
@@ -249,7 +276,7 @@ Stylelint continues to enforce selector naming on CSS files.
 When changing UI, an agent must verify:
 
 1. Does the change reuse `shared-ui.css` where appropriate?
-2. Did I avoid duplicating a shared primitive in `main.css` or `rss.xsl`?
+2. Did I avoid duplicating a shared primitive in `main.css` or `feed.css`?
 3. Does the app still match the RSS/XSL rendering in overall tone and framing?
 4. Did I avoid inventing a page-local variant for something that should be a modifier or attribute?
 5. If I added a token, modifier, or primitive, did I justify it in this file?

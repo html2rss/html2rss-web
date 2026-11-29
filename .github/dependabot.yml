@@ -21,6 +21,10 @@ updates:
       interval: daily
       time: "09:00"
     open-pull-requests-limit: 10
+    groups:
+      docker:
+        patterns:
+          - "*"
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -39,3 +43,10 @@ updates:
       frontend-deps:
         patterns:
           - "*"
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint-plugin-unicorn"
+        update-types: ["version-update:semver-major"]
+      # 0.99.0 reformats the generated client and fails openapi:verify.
+      - dependency-name: "@hey-api/openapi-ts"

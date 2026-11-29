@@ -27,10 +27,12 @@ module Html2rss
         # @param env [Hash]
         # @return [Array<(Integer, Hash, #each)>]
         def call(env)
-          @reload_mutex.synchronize do
+          app = @reload_mutex.synchronize do
             reload_if_needed
-            @app_provider.call.call(env)
+            @app_provider.call
           end
+
+          app.call(env)
         end
 
         private
@@ -61,8 +63,8 @@ module Html2rss
 
         # @return [void]
         def reset_runtime_caches!
-          Html2rss::Web::Registry::Index.reload! if defined?(Html2rss::Web::Registry::Index)
-          Html2rss::Web::AccountManager.reload!(reason: 'code_reload') if defined?(Html2rss::Web::AccountManager)
+          Registry::Index.reload! if defined?(Registry::Index)
+          AccountManager.reload!(reason: 'code_reload') if defined?(AccountManager)
         end
       end
     end

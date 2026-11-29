@@ -1,6 +1,18 @@
 # frozen_string_literal: true
 
-.PHONY: help test lint lint-js lint-ruby lintfix lintfix-js lintfix-ruby setup dev clean frontend-setup check-frontend quick-check ready ci-ready yard-verify-public-docs openapi openapi-verify openapi-client openapi-client-verify openapi-lint openapi-lint-redocly openapi-lint-spectral openai-lint-spectral test-frontend-e2e lint-css-primitives
+# On the host, every target re-runs inside the `dev` compose service; below `else` is the in-container Makefile.
+ifeq ($(wildcard /.dockerenv /run/.containerenv),)
+.DEFAULT_GOAL := help
+DEV_RUN = docker compose -f docker-compose.dev.yml run --rm $(if $(CI),-T) $(if $(filter dev%,$(MAKECMDGOALS)),--service-ports) dev
+
+%:
+	@docker info >/dev/null 2>&1 || { echo "Docker is not running. Start Docker Desktop, OrbStack, Colima or Podman." >&2; exit 1; }
+	@$(DEV_RUN) make $@
+
+reset: ## Drop the dev containers and volumes (bundle cache); the image rebuilds on next use
+	docker compose -f docker-compose.dev.yml down -v
+else
+.PHONY: help test lint lint-js lint-ruby lintfix lintfix-js lintfix-ruby setup dev clean frontend-setup check-frontend quick-check ready ci-ready yard-verify-public-docs openapi openapi-verify openapi-client openapi-client-verify openapi-lint openapi-lint-redocly openapi-lint-spectral openai-lint-spectral test-frontend-e2e lint-css-primitives frontend-audit
 
 RUBOCOP_FLAGS ?= --cache false
 
@@ -18,7 +30,6 @@ setup: ## Full development setup
 		cp .env.example .env 2>/dev/null || echo "RACK_ENV=development" > .env; \
 		echo "Created .env file"; \
 	fi
-	@mkdir -p tmp/rack-cache-body tmp/rack-cache-meta
 	@echo "Setting up frontend..."
 	@cd frontend && CI=1 pnpm install --frozen-lockfile
 	@echo "Setup complete!"
@@ -67,6 +78,7 @@ lint-ruby: ## Run Ruby linter (RuboCop) - errors when issues found
 	bundle exec rake zeitwerk:verify
 	@echo "Running YARD public-method docs check..."
 	bundle exec rake yard:verify_public_docs
+	bundle exec yard doc --fail-on-warning --no-output
 	@echo "Ruby linting complete!"
 
 lint-js: ## Run JavaScript/Frontend linting (TypeScript + ESLint + Stylelint + Prettier) - errors when issues found
@@ -75,7 +87,7 @@ lint-js: ## Run JavaScript/Frontend linting (TypeScript + ESLint + Stylelint + P
 	@echo "Running ESLint..."
 	@cd frontend && pnpm run lint
 	@echo "Running Stylelint..."
-	@cd frontend && pnpm exec stylelint "../public/shared-ui.css" "**/*.css"
+	@cd frontend && pnpm exec stylelint "../public/shared-ui.css" "../public/feed.css" "**/*.css"
 	@$(MAKE) lint-css-primitives
 	@echo "Running Prettier format check..."
 	@cd frontend && pnpm run format:check
@@ -106,16 +118,16 @@ quick-check: ## Fast local checks (Ruby lint/docs + frontend format/typecheck)
 	$(MAKE) lint-js
 	@echo "Quick checks complete!"
 
-ready: ## Pre-commit gate (quick checks + RSpec)
+ready: ## Pre-commit gate (quick checks + RSpec + OpenAPI verify)
 	@echo "Running pre-commit checks..."
 	$(MAKE) quick-check
 	bundle exec rspec
+	$(MAKE) openapi-verify
 	@echo "Pre-commit checks complete!"
 
-ci-ready: ## CI parity gate (ready + OpenAPI verify + frontend e2e smoke)
+ci-ready: ## CI parity gate (ready + frontend e2e smoke)
 	@echo "Running CI parity checks..."
 	$(MAKE) ready
-	$(MAKE) openapi-verify
 	$(MAKE) test-frontend-e2e
 	@echo "CI parity checks complete!"
 
@@ -146,11 +158,16 @@ openapi-lint-spectral: ## Lint OpenAPI using Spectral OAS rules
 openai-lint-spectral: openapi-lint-spectral ## Alias for openapi-lint-spectral
 
 clean: ## Clean temporary files
-	@rm -rf tmp/rack-cache-* coverage/
+	@rm -rf coverage/
 	@cd frontend && rm -rf dist/ node_modules/
 	@echo "Clean complete!"
+
+frontend-audit: ## Fail on moderate+ advisories in the pnpm lockfile
+	@cd frontend && pnpm audit --audit-level=moderate
 
 frontend-setup: ## Setup frontend dependencies
 	@echo "Setting up frontend dependencies..."
 	@cd frontend && CI=1 pnpm install --frozen-lockfile
 	@echo "Frontend setup complete!"
+
+endif

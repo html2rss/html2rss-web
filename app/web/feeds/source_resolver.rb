@@ -8,18 +8,19 @@ module Html2rss
       ##
       # Resolves static and token-backed requests into shared generator inputs.
       module SourceResolver
+        SUPPORTED_STRATEGIES = Set.new(Html2rss::RequestService.strategy_names.map(&:to_s)).freeze
+
         class << self
           # @param feed_request [Html2rss::Web::Feeds::Contracts::Request]
           # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           def call(feed_request)
-            target_kind = feed_request.target_kind
-            case target_kind
+            case feed_request.target_kind
             when :static
               resolve_static(feed_request)
             when :token
               resolve_token(feed_request)
             else
-              raise Html2rss::Web::BadRequestError, "Unsupported feed target: #{target_kind}"
+              raise BadRequestError, "Unsupported feed target: #{feed_request.target_kind}"
             end
           end
 
@@ -28,16 +29,23 @@ module Html2rss
           # @param feed_request [Html2rss::Web::Feeds::Contracts::Request]
           # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           def resolve_static(feed_request)
-            feed_name = feed_request.feed_name
-            params = feed_request.params
-            config = Registry::Index.current.config_for(feed_name) || raise(Html2rss::Web::NotFoundError)
-            generator_input = static_generator_input(config, params)
+            config = Registry::Index.current.config_for(feed_request.feed_name) || raise(NotFoundError)
+            build_static_source(feed_request, config)
+          end
 
-            resolved_source_for(
+          # @param feed_request [Html2rss::Web::Feeds::Contracts::Request]
+          # @param config [Hash]
+          # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
+          def build_static_source(feed_request, config)
+            generator_input = static_generator_input(config, feed_request.params)
+            resolved_source(
               source_kind: :static,
-              cache_identity: static_cache_identity(feed_name, params),
+              cache_identity: static_cache_identity(feed_request.feed_name, feed_request.params),
               generator_input:,
-              ttl_seconds: Cache.seconds_from_minutes(generator_input.dig(:channel, :ttl))
+              ttl_seconds: Cache.seconds_from_minutes(generator_input.dig(:channel, :ttl)),
+              feed_name: feed_request.feed_name,
+              directory_defaults: Catalog::ParameterDefaults.extract(config[:parameters]),
+              request_params: feed_request.params.to_h
             )
           end
 
@@ -45,31 +53,34 @@ module Html2rss
           # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           def resolve_token(feed_request)
             ensure_auto_source_enabled!
-            token = feed_request.token
-            feed_token = authorize_feed_token!(token)
-            generator_input = token_generator_input(feed_token.url, resolved_strategy(feed_token))
+            feed_token = authorize_feed_token!(feed_request.token)
+            build_token_source(feed_request, feed_token)
+          end
 
-            resolved_source_for(
+          # @param feed_request [Html2rss::Web::Feeds::Contracts::Request]
+          # @param feed_token [Html2rss::Web::FeedToken]
+          # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
+          def build_token_source(feed_request, feed_token)
+            generator_input = token_generator_input(feed_token.url, resolved_strategy(feed_token))
+            resolved_source(
               source_kind: :token,
-              cache_identity: token_cache_identity(token),
+              cache_identity: token_cache_identity(feed_request.token),
               generator_input:,
-              ttl_seconds: Cache.seconds_from_minutes(generator_input.dig(:channel, :ttl), default: 300)
+              ttl_seconds: Cache.seconds_from_minutes(generator_input.dig(:channel, :ttl), default: 300),
+              feed_name: nil,
+              directory_defaults: {},
+              request_params: {}
             )
           end
 
-          # @param source_kind [Symbol]
-          # @param cache_identity [String]
-          # @param generator_input [Hash{Symbol=>Object}]
-          # @param ttl_seconds [Integer]
+          # @param kwargs [Hash{Symbol=>Object}]
           # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          def resolved_source_for(source_kind:, cache_identity:, generator_input:, ttl_seconds:)
+          def resolved_source(**kwargs)
+            generator_input = kwargs.fetch(:generator_input)
             Contracts::ResolvedSource.new(
-              source_kind:,
-              cache_identity:,
-              generator_input:,
-              ttl_seconds:,
               url: generator_input.dig(:channel, :url),
-              strategy: generator_input[:strategy]
+              strategy: generator_input[:strategy],
+              **kwargs
             )
           end
 
@@ -77,8 +88,8 @@ module Html2rss
           # @param params [Hash{Object=>Object}]
           # @return [String]
           def static_cache_identity(feed_name, params)
-            normalized_params = params.to_h.sort_by(&:to_s)
-            digest = Digest::SHA256.hexdigest(Marshal.dump(normalized_params))
+            bag = params.to_h
+            digest = bag.empty? ? 'empty' : Digest::SHA256.hexdigest(Marshal.dump(bag.sort_by(&:to_s)))
             "static:#{feed_name}:#{digest}"
           end
 
@@ -99,20 +110,20 @@ module Html2rss
           def ensure_auto_source_enabled!
             return if Flags.auto_source_enabled?
 
-            raise Html2rss::Web::AutoSourceDisabledError
+            raise AutoSourceDisabledError
           end
 
           # @param token [String]
           # @return [Html2rss::Web::FeedToken]
           def authorize_feed_token!(token)
-            feed_token = Auth.validate_and_decode_feed_token(token)
-            raise Html2rss::Web::UnauthorizedError, 'Invalid token' unless feed_token
+            feed_token = FeedToken.validate(token)
+            raise UnauthorizedError, 'Invalid token' unless feed_token
 
             account = AccountManager.get_account_by_username(feed_token.username)
-            raise Html2rss::Web::UnauthorizedError, 'Account not found' unless account
+            raise UnauthorizedError, 'Account not found' unless account
             return feed_token if UrlValidator.url_allowed?(account, feed_token.url)
 
-            raise Html2rss::Web::ForbiddenError, 'Access Denied'
+            raise ForbiddenError, 'Access Denied'
           end
 
           # @param feed_token [Html2rss::Web::FeedToken]
@@ -121,9 +132,7 @@ module Html2rss
             strategy = feed_token.strategy.to_s.strip
             return default_strategy_name if strategy.empty?
             return strategy if strategy == default_strategy_name
-
-            supported = Html2rss::RequestService.strategy_names.map(&:to_s)
-            raise Html2rss::Web::BadRequestError, 'Unsupported strategy' unless supported.include?(strategy)
+            raise BadRequestError, 'Unsupported strategy' unless SUPPORTED_STRATEGIES.include?(strategy)
 
             strategy
           end

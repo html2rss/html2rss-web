@@ -9,95 +9,76 @@ module Html2rss
       ADMIN_ACCESS_TOKEN_PLACEHOLDER = 'CHANGE_ME_ADMIN_TOKEN'
       HEALTH_CHECK_TOKEN_PLACEHOLDER = 'CHANGE_ME_HEALTH_CHECK_TOKEN'
       SENSITIVE_KEYS = %w[HTML2RSS_SECRET_KEY HTML2RSS_ACCESS_TOKEN HEALTH_CHECK_TOKEN SENTRY_DSN].freeze
-      BOOT_METADATA_KEYS = %w[BUILD_TAG GIT_SHA RACK_ENV SENTRY_ENABLE_LOGS].freeze
-      @mutex = Mutex.new
-      @values = nil
+      BOOT_METADATA_KEYS = %w[
+        BUILD_TAG GIT_SHA RACK_ENV PORT WEB_CONCURRENCY REQUEST_TIMEOUT_SECONDS
+      ].freeze
+      MISSING = Object.new.freeze
+      private_constant :MISSING
+      # rubocop:disable ThreadSafety/ClassInstanceVariable
+      @values = {}.freeze
 
       class << self
         # @return [void]
         def capture!
-          @mutex.synchronize { @values = tracked_env_values.freeze }
+          @values = tracked_env_values.freeze
           scrub_sensitive_env!
           nil
         end
 
         # @return [void]
         def reset!
-          @mutex.synchronize { @values = nil }
+          @values = {}.freeze
         end
 
-        # @return [String]
-        def secret_key
-          fetch('HTML2RSS_SECRET_KEY')
-        end
-
-        # @return [String]
-        def health_check_token
-          token = fetch('HEALTH_CHECK_TOKEN', '').to_s.strip
-          token.empty? ? HEALTH_CHECK_TOKEN_PLACEHOLDER : token
-        end
-
-        # @return [String]
-        def access_token
-          fetch('HTML2RSS_ACCESS_TOKEN', '')
-        end
-
-        # @return [String]
-        def admin_access_token
-          token = access_token.to_s.strip
-          token.empty? ? ADMIN_ACCESS_TOKEN_PLACEHOLDER : token
-        end
-
+        # Stripped +HEALTH_CHECK_TOKEN+, or nil when blank.
+        # The placeholder is returned only when it is the configured value.
+        #
         # @return [String, nil]
-        def sentry_dsn
-          fetch('SENTRY_DSN', nil)
-        end
+        def health_check_token = fetch('HEALTH_CHECK_TOKEN', '').to_s.strip.then { it unless it.empty? }
+
+        # Credential for private +/api/v1/health+.
+        # Blank and {HEALTH_CHECK_TOKEN_PLACEHOLDER} are rejected.
+        #
+        # @return [String, nil]
+        def private_probe_token = health_check_token.then { it unless it == HEALTH_CHECK_TOKEN_PLACEHOLDER }
+
+        # @return [String]
+        def admin_access_token = access_token.to_s.strip.then { it.empty? ? ADMIN_ACCESS_TOKEN_PLACEHOLDER : it }
 
         # @return [Boolean]
-        def sentry_enabled?
-          !sentry_dsn.to_s.strip.empty?
-        end
-
-        # @return [Boolean]
-        def sentry_logs_enabled?
-          parse_boolean(fetch('SENTRY_ENABLE_LOGS', 'false'), default: false)
-        end
-
-        # @return [String]
-        def build_tag
-          fetch('BUILD_TAG', 'unknown')
-        end
-
-        # @return [String]
-        def git_sha
-          fetch('GIT_SHA', 'unknown')
-        end
-
-        # @return [String]
-        def rack_env
-          fetch('RACK_ENV', ENV.fetch('RACK_ENV', 'development'))
-        end
+        def sentry_enabled? = !sentry_dsn.to_s.strip.empty?
 
         private
+
+        # Defines a public reader for one environment key.
+        #
+        # @param name [Symbol] reader name.
+        # @param key [String] environment variable.
+        # @param default [Object] value when unset; omit to raise +KeyError+.
+        # @param coerce [Symbol, nil] conversion sent to the raw value (e.g. +:to_i+).
+        # @return [Symbol]
+        def reader(name, key, default = MISSING, coerce: nil)
+          define_singleton_method(name) do
+            value = fetch(key, default)
+            coerce ? value.public_send(coerce) : value
+          end
+        end
 
         # @param key [String]
         # @param default [Object]
         # @return [Object]
-        def fetch(key, default = :__missing__)
+        def fetch(key, default)
           return ENV.fetch(key) if ENV.key?(key)
-
-          current_values = @mutex.synchronize { @values || {} }
-          return current_values.fetch(key) if current_values.key?(key)
-          return default unless default == :__missing__
+          return @values.fetch(key) if @values.key?(key)
+          # rubocop:enable ThreadSafety/ClassInstanceVariable
+          return default unless default.equal?(MISSING)
 
           raise KeyError, "key not found: #{key}"
         end
 
         # @return [Hash{String=>String}]
         def tracked_env_values
-          (SENSITIVE_KEYS + BOOT_METADATA_KEYS).each_with_object({}) do |key, memo|
-            memo[key] = ENV[key] if ENV.key?(key)
-          end
+          ENV.to_h.slice(*SENSITIVE_KEYS, *BOOT_METADATA_KEYS)
         end
 
         # @return [void]
@@ -107,19 +88,17 @@ module Html2rss
           SENSITIVE_KEYS.each { |key| ENV.delete(key) }
           nil
         end
-
-        # @param value [Object]
-        # @param default [Boolean]
-        # @return [Boolean]
-        def parse_boolean(value, default:)
-          normalized = value.to_s.strip.downcase
-          return true if normalized == 'true'
-          return false if normalized == 'false'
-          return default if normalized.empty?
-
-          raise ArgumentError, "Malformed env 'SENTRY_ENABLE_LOGS': expected true/false, got '#{value}'"
-        end
       end
+
+      reader :secret_key, 'HTML2RSS_SECRET_KEY'
+      reader :access_token, 'HTML2RSS_ACCESS_TOKEN', ''
+      reader :sentry_dsn, 'SENTRY_DSN', nil
+      reader :build_tag, 'BUILD_TAG', 'unknown'
+      reader :git_sha, 'GIT_SHA', 'unknown'
+      reader :rack_env, 'RACK_ENV', 'development'
+      reader :port, 'PORT', 4000, coerce: :to_i
+      reader :web_concurrency, 'WEB_CONCURRENCY', 2, coerce: :to_i
+      reader :request_timeout_seconds, 'REQUEST_TIMEOUT_SECONDS', 55.0, coerce: :to_f
     end
   end
 end

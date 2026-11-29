@@ -92,4 +92,28 @@ RSpec.describe Html2rss::Web::AccountManager do
       end
     end
   end
+
+  describe 'nil lookups and snapshot shape' do
+    around do |example|
+      ClimateControl.modify('HTML2RSS_ACCESS_TOKEN' => 'token-1', 'HEALTH_CHECK_TOKEN' => 'real-health-token') do
+        described_class.reload!
+        example.run
+      end
+    end
+
+    it 'never resolves nil tokens or usernames', :aggregate_failures do
+      expect(described_class.get_account(nil)).to be_nil
+      expect(described_class.get_account_by_username(nil)).to be_nil
+    end
+
+    it 'freezes the account list and its accounts', :aggregate_failures do
+      expect(described_class.accounts.map { |account| account[:username] }).to eq(%w[admin health-check])
+      expect(described_class.accounts).to be_frozen
+      expect(described_class.accounts).to all(be_frozen)
+    end
+
+    it 'returns nil from reload!' do
+      expect(described_class.reload!(reason: 'test')).to be_nil
+    end
+  end
 end

@@ -8,15 +8,13 @@ git_source(:github) { |repo_name| "https://github.com/#{repo_name}" }
 gem 'html2rss', github: 'html2rss/html2rss', branch: 'feat/registry-v1'
 
 gem 'base64'
-gem 'rack-cache'
-gem 'rack-timeout'
+gem 'falcon'
 gem 'roda'
 gem 'zeitwerk'
 
-gem 'puma', require: false
-
 group :development do
   gem 'irb', require: false
+  gem 'mutant-rspec', require: false
   gem 'rake', require: false
   gem 'rubocop', require: false
   gem 'rubocop-performance', require: false

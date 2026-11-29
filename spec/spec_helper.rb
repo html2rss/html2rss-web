@@ -23,13 +23,18 @@ if (ENV.fetch('CI', nil) || ENV.fetch('COVERAGE', nil)) && ENV['RUN_DOCKER_SPECS
 end
 
 require 'rack/test'
+require 'httpx'
 require 'vcr'
+require 'webmock/rspec'
+require 'httpx/adapters/webmock'
 
 VCR.configure do |config|
   config.cassette_library_dir = 'spec/fixtures/vcr_cassettes'
-  config.hook_into :faraday, :webmock
+  config.hook_into :webmock
   config.ignore_localhost = true
 end
+
+require_relative '../app'
 
 Dir[File.join(__dir__, 'support/**/*.rb')].each { |support_file| require support_file }
 
@@ -49,11 +54,10 @@ Dir[File.join(__dir__, 'support/**/*.rb')].each { |support_file| require support
 #
 # See http://rubydoc.info/gems/rspec-core/RSpec/Core/Configuration
 RSpec.configure do |config|
-  # Reset SecurityLogger before each test to avoid double leakage
+  # Reset AppLogger before each test to avoid double leakage
   config.before do
     ENV['HTML2RSS_SECRET_KEY'] ||= 'test-secret-key-for-specs'
-    # Only reset if SecurityLogger is defined (loaded)
-    Html2rss::Web::SecurityLogger.reset_logger! if defined?(Html2rss::Web::SecurityLogger)
+    Html2rss::Web::AppLogger.reset_logger! if defined?(Html2rss::Web::AppLogger)
     Html2rss::Web::RuntimeEnv.reset! if defined?(Html2rss::Web::RuntimeEnv)
     Html2rss::Web::AccountManager.reload! if defined?(Html2rss::Web::AccountManager)
   end

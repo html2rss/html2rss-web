@@ -3,7 +3,6 @@
 require 'spec_helper'
 require 'climate_control'
 require 'rack'
-require_relative '../../../../app'
 
 RSpec.describe Html2rss::Web::Feeds::Responder do
   let(:response) { Rack::Response.new }
@@ -20,14 +19,13 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
   let(:static_config) do
     {
       channel: { url: 'https://example.com', ttl: 10 },
-      strategy: :faraday
+      strategy: :default
     }
   end
 
   before do
     allow(Html2rss::Web::Registry::Index.current).to receive(:config_for).with('example').and_return(static_config)
     allow(Html2rss::Web::Observability).to receive(:emit)
-    allow(Html2rss::Web::SentryOps).to receive(:emit_failure_telemetry)
   end
 
   context 'with a cacheable success result' do
@@ -67,7 +65,22 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
       expect(Html2rss::Web::Observability).to have_received(:emit).with(
         event_name: 'feed.render',
         outcome: 'success',
-        details: include(strategy: :faraday, url: 'https://example.com', feed_name: 'example'),
+        details: include(
+          strategy: :default, url: 'https://example.com', feed_name: 'example', cache: 'miss'
+        ),
+        level: :info
+      )
+    end
+
+    it 'emits cache hit when the RenderResult is marked' do
+      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(result.with(cache_hit: true))
+
+      write_response
+
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(
+        event_name: 'feed.render',
+        outcome: 'success',
+        details: include(cache: 'hit'),
         level: :info
       )
     end
@@ -134,7 +147,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
     end
 
     it 'emits hard error from RenderResult fields including diagnostics', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
-      attempts = [{ strategy: :faraday, items_count: 0, error_class: 'Timeout::Error' }]
+      attempts = [{ strategy: :default, items_count: 0, error_class: 'Timeout::Error' }]
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(
         Html2rss::Web::Feeds::Contracts::RenderResult.new(
           status: :error,
@@ -148,20 +161,18 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
 
       write_response
 
-      expect(Html2rss::Web::SentryOps).to have_received(:emit_failure_telemetry).with(
-        decision: Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR,
-        diagnostics: have_attributes(strategy_attempts: attempts),
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(
         event_name: 'feed.render',
-        details: include(
-          strategy: :faraday,
-          url: 'https://example.com',
-          feed_name: 'example',
-          error_code: 'INTERNAL_SERVER_ERROR',
-          error_message: 'timeout',
-          strategy_attempts: attempts
-        ),
-        level: :warn,
-        context: { url: 'https://example.com', strategy: :faraday }
+        outcome: 'failure',
+        details: satisfy { |details|
+          details[:error_message] == 'timeout' &&
+            details[:strategy] == :default &&
+            details[:url] == 'https://example.com' &&
+            details[:feed_name] == 'example' &&
+            details[:error_code] == 'INTERNAL_SERVER_ERROR' &&
+            details[:strategy_attempts] == attempts
+        },
+        level: :warn
       )
     end
   end
@@ -189,7 +200,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
         empty_reason: 'content_extraction_empty',
         diagnostics: Html2rss::Web::ErrorClassifier::Diagnostics.from_attempts(
           [
-            { strategy: :faraday, items_count: 0, error_class: nil },
+            { strategy: :default, items_count: 0, error_class: nil },
             { strategy: :botasaurus, items_count: 0, error_class: nil }
           ]
         )
@@ -207,15 +218,45 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
       expect(body).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_MESSAGE)
     end
 
-    it 'emits empty extraction as a failure outcome' do
+    it 'emits blocked surface empty with cacheable telemetry', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+      blocked = Html2rss::Web::Feeds::Contracts::RenderResult.new(
+        status: :empty,
+        payload: Html2rss::Web::Feeds::Contracts::RenderPayload.new(
+          feed: nil,
+          site_title: 'https://example.com',
+          url: 'https://example.com'
+        ),
+        ttl_seconds: 600,
+        cache_key: 'feed_result:blocked',
+        decision: Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE,
+        empty_reason: 'blocked_surface'
+      )
+      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(blocked)
+
       write_response
 
       expect(Html2rss::Web::Observability).to have_received(:emit).with(
         event_name: 'feed.render',
         outcome: 'failure',
         details: include(
-          strategy: :faraday,
+          error_code: 'BLOCKED_SURFACE',
+          reason: 'blocked_surface',
+          cacheable: true
+        ),
+        level: :warn
+      )
+    end
+
+    it 'emits empty extraction as a failure outcome' do # rubocop:disable RSpec/ExampleLength
+      write_response
+
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(
+        event_name: 'feed.render',
+        outcome: 'failure',
+        details: include(
+          strategy: :default,
           url: 'https://example.com',
+          error_code: 'EXTRACTION_EMPTY',
           reason: 'content_extraction_empty',
           strategy_attempts: result.diagnostics.strategy_attempts
         ),
@@ -259,7 +300,12 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
       expect(Html2rss::Web::Observability).to have_received(:emit).with(
         event_name: 'feed.render',
         outcome: 'failure',
-        details: include(strategy: :faraday, url: 'https://example.com', reason: 'feed_empty'),
+        details: include(
+          strategy: :default,
+          url: 'https://example.com',
+          error_code: 'EXTRACTION_EMPTY',
+          reason: 'feed_empty'
+        ),
         level: :warn
       )
     end
@@ -279,19 +325,18 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
       allow(Html2rss::Web::Feeds::Renderer).to receive(:render).and_raise(StandardError, 'render failed')
     end
 
-    it 'emits only the failure event' do # rubocop:disable RSpec/ExampleLength
+    it 'emits only the failure event' do
       expect { write_response }.to raise_error(StandardError, 'render failed')
 
-      expect(Html2rss::Web::SentryOps).to have_received(:emit_failure_telemetry).once.with(
-        decision: Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR,
-        diagnostics: Html2rss::Web::ErrorClassifier::Diagnostics.empty,
+      expect(Html2rss::Web::Observability).to have_received(:emit).once.with(
         event_name: 'feed.render',
-        details: include(
-          error_class: 'StandardError',
-          error_message: 'render failed',
-          error_code: 'INTERNAL_SERVER_ERROR',
-          feed_name: 'example'
-        ),
+        outcome: 'failure',
+        details: satisfy { |details|
+          details[:error_message] == 'render failed' &&
+            details[:error_class] == 'StandardError' &&
+            details[:error_code] == 'INTERNAL_SERVER_ERROR' &&
+            details[:feed_name] == 'example'
+        },
         level: :warn
       )
     end
@@ -324,7 +369,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
       have_attributes(
         source_kind: :static,
         cache_identity: a_string_starting_with('static:example:'),
-        generator_input: include(strategy: :faraday, channel: { url: 'https://example.com', ttl: 10 }),
+        generator_input: include(strategy: :default, channel: { url: 'https://example.com', ttl: 10 }),
         ttl_seconds: 600
       )
     )

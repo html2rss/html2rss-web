@@ -3,12 +3,12 @@
 module Html2rss
   module Web
     ##
-    # Thread-safe account snapshot cache built from RuntimeEnv tokens.
+    # Fiber-native account snapshot cache built from RuntimeEnv tokens.
     #
     # Admin always exists (full URL access). Health-check exists only when
     # +HEALTH_CHECK_TOKEN+ is set to a non-placeholder value.
     module AccountManager
-      @mutex = Mutex.new
+      Snapshot = Data.define(:accounts, :token_index, :username_index)
       @snapshot = nil
 
       class << self
@@ -17,12 +17,9 @@ module Html2rss
         # @param reason [String]
         # @return [nil]
         def reload!(reason: 'manual')
-          @mutex.synchronize { @snapshot = nil }
-          Observability.emit(
-            event_name: 'cache.lifecycle',
-            outcome: 'success',
-            details: { component: 'account_manager', event: 'reload', reason: }
-          )
+          # rubocop:disable-next ThreadSafety/ClassInstanceVariable
+          @snapshot = nil
+          Observability.success('cache.lifecycle', component: 'account_manager', event: 'reload', reason:)
           nil
         end
 
@@ -31,12 +28,12 @@ module Html2rss
         def get_account(token)
           return nil unless token
 
-          snapshot[:token_index][token]
+          snapshot.token_index[token]
         end
 
         # @return [Array<Hash{Symbol=>Object}>]
         def accounts
-          snapshot[:accounts]
+          snapshot.accounts
         end
 
         # @param username [String, nil]
@@ -44,13 +41,14 @@ module Html2rss
         def get_account_by_username(username)
           return nil unless username
 
-          snapshot[:username_index][username]
+          snapshot.username_index[username]
         end
 
         private
 
         def snapshot
-          @mutex.synchronize { @snapshot ||= build_snapshot }
+          # rubocop:disable-next ThreadSafety/ClassInstanceVariable
+          @snapshot ||= build_snapshot
         end
 
         def build_snapshot
@@ -58,12 +56,9 @@ module Html2rss
           token_index = index_accounts(accounts, :token)
           username_index = index_accounts(accounts, :username)
 
-          Observability.emit(
-            event_name: 'cache.lifecycle',
-            outcome: 'success',
-            details: { component: 'account_manager', event: 'build', accounts_count: accounts.length }
-          )
-          { accounts: accounts, token_index: token_index, username_index: username_index }.freeze
+          Observability.success('cache.lifecycle', component: 'account_manager', event: 'build',
+                                                   accounts_count: accounts.length)
+          Snapshot.new(accounts:, token_index:, username_index:)
         end
 
         # @return [Array<Hash{Symbol=>Object}>]
@@ -85,8 +80,8 @@ module Html2rss
 
         # @return [Hash{Symbol=>Object}, nil]
         def health_check_account
-          token = RuntimeEnv.health_check_token
-          return nil if token == RuntimeEnv::HEALTH_CHECK_TOKEN_PLACEHOLDER
+          token = RuntimeEnv.private_probe_token
+          return nil unless token
 
           {
             username: 'health-check',

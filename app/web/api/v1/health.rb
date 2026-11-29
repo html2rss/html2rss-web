@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'openssl'
 require 'time'
 
 module Html2rss
@@ -37,6 +38,17 @@ module Html2rss
 
             private
 
+            # True when the request presents the real private-probe token.
+            #
+            # @param request [Rack::Request]
+            # @return [Boolean]
+            def authorized?(request)
+              return true if accepted_probe_token?(Auth.extract_token(request))
+
+              account = Auth.authenticate(request)
+              health_check_account?(account) && accepted_probe_token?(account[:token])
+            end
+
             # @return [Hash{Symbol=>Object}]
             def health_response
               Response.success(data: { health: health_payload })
@@ -61,42 +73,29 @@ module Html2rss
             # @param request [Rack::Request]
             # @return [void]
             def authorize_health_check!(request)
-              return if env_health_check_token?(request)
+              return if authorized?(request)
 
-              account = Auth.authenticate(request)
-              return if account && account[:username] == 'health-check'
-
-              raise Html2rss::Web::UnauthorizedError, 'Health check authentication required'
+              raise UnauthorizedError, 'Health check authentication required'
             end
 
-            # @param request [Rack::Request]
+            # @param account [Hash, nil]
             # @return [Boolean]
-            def env_health_check_token?(request)
-              configured_token = RuntimeEnv.health_check_token.to_s
-              provided_token = bearer_token(request)
-              return false if configured_token.empty? || provided_token.nil?
-              return false unless configured_token.bytesize == provided_token.bytesize
+            def health_check_account?(account) = account && account[:username] == 'health-check'
 
-              Rack::Utils.secure_compare(provided_token, configured_token)
-            end
+            # @param provided_token [String, nil]
+            # @return [Boolean]
+            def accepted_probe_token?(provided_token)
+              configured_token = RuntimeEnv.private_probe_token
+              return false if configured_token.nil? || provided_token.nil?
 
-            # @param request [Rack::Request]
-            # @return [String, nil]
-            def bearer_token(request)
-              auth_header = request.env['HTTP_AUTHORIZATION']
-              return unless auth_header&.start_with?('Bearer ')
-
-              token = auth_header.delete_prefix('Bearer ')
-              return if token.empty?
-
-              token
+              OpenSSL.secure_compare(provided_token, configured_token)
             end
 
             # @return [void]
             def verify_configuration!
               Registry::Index.current
             rescue StandardError
-              raise Html2rss::Web::HealthCheckFailedError
+              raise HealthCheckFailedError
             end
           end
         end

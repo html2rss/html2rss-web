@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
-require_relative '../../../../app'
 
 RSpec.describe Html2rss::Web::Feeds::Service do
   subject(:result) { described_class.call(resolved_source) }
@@ -16,12 +15,16 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       },
       ttl_seconds: 900,
       url: 'https://example.com/articles',
-      strategy: nil
+      strategy: nil,
+      feed_name: 'example.com/articles',
+      directory_defaults: {},
+      request_params: {}
     )
   end
 
   before do
     Html2rss::Web::Feeds::Cache.clear!
+    Html2rss::Web::Feeds::LastResults.clear!
     allow(Html2rss::Web::Feeds::ChannelTitle).to receive(:for)
       .with('https://example.com/articles')
       .and_return('Example Feed')
@@ -56,6 +59,49 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       expect(result.payload.site_title).to eq('Channel From Scrape')
     end
 
+    it 'records last_result for directory-defaults static scrapes', :aggregate_failures do
+      allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input).and_return(feed_result)
+
+      described_class.call(resolved_source)
+
+      expect(Html2rss::Web::Feeds::LastResults['example.com/articles'].state).to eq(:ok)
+    end
+
+    it 'does not refresh last_result on cache hits' do
+      allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input).and_return(feed_result)
+      described_class.call(resolved_source)
+      first_at = Html2rss::Web::Feeds::LastResults['example.com/articles'].at
+
+      travel = first_at + 60
+      allow(Time).to receive(:now).and_return(travel)
+      described_class.call(resolved_source)
+
+      expect(Html2rss::Web::Feeds::LastResults['example.com/articles'].at).to eq(first_at)
+    end
+
+    it 'does not record when request params diverge from directory defaults' do
+      custom = Html2rss::Web::Feeds::Contracts::ResolvedSource.new(
+        **resolved_source.to_h,
+        directory_defaults: { 'id' => 'default' },
+        request_params: { 'id' => 'custom' }
+      )
+      allow(Html2rss).to receive(:feed_result).with(custom.generator_input).and_return(feed_result)
+
+      described_class.call(custom)
+
+      expect(Html2rss::Web::Feeds::LastResults['example.com/articles']).to eq(
+        Html2rss::Web::Feeds::LastResult.unknown
+      )
+    end
+
+    it 'marks only the repeated call as a cache hit' do
+      miss = described_class.call(resolved_source)
+      hit = described_class.call(resolved_source)
+
+      expect(miss.cache_hit).to be(false)
+      expect(hit.cache_hit).to be(true)
+    end
+
     it 'reuses the cached result for repeated requests' do
       described_class.call(resolved_source)
       described_class.call(resolved_source)
@@ -69,6 +115,15 @@ RSpec.describe Html2rss::Web::Feeds::Service do
 
     before do
       allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input).and_return(feed_result)
+    end
+
+    it 'records empty last_result for directory-defaults scrapes' do
+      described_class.call(resolved_source)
+
+      expect(Html2rss::Web::Feeds::LastResults['example.com/articles']).to have_attributes(
+        state: :empty,
+        code: 'EXTRACTION_EMPTY'
+      )
     end
 
     it 'marks the result as empty' do
@@ -102,6 +157,12 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input).and_raise(StandardError, 'boom')
     end
 
+    it 'records error last_result even though errors are not Cache-retained' do
+      described_class.call(resolved_source)
+
+      expect(Html2rss::Web::Feeds::LastResults['example.com/articles'].state).to eq(:error)
+    end
+
     it 'marks the result as an error' do
       expect(result.status).to eq(:error)
     end
@@ -116,6 +177,15 @@ RSpec.describe Html2rss::Web::Feeds::Service do
 
     it 'drops the feed payload' do
       expect(result.payload).to be_nil
+    end
+
+    it 'classifies a scraper outage as SCRAPER_UNAVAILABLE' do
+      allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input)
+                                              .and_raise(Html2rss::RequestService::BotasaurusConnectionFailed, 'down')
+
+      result = described_class.call(resolved_source)
+
+      expect(result.decision.code).to eq('SCRAPER_UNAVAILABLE')
     end
 
     it 'does not cache the failure result' do
@@ -136,39 +206,25 @@ RSpec.describe Html2rss::Web::Feeds::Service do
   end
 
   context 'when auto fallback exhausts without feed items' do
-    let(:no_feed_items_extracted_class) do
-      stub_const('Html2rss::NoFeedItemsExtracted', Class.new(Html2rss::Error) do
-        def initialize(attempts:)
-          @attempts = attempts
-          super('No feed items extracted after auto fallback')
-        end
-
-        attr_reader :attempts
-      end)
+    let(:exhausted_attempts) do
+      [
+        { strategy: :default, items_count: 0, error_class: nil },
+        { strategy: :botasaurus, items_count: 0, error_class: nil }
+      ]
     end
 
     before do
       allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input).and_raise(
-        no_feed_items_extracted_class.new(
-          attempts: [
-            { strategy: :faraday, items_count: 0, error_class: nil },
-            { strategy: :botasaurus, items_count: 0, error_class: nil }
-          ]
-        )
+        Html2rss::NoFeedItemsExtracted.new(attempts: exhausted_attempts)
       )
     end
 
-    it 'maps the result to empty extraction instead of a server failure', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+    it 'maps the result to empty extraction instead of a server failure', :aggregate_failures do
       expect(result.status).to eq(:empty)
       expect(result.empty_reason).to eq('content_extraction_empty')
       expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY)
       expect(result.error_message).to include('No feed items extracted after auto fallback')
-      expect(result.diagnostics.strategy_attempts).to eq(
-        [
-          { strategy: :faraday, items_count: 0, error_class: nil },
-          { strategy: :botasaurus, items_count: 0, error_class: nil }
-        ]
-      )
+      expect(result.diagnostics.strategy_attempts).to eq(exhausted_attempts)
       expect(result.payload).to have_attributes(
         url: 'https://example.com/articles',
         site_title: 'Example Feed'
@@ -183,8 +239,8 @@ RSpec.describe Html2rss::Web::Feeds::Service do
     end
 
     it 'maps NoFeedItemsExtracted nested in Exception#cause to empty extraction', :aggregate_failures do
-      root = no_feed_items_extracted_class.new(
-        attempts: [{ strategy: :faraday, items_count: 0, error_class: nil }]
+      root = Html2rss::NoFeedItemsExtracted.new(
+        attempts: [{ strategy: :default, items_count: 0, error_class: nil }]
       )
       wrapper = StandardError.new('strategy failed')
       allow(wrapper).to receive(:cause).and_return(root)
@@ -192,7 +248,7 @@ RSpec.describe Html2rss::Web::Feeds::Service do
 
       expect(result.status).to eq(:empty)
       expect(result.empty_reason).to eq('content_extraction_empty')
-      expect(result.diagnostics.strategy_attempts).to eq([{ strategy: :faraday, items_count: 0, error_class: nil }])
+      expect(result.diagnostics.strategy_attempts).to eq([{ strategy: :default, items_count: 0, error_class: nil }])
     end
   end
 
@@ -214,11 +270,102 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       )
     end
 
-    it 'marks the result as an error instead of empty', :aggregate_failures do
-      expect(result.status).to eq(:error)
+    it 'keeps body status empty while skipping the cache write', :aggregate_failures do
+      expect(result.status).to eq(:empty)
       expect(result.decision.code).to eq('NON_CACHEABLE')
-      expect(result.empty_reason).to be_nil
+      expect(result.decision.cacheable).to be(false)
+      expect(result.empty_reason).to eq('content_extraction_empty')
       expect(result.diagnostics).to eq(Html2rss::Web::ErrorClassifier::Diagnostics.empty)
+
+      described_class.call(resolved_source)
+      described_class.call(resolved_source)
+
+      expect(Html2rss).to have_received(:feed_result).exactly(3).times
+    end
+  end
+
+  context 'when NoFeedItemsExtracted reports an app_shell surface' do
+    before do
+      allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input).and_raise(
+        Html2rss::NoFeedItemsExtracted.new(
+          attempts: [{ strategy: :default, items_count: 0, error_class: nil }],
+          surface_category: :app_shell
+        )
+      )
+    end
+
+    it 'returns empty EXTRACTION_EMPTY that is not cache-written', :aggregate_failures do
+      expect(result.status).to eq(:empty)
+      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_UNCACHEABLE)
+      expect(result.diagnostics.surface_category).to eq(:app_shell)
+
+      described_class.call(resolved_source)
+      described_class.call(resolved_source)
+
+      expect(Html2rss).to have_received(:feed_result).exactly(3).times
+    end
+  end
+
+  context 'when a blocked surface is classified as cacheable empty' do
+    before do
+      allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input)
+                                              .and_raise(Html2rss::RequestService::BlockedSurfaceDetected, 'blocked')
+    end
+
+    it 'maps empty_reason to blocked_surface', :aggregate_failures do
+      expect(result.status).to eq(:empty)
+      expect(result.empty_reason).to eq('blocked_surface')
+      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE)
+      expect(result.cacheable?).to be(true)
+
+      described_class.call(resolved_source)
+      described_class.call(resolved_source)
+
+      expect(Html2rss).to have_received(:feed_result).once
+    end
+  end
+
+  context 'when RequestTimedOut carries attempt diagnostics' do
+    let(:attempts) do
+      [{ strategy: :default, error_class: 'Html2rss::RequestService::RequestTimedOut', elapsed_ms: 500 }]
+    end
+
+    before do
+      error = Html2rss::RequestService::RequestTimedOut.new('timed out', timeout_phase: 'work')
+      error.attempts = attempts
+      allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input).and_raise(error)
+    end
+
+    it 'preserves strategy_attempts on the error RenderResult', :aggregate_failures do
+      expect(result.status).to eq(:error)
+      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::GATEWAY_TIMEOUT)
+      expect(result.diagnostics.strategy_attempts).to eq(attempts)
+    end
+  end
+
+  context 'when private network access is forbidden' do
+    before do
+      allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input)
+                                              .and_raise(Html2rss::RequestService::PrivateNetworkDenied, 'private')
+    end
+
+    it 'maps empty_reason to forbidden', :aggregate_failures do
+      expect(result.status).to eq(:empty)
+      expect(result.empty_reason).to eq('forbidden')
+      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::PRIVATE_NETWORK_DENIED)
+    end
+  end
+
+  context 'when the gem rejects an invalid option' do
+    before do
+      allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input)
+                                              .and_raise(Html2rss::InvalidOption, 'limit must be an Integer')
+    end
+
+    it 'maps empty_reason to invalid_input and keeps the gem message', :aggregate_failures do
+      expect(result.status).to eq(:empty)
+      expect(result.empty_reason).to eq('invalid_input')
+      expect(result.decision).to have_attributes(status: 400, message: 'limit must be an Integer')
     end
   end
 end

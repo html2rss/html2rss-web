@@ -1,29 +1,20 @@
 # frozen_string_literal: true
 
 require 'digest'
-require_relative '../telemetry/log_event'
-require_relative '../security/log_sanitizer'
-require_relative '../telemetry/app_logger'
 
 module Html2rss
   module Web
     ##
-    # Audit-channel security logging (auth, rate-limit, token, blocked).
+    # Audit-channel security logging (auth, rate-limit, token).
     # Operational cache/config events use {Observability} instead.
     module SecurityLogger
       class << self
-        # Reset shared logger state for tests.
-        # @return [void]
-        def reset_logger!
-          AppLogger.reset_logger!
-        end
-
         # @param ip [String]
         # @param user_agent [String]
         # @param reason [String]
         # @return [void]
         def log_auth_failure(ip, user_agent, reason)
-          log_event('auth_failure', { ip:, user_agent:, reason: }, severity: :warn)
+          log_event('auth_failure', { ip:, user_agent:, reason: })
         end
 
         # @param username [String]
@@ -38,7 +29,7 @@ module Html2rss
         # @param limit [Integer]
         # @return [void]
         def log_rate_limit_exceeded(ip, endpoint, limit)
-          log_event('rate_limit_exceeded', { ip:, endpoint:, limit: }, severity: :warn)
+          log_event('rate_limit_exceeded', { ip:, endpoint:, limit: })
         end
 
         # @param feed_token [String]
@@ -58,15 +49,7 @@ module Html2rss
         # @param details [Hash]
         # @return [void]
         def log_suspicious_activity(ip, activity, details = {})
-          log_event('suspicious_activity', { ip:, activity:, **details }, severity: :warn)
-        end
-
-        # @param ip [String]
-        # @param reason [String]
-        # @param endpoint [String]
-        # @return [void]
-        def log_blocked_request(ip, reason, endpoint)
-          log_event('blocked_request', { ip:, reason:, endpoint: }, severity: :warn)
+          log_event('suspicious_activity', { ip:, activity:, **details })
         end
 
         # @param registry_id [String]
@@ -90,7 +73,10 @@ module Html2rss
         # @param severity [Symbol]
         # @return [void]
         def log_event(event_type, data, severity: :warn)
-          LogEvent.emit(level: severity, payload: { security_event: event_type, details: data })
+          LogEvent.emit(
+            level: severity,
+            payload: { event_name: event_type, details: data }
+          )
         end
       end
     end

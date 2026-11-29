@@ -39,72 +39,61 @@ module Html2rss
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @return [void]
           def emit_result(target_kind:, identifier:, resolved_source:, result:)
-            return emit_success(target_kind:, identifier:, resolved_source:, result:) if result.status == :ok
-            return emit_empty(target_kind:, identifier:, resolved_source:, result:) if result.status == :empty
-
-            emit_error(target_kind:, identifier:, resolved_source:, result:)
-          end
-
-          # @param target_kind [Symbol]
-          # @param identifier [String]
-          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
-          # @return [void]
-          def emit_success(target_kind:, identifier:, resolved_source:, result:)
             Observability.emit(
               event_name: 'feed.render',
-              outcome: 'success',
-              details: render_details(resolved_source, identifier, target_kind, **feed_status_details(result)),
-              level: :info
-            )
-          end
-
-          # @param target_kind [Symbol]
-          # @param identifier [String]
-          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
-          # @return [void]
-          def emit_empty(target_kind:, identifier:, resolved_source:, result:)
-            emit_render_failure(
-              target_kind:, identifier:, resolved_source:,
-              reason: empty_reason_for(result),
-              **result.diagnostics.to_h
-            )
-          end
-
-          # @param target_kind [Symbol]
-          # @param identifier [String]
-          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
-          # @return [void]
-          def emit_error(target_kind:, identifier:, resolved_source:, result:) # rubocop:disable Metrics/MethodLength
-            SentryOps.emit_failure_telemetry(
-              decision: result.decision,
-              diagnostics: result.diagnostics,
-              event_name: 'feed.render',
+              outcome: result.status == :ok ? 'success' : 'failure',
               details: render_details(
                 resolved_source, identifier, target_kind,
-                error_code: result.decision.code,
-                error_message: result.error_message || result.client_message,
-                **result.diagnostics.to_h
+                cache: result.cache_hit ? 'hit' : 'miss',
+                **status_details(result)
               ),
-              level: :warn,
-              context: { url: resolved_source.url, strategy: resolved_source.strategy }
+              level: result.status == :ok ? :info : :warn
             )
           end
 
-          # @param target_kind [Symbol]
-          # @param identifier [String]
-          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @param extras [Hash{Symbol=>Object}]
-          # @return [void]
-          def emit_render_failure(target_kind:, identifier:, resolved_source:, **extras)
-            Observability.emit(
-              event_name: 'feed.render',
-              outcome: 'failure',
-              details: render_details(resolved_source, identifier, target_kind, **extras),
-              level: :warn
+          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
+          # @return [Hash{Symbol=>Object}]
+          def status_details(result)
+            case result.status
+            in :ok then feed_status_details(result)
+            in :empty then empty_status_details(result)
+            in :error then failure_details_for(result)
+            end
+          end
+
+          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
+          # @return [Hash{Symbol=>Object}]
+          def empty_status_details(result)
+            {
+              reason: empty_reason_for(result),
+              **failure_details_for(result)
+            }
+          end
+
+          # Projects Decision + Diagnostics fields already on the result (no new inventory).
+          #
+          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
+          # @return [Hash{Symbol=>Object}]
+          def failure_details_for(result)
+            failure_details(
+              error_code: result.decision.code,
+              error_class: result.error_class,
+              error_message: result.error_message || result.client_message,
+              cacheable: result.decision.cacheable,
+              diagnostics: result.diagnostics
             )
+          end
+
+          # Shared failure detail shape for RenderResult and exception emit paths.
+          #
+          # @param error_code [String]
+          # @param error_class [String, nil]
+          # @param error_message [String, nil]
+          # @param cacheable [Boolean]
+          # @param diagnostics [Html2rss::Web::ErrorClassifier::Diagnostics]
+          # @return [Hash{Symbol=>Object}]
+          def failure_details(error_code:, error_class:, error_message:, cacheable:, diagnostics:)
+            { error_code:, error_class:, error_message:, cacheable:, **diagnostics.to_h }.compact
           end
 
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
@@ -144,29 +133,15 @@ module Html2rss
           # @return [void]
           def emit_failure(target_kind:, identifier:, error:)
             decision = ErrorClassifier.classify(error)
-            diagnostics = ErrorClassifier::Diagnostics.from_error(error)
-            SentryOps.emit_failure_telemetry(
-              decision:, diagnostics:, event_name: 'feed.render',
-              details: exception_failure_details(target_kind:, identifier:, error:, decision:, diagnostics:),
-              level: :warn
-            )
-          end
-
-          # @param target_kind [Symbol]
-          # @param identifier [String]
-          # @param error [StandardError]
-          # @param decision [Html2rss::Web::ErrorClassifier::Decision]
-          # @param diagnostics [Html2rss::Web::ErrorClassifier::Diagnostics]
-          # @return [Hash{Symbol=>Object}]
-          def exception_failure_details(target_kind:, identifier:, error:, decision:, diagnostics:)
-            {
+            details = failure_details(
+              error_code: decision.code,
               error_class: error.class.name,
               error_message: error.message,
-              error_code: decision.code,
-              **diagnostics.to_h
-            }.tap do |details|
-              details[:feed_name] = identifier if target_kind == :static
-            end
+              cacheable: decision.cacheable,
+              diagnostics: ErrorClassifier::Diagnostics.from_error(error)
+            )
+            details[:feed_name] = identifier if target_kind == :static
+            Observability.emit(event_name: 'feed.render', outcome: 'failure', level: :warn, details:)
           end
         end
       end

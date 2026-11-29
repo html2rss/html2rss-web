@@ -2,7 +2,6 @@
 
 require 'spec_helper'
 require 'climate_control'
-require_relative '../../../../app'
 
 RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
   include Rack::Test::Methods
@@ -18,6 +17,15 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       cache_key: 'feed_result:test',
       error_message: nil,
       empty_reason: nil
+    )
+  end
+
+  def feed_result_with_site_title(site_title)
+    Html2rss::Web::Feeds::Contracts::RenderResult.new(
+      status: :ok,
+      payload: Html2rss::Web::Feeds::Contracts::RenderPayload.new(feed: nil, site_title:, url: feed_url),
+      ttl_seconds: 600,
+      cache_key: 'feed_result:with-title'
     )
   end
 
@@ -95,7 +103,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
   end
 
   def valid_feed_token
-    Html2rss::Web::Auth.generate_feed_token('admin', feed_url)
+    Html2rss::Web::FeedToken.generate('admin', feed_url)
   end
 
   def post_feed_request(payload)
@@ -146,7 +154,6 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     header 'Accept', nil
   end
 
-  let(:health_token) { Html2rss::Web::RuntimeEnv.health_check_token }
   let(:admin_token) { 'CHANGE_ME_ADMIN_TOKEN' }
   let(:feed_url) { 'https://example.com/articles' }
 
@@ -228,18 +235,63 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     tags: ['Catalog'],
     security: [{}]
   } do
+    # Seed warm last_result rows so OpenAPI infers string|null for code/at
+    # (cold-only responses freeze both fields to null).
+    before do
+      Html2rss::Web::Feeds::LastResults.clear!
+      Html2rss::Web::Feeds::LastResults.record(
+        'anthropic.com/news',
+        Html2rss::Web::Feeds::Contracts::RenderResult.new(
+          status: :ok,
+          payload: nil,
+          ttl_seconds: 600,
+          cache_key: 'feed_result:catalog-openapi'
+        ),
+        clock: -> { Time.utc(2026, 8, 29, 8) }
+      )
+      Html2rss::Web::Feeds::LastResults.record(
+        'deepmind.google/blog',
+        Html2rss::Web::Feeds::Contracts::RenderResult.new(
+          status: :empty,
+          decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY,
+          payload: nil,
+          ttl_seconds: 600,
+          cache_key: 'feed_result:catalog-openapi-empty'
+        ),
+        clock: -> { Time.utc(2026, 8, 29, 9) }
+      )
+    end
+
+    after { Html2rss::Web::Feeds::LastResults.clear! }
+
     it 'returns the merged catalog with CORS headers', :aggregate_failures do
       get '/api/v1/configs'
 
       expect(last_response.status).to eq(200)
       expect(last_response.headers['Access-Control-Allow-Origin']).to eq('*')
       json = expect_success_response(last_response)
-      expect(json.dig('meta', 'catalog_version')).to eq(1)
+      expect(json.dig('meta', 'catalog_version')).to eq(2)
+      expect(json.dig('meta', 'starters')).to be_an(Array)
+      expect(json.dig('meta', 'starters').size).to be <= 3
       expect(json.dig('data', 'configs')).to be_an(Array)
       first = json.dig('data', 'configs').first
-      expect(first).to include('id', 'path', 'source', 'directory', 'channel', 'parameters')
-      expect(first['source']).to eq('registry')
-      expect(first).to include('registry' => 'official')
+      expect(first).to include('id', 'path', 'source', 'directory', 'channel', 'parameters', 'last_result')
+      expect(first).to include('source' => 'registry', 'registry' => 'official')
+      expect(first.fetch('last_result')).to include('state', 'code', 'at')
+    end
+
+    it 'exposes warm last_result and demotes empty from starters', :aggregate_failures, openapi: false do
+      get '/api/v1/configs'
+
+      json = expect_success_response(last_response)
+      expect(json.dig('meta', 'starters')).not_to include('deepmind.google/blog')
+      by_id = json.dig('data', 'configs').to_h { |row| [row.fetch('id'), row] }
+      expect(by_id.fetch('anthropic.com/news').fetch('last_result')).to include(
+        'state' => 'ok', 'code' => nil, 'at' => '2026-08-29T08:00:00Z'
+      )
+      expect(by_id.fetch('deepmind.google/blog').fetch('last_result')).to include(
+        'state' => 'empty', 'code' => 'EXTRACTION_EMPTY', 'at' => '2026-08-29T09:00:00Z'
+      )
     end
 
     it 'returns 404 when the catalog is disabled', :aggregate_failures do
@@ -314,12 +366,32 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     }
 
     it 'returns health status when token is valid', :aggregate_failures do
-      header 'Authorization', "Bearer #{health_token}"
-      get '/api/v1/health'
+      ClimateControl.modify(HEALTH_CHECK_TOKEN: 'health-token') do
+        header 'Authorization', 'Bearer health-token'
+        get '/api/v1/health'
 
-      expect(last_response.status).to eq(200)
-      json = expect_success_response(last_response)
-      expect(json.dig('data', 'health', 'status')).to eq('healthy')
+        expect(last_response.status).to eq(200)
+        json = expect_success_response(last_response)
+        expect(json.dig('data', 'health', 'status')).to eq('healthy')
+      end
+    end
+
+    it 'rejects a blank health token', :aggregate_failures, openapi: false do
+      ClimateControl.modify(HEALTH_CHECK_TOKEN: '   ') do
+        header 'Authorization', 'Bearer health-token'
+        get '/api/v1/health'
+
+        expect(last_response.status).to eq(401)
+      end
+    end
+
+    it 'rejects the placeholder health token', :aggregate_failures, openapi: false do
+      ClimateControl.modify(HEALTH_CHECK_TOKEN: 'CHANGE_ME_HEALTH_CHECK_TOKEN') do
+        header 'Authorization', 'Bearer CHANGE_ME_HEALTH_CHECK_TOKEN'
+        get '/api/v1/health'
+
+        expect(last_response.status).to eq(401)
+      end
     end
 
     it 'returns health status when the configured environment token is valid', :aggregate_failures, openapi: false do
@@ -350,12 +422,14 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       end
     end
 
-    it 'returns error when configuration fails', :aggregate_failures do
+    it 'returns error when configuration fails', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       allow(Html2rss::Web::Auth).to receive(:authenticate).and_return({ username: 'health-check' })
       allow(Html2rss::Web::Registry::Index).to receive(:current).and_raise(StandardError, 'boom')
-      header 'Authorization', "Bearer #{health_token}"
 
-      get '/api/v1/health'
+      ClimateControl.modify(HEALTH_CHECK_TOKEN: 'health-token') do
+        header 'Authorization', 'Bearer health-token'
+        get '/api/v1/health'
+      end
 
       expect(last_response.status).to eq(500)
       json = expect_error_response(last_response,
@@ -374,6 +448,14 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     tags: ['Health'],
     security: [{}]
   } do
+    it 'does not report ready when configuration cannot load', :aggregate_failures, openapi: false do
+      allow(Html2rss::Web::Registry::Index).to receive(:current).and_raise(StandardError, 'boom')
+
+      get '/api/v1/health/ready'
+
+      expect(last_response.status).not_to eq(200)
+    end
+
     it 'returns readiness status without authentication', :aggregate_failures do
       get '/api/v1/health/ready'
 
@@ -390,6 +472,14 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     tags: ['Health'],
     security: [{}]
   } do
+    it 'stays alive when configuration cannot load', :aggregate_failures, openapi: false do
+      allow(Html2rss::Web::Registry::Index).to receive(:current).and_raise(StandardError, 'boom')
+
+      get '/api/v1/health/live'
+
+      expect(last_response.status).to eq(200)
+    end
+
     it 'returns liveness status without authentication', :aggregate_failures do
       get '/api/v1/health/live'
 
@@ -412,7 +502,9 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.status).to eq(200)
       expect(last_response.content_type).to include('application/json')
       json = expect_success_response(last_response)
-      expect(json.dig('data', 'strategies')).to be_an(Array)
+      strategies = json.dig('data', 'strategies')
+      expect(strategies.map { |s| s['id'] }).to eq(%w[default botasaurus])
+      expect(strategies.map { |s| s['display_name'] }).to eq(['Default', 'Browser (Botasaurus)'])
     end
   end
 
@@ -437,7 +529,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     end
 
     it 'renders feed for a valid token', :aggregate_failures do
-      token = Html2rss::Web::Auth.generate_feed_token('admin', feed_url, strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', feed_url, strategy: 'default')
 
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(feed_result)
       stub_feed_renderer
@@ -449,7 +541,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     end
 
     it 'returns alternate Link headers for successful feeds', :aggregate_failures do
-      token = Html2rss::Web::Auth.generate_feed_token('admin', "#{feed_url}/link-headers", strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/link-headers", strategy: 'default')
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(ok_feed_result_with_payload)
 
       get "/api/v1/feeds/#{token}.xml", {}, { 'HTTP_HOST' => 'example.test' }
@@ -460,7 +552,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     end
 
     it 'uses relative Link targets and varies JSON feed_url by Host', :aggregate_failures do
-      token = Html2rss::Web::Auth.generate_feed_token('admin', "#{feed_url}/host-vary", strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/host-vary", strategy: 'default')
       feed = link_header_feed_double
       allow(Html2rss::Web::Feeds::Service).to receive(:call)
         .and_return(ok_render_result(feed: feed, cache_key: 'feed_result:host-vary'))
@@ -484,7 +576,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     end
 
     it 'prefers xml when Accept quality outranks json', :aggregate_failures do
-      token = Html2rss::Web::Auth.generate_feed_token('admin', feed_url, strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', feed_url, strategy: 'default')
 
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(feed_result)
       stub_feed_renderer
@@ -496,7 +588,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     end
 
     it 'ignores query param strategy overrides', :aggregate_failures, openapi: false do
-      token = Html2rss::Web::Auth.generate_feed_token('admin', feed_url, strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', feed_url, strategy: 'default')
 
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(feed_result)
       stub_feed_renderer
@@ -533,7 +625,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
 
     it 'returns forbidden when auto source is disabled', :aggregate_failures do
       unique_url = "#{feed_url}/disabled"
-      token = Html2rss::Web::Auth.generate_feed_token('admin', unique_url, strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', unique_url, strategy: 'default')
 
       ClimateControl.modify(AUTO_SOURCE_ENABLED: 'false') do
         get "/api/v1/feeds/#{token}", {}, { 'HTTP_ACCEPT' => 'application/xml' }
@@ -546,7 +638,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
 
     it 'returns plain text forbidden errors when requested through Accept', :aggregate_failures do
       unique_url = "#{feed_url}/disabled-json"
-      token = Html2rss::Web::Auth.generate_feed_token('admin', unique_url, strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', unique_url, strategy: 'default')
 
       ClimateControl.modify(AUTO_SOURCE_ENABLED: 'false') do
         get "/api/v1/feeds/#{token}", {}, { 'HTTP_ACCEPT' => 'application/feed+json' }
@@ -559,7 +651,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
 
     it 'returns non-cacheable feed errors when service generation fails', :aggregate_failures do
       unique_url = "#{feed_url}/service-error-xml"
-      token = Html2rss::Web::Auth.generate_feed_token('admin', unique_url, strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', unique_url, strategy: 'default')
 
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(service_error_result)
 
@@ -574,7 +666,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     it 'returns non-cacheable plain text errors when service generation fails for json', :aggregate_failures,
        openapi: false do
       unique_url = "#{feed_url}/service-error-json"
-      token = Html2rss::Web::Auth.generate_feed_token('admin', unique_url, strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', unique_url, strategy: 'default')
 
       status, content_type, cache_control, body = json_feed_service_error_tuple(token)
 
@@ -585,7 +677,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     end
 
     it 'returns 422 for empty extraction feeds in xml representation', :aggregate_failures do
-      token = Html2rss::Web::Auth.generate_feed_token('admin', "#{feed_url}/empty-xml", strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/empty-xml", strategy: 'default')
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(extraction_empty_result)
 
       get "/api/v1/feeds/#{token}.xml"
@@ -597,7 +689,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     end
 
     it 'returns 422 for empty extraction feeds in json feed representation', :aggregate_failures do
-      token = Html2rss::Web::Auth.generate_feed_token('admin', "#{feed_url}/empty-json", strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/empty-json", strategy: 'default')
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(extraction_empty_result)
 
       get "/api/v1/feeds/#{token}.json"
@@ -608,7 +700,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.body).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_MESSAGE)
     end
 
-    # rubocop:disable RSpec/ExampleLength
+    # rubocop:disable-next RSpec/ExampleLength
     it 'returns 429 when rate limit is exceeded', :aggregate_failures do
       allow(Html2rss::Web::Flags).to receive_messages(
         rate_limit_enabled?: true,
@@ -616,7 +708,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         rate_limit_window_seconds: 60
       )
 
-      token = Html2rss::Web::Auth.generate_feed_token('admin', "#{feed_url}/rate-limited-429", strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/rate-limited-429", strategy: 'default')
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(feed_result)
       stub_feed_renderer
 
@@ -627,14 +719,12 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.status).to eq(429)
       expect(last_response.headers['Retry-After']).not_to be_nil
     end
-    # rubocop:enable RSpec/ExampleLength
 
-    it 'returns 503 when the server times out', :aggregate_failures do
-      token = Html2rss::Web::Auth.generate_feed_token('admin', "#{feed_url}/timeout-503", strategy: 'faraday')
-      stub_const('Rack::Timeout::RequestTimeoutException', Class.new(StandardError))
+    it 'returns 503 when the scraper queue times out', :aggregate_failures do
+      token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/timeout-503", strategy: 'default')
 
-      allow(Html2rss::Web::Feeds::Service).to receive(:call)
-        .and_raise(Rack::Timeout::RequestTimeoutException.new('service timeout'))
+      error = Html2rss::RequestService::RequestTimedOut.new('queue timed out', timeout_phase: 'queue')
+      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_raise(error)
 
       get "/api/v1/feeds/#{token}.xml"
 
@@ -643,7 +733,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     end
 
     it 'returns 504 when the gateway times out', :aggregate_failures do
-      token = Html2rss::Web::Auth.generate_feed_token('admin', "#{feed_url}/timeout-504", strategy: 'faraday')
+      token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/timeout-504", strategy: 'default')
 
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_raise(Timeout::Error.new('gateway timeout'))
 
@@ -702,6 +792,47 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.headers['Content-Type']).to include('application/json')
     end
 
+    it 'emits error_code, url, and diagnostics on create failure', openapi: false do # rubocop:disable RSpec/ExampleLength
+      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(extraction_empty_result)
+      allow(Html2rss::Web::Observability).to receive(:emit).and_call_original
+
+      post_feed_request(url: feed_url)
+
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(
+        hash_including(
+          event_name: 'feed.create',
+          outcome: 'failure',
+          details: hash_including(
+            :error_message,
+            error_code: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_CODE,
+            url: feed_url
+          )
+        )
+      )
+    end
+
+    it 'adopts scraped site_title from Service execution when available', :aggregate_failures do
+      allow(Html2rss::Web::Feeds::Service).to receive(:call)
+        .and_return(feed_result_with_site_title('Live Scraped Site Title'))
+
+      post_feed_request(url: feed_url)
+
+      expect(last_response.status).to eq(201)
+      json = expect_success_response(last_response)
+      expect(json.dig('data', 'feed', 'name')).to eq('Live Scraped Site Title')
+    end
+
+    it 'prefers explicit requested name over scraped site_title', :aggregate_failures do
+      allow(Html2rss::Web::Feeds::Service).to receive(:call)
+        .and_return(feed_result_with_site_title('Live Scraped Site Title'))
+
+      post_feed_request(url: feed_url, name: 'My Custom Feed Name')
+
+      expect(last_response.status).to eq(201)
+      json = expect_success_response(last_response)
+      expect(json.dig('data', 'feed', 'name')).to eq('My Custom Feed Name')
+    end
+
     it 'normalizes hostname-only input to https before feed creation', :aggregate_failures do
       post_feed_request(url: 'example.com/articles')
 
@@ -745,6 +876,31 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       post '/api/v1/feeds', { url: 'https://example.com/articles-post-429' }.to_json, { 'REMOTE_ADDR' => '192.168.99.2' }
       expect(last_response.status).to eq(429)
       expect(last_response.headers['Retry-After']).not_to be_nil
+    end
+
+    it 'returns 400 when request body exceeds maximum allowed bytes', :aggregate_failures do
+      header 'Authorization', "Bearer #{admin_token}"
+      header 'Content-Type', 'application/json'
+
+      oversized_payload = { url: 'https://example.com/articles', padding: 'x' * 100_000 }.to_json
+      post '/api/v1/feeds', oversized_payload
+
+      expect(last_response.status).to eq(400)
+      json = JSON.parse(last_response.body)
+      expect(json.dig('error', 'message')).to eq('Payload too large')
+    end
+
+    it 'returns 400 when form-urlencoded request body exceeds maximum allowed bytes', :aggregate_failures,
+       openapi: false do
+      header 'Authorization', "Bearer #{admin_token}"
+      header 'Content-Type', 'application/x-www-form-urlencoded'
+
+      oversized_payload = "url=https://example.com/articles&#{'x' * 100_000}"
+      post '/api/v1/feeds', oversized_payload
+
+      expect(last_response.status).to eq(400)
+      json = JSON.parse(last_response.body)
+      expect(json.dig('error', 'message')).to eq('Payload too large')
     end
   end
 end

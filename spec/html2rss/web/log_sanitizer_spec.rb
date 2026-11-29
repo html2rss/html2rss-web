@@ -3,16 +3,8 @@
 require 'spec_helper'
 require 'stringio'
 
-require_relative '../../../app/web/request/request_context'
-require_relative '../../../app/web/security/security_logger'
-require_relative '../../../app/web/telemetry/app_logger'
-require_relative '../../../app/web/telemetry/log_event'
-require_relative '../../../app/web/security/log_sanitizer'
-require_relative '../../../app/web/telemetry/observability'
-
 RSpec.describe Html2rss::Web::LogSanitizer do
   let(:io) { StringIO.new }
-  let(:test_logger) { Logger.new(io).tap { |log| log.formatter = Html2rss::Web::AppLogger.send(:method, :format_entry) } }
   let(:expected_news_url) do
     {
       host: 'news.ycombinator.com',
@@ -27,16 +19,18 @@ RSpec.describe Html2rss::Web::LogSanitizer do
       http_method: 'GET',
       route_group: 'api_v1',
       actor: nil,
-      strategy: 'faraday',
-      started_at: '2026-03-21T00:00:00Z'
+      strategy: 'default',
+      started_at: '2026-03-21T00:00:00Z',
+      monotonic_start: Process.clock_gettime(Process::CLOCK_MONOTONIC)
     )
   end
 
   before do
     Html2rss::Web::RequestContext.set!(context)
     Html2rss::Web::AppLogger.reset_logger!
-    Html2rss::Web::SecurityLogger.reset_logger!
-    allow(Logger).to receive(:new).and_return(test_logger)
+    allow(Logger).to receive(:new).and_wrap_original do |method, _device, *rest|
+      method.call(io, *rest)
+    end
   end
 
   after do
@@ -61,6 +55,18 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     expect(described_class.sanitize_details(url: 'https://news.ycombinator.com')).to eq(url: expected_news_url)
   end
 
+  it 'redacts urls inside error_message text and truncates to 200 chars', :aggregate_failures do
+    long_suffix = 'x' * 180
+    raw_url = 'https://news.ycombinator.com/item?token=secret'
+    message = "failed fetching #{raw_url} #{long_suffix}"
+    sanitized = described_class.sanitize_details(error_message: message)[:error_message]
+    redacted = "https://news.ycombinator.com/[#{url_hash(raw_url)}]"
+
+    expect(sanitized).to include(redacted)
+    expect(sanitized).not_to include('token=secret')
+    expect(sanitized.length).to eq(200)
+  end
+
   it 'falls back to a hash for malformed urls' do
     expect(described_class.sanitize_details(url: '://bad url')).to eq(
       url: { hash: Digest::SHA256.hexdigest('://bad url')[0..11] }
@@ -79,7 +85,8 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     Html2rss::Web::SecurityLogger.log_token_usage('very-secret-token', 'https://news.ycombinator.com', true)
     payload = JSON.parse(io.string.lines.last, symbolize_names: true)
 
-    expect(payload.slice(:path, :details)).to eq(
+    expect(payload.slice(:event_name, :path, :details)).to eq(
+      event_name: 'token_usage',
       path: '/api/v1/feeds/[REDACTED]',
       details: {
         url: expected_news_url,
@@ -87,6 +94,14 @@ RSpec.describe Html2rss::Web::LogSanitizer do
         success: true
       }
     )
+  end
+
+  it 'emits event_name for rate limit exceeded' do
+    Html2rss::Web::SecurityLogger.log_rate_limit_exceeded('203.0.113.10', '/api/v1/feeds', 60)
+    payload = JSON.parse(io.string.lines.last, symbolize_names: true)
+
+    expect(payload[:event_name]).to eq('rate_limit_exceeded')
+    expect(payload).not_to have_key(:security_event)
   end
 
   it 'sanitizes security logger fallback output when structured logging fails' do
@@ -104,7 +119,7 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     Html2rss::Web::Observability.emit(
       event_name: 'feed.render',
       outcome: 'success',
-      details: { url: 'https://news.ycombinator.com', strategy: 'faraday' }
+      details: { url: 'https://news.ycombinator.com', strategy: 'default' }
     )
 
     lines = io.string.lines.map { |line| JSON.parse(line, symbolize_names: true) }
@@ -113,16 +128,19 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     expect(observability_payload.dig(:details, :url)).to eq(expected_news_url)
   end
 
-  it 'formats rack-timeout logfmt as json' do
-    Html2rss::Web::AppLogger.logger.info('source=rack-timeout id=req-123 timeout=15000ms state=completed')
+  it 'includes non-negative duration_ms for events inside a request' do
+    Html2rss::Web::Observability.emit(event_name: 'boot.test', outcome: 'success', details: {})
 
     payload = JSON.parse(io.string.lines.last, symbolize_names: true)
-    expect(payload).to include(
-      source: 'rack-timeout',
-      id: 'req-123',
-      timeout: '15000ms',
-      state: 'completed'
-    )
+    expect(payload[:duration_ms]).to be_a(Integer).and be >= 0
+  end
+
+  it 'omits duration_ms outside a request' do
+    Html2rss::Web::RequestContext.clear!
+    Html2rss::Web::Observability.emit(event_name: 'boot.test', outcome: 'success', details: {})
+
+    payload = JSON.parse(io.string.lines.last, symbolize_names: true)
+    expect(payload).not_to have_key(:duration_ms)
   end
 
   private
@@ -184,7 +202,7 @@ RSpec.describe Html2rss::Web::LogSanitizer do
 
   # @return [String]
   def expected_fallback_warning_line
-    'payload={security_event: "token_usage", details: {success: true, ' \
+    'payload={event_name: "token_usage", details: {success: true, ' \
       "url: #{sanitized_fallback_url.inspect}, token_hash: \"01cadf39\"}}"
   end
 end

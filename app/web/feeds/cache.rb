@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-require 'concurrent/map'
+require 'async'
+require 'async/notification'
 require 'digest'
 require 'time'
 
@@ -8,17 +9,53 @@ module Html2rss
   module Web
     module Feeds
       ##
-      # Small synchronous cache for canonical feed results.
+      # Fiber-native cache for canonical feed results.
       module Cache
-        # rubocop:disable ThreadSafety/ClassInstanceVariable
-        def self.entries
-          @entries ||= Concurrent::Map.new
-        end
-        # rubocop:enable ThreadSafety/ClassInstanceVariable
-        private_class_method :entries
+        ENTRIES = {} # rubocop:disable Style/MutableConstant
+        IN_FLIGHT = {} # rubocop:disable Style/MutableConstant
+        private_constant :ENTRIES, :IN_FLIGHT
 
         Entry = Data.define(:result, :expires_at)
         DEFAULT_TTL_SECONDS = 3600
+
+        ##
+        # Coordinates in-flight fiber coalescing for identical cache keys.
+        class InFlight
+          def initialize
+            @notification = Async::Notification.new
+            @completed = false
+            @result = nil
+            @error = nil
+          end
+
+          # @return [Object]
+          def wait
+            return @result if @completed && !@error
+            raise @error if @completed && @error
+
+            @notification.wait
+            raise @error if @error
+
+            @result
+          end
+
+          # @param result [Object]
+          # @return [void]
+          def success!(result)
+            @result = result
+            @completed = true
+            @notification.signal(result)
+          end
+
+          # @param error [Exception]
+          # @return [void]
+          def failure!(error)
+            @error = error
+            @completed = true
+            @notification.signal(error)
+          end
+        end
+        private_constant :InFlight
 
         class << self
           # Converts feed-provided minutes to seconds with a safe fallback.
@@ -36,52 +73,40 @@ module Html2rss
           # @param key [String]
           # @param ttl_seconds [Integer]
           # @param cacheable [Boolean, Proc]
-          # @yieldreturn [Html2rss::Web::Feeds::Contracts::RenderResult]
-          # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
-          def fetch(key, ttl_seconds:, cacheable: true)
-            entry = read_entry(key)
+          # @yieldreturn [Contracts::RenderResult]
+          # @return [Contracts::RenderResult]
+          def fetch(key, ttl_seconds:, cacheable: true, &)
+            entry = ENTRIES[key]
             return entry.result if fresh?(entry)
+            return IN_FLIGHT[key].wait if IN_FLIGHT.key?(key)
 
-            result = yield
-
-            return result unless cacheable_result?(cacheable, result)
-
-            write_entry(key, ttl_seconds, result)
-            result
+            execute_fetch(key, ttl_seconds, cacheable, &)
           end
 
           # @param reason [String]
           # @return [nil]
           def clear!(reason: 'manual')
-            entries.clear
-            Observability.emit(
-              event_name: 'cache.lifecycle',
-              outcome: 'success',
-              details: { component: 'feeds_cache', event: 'clear', reason: }
-            )
+            ENTRIES.clear
+            IN_FLIGHT.clear
+            Observability.success('cache.lifecycle', component: 'feeds_cache', event: 'clear', reason:)
             nil
           end
 
           private
 
-          def read_entry(key)
-            entries[key]
-          end
-
           # @param entry [Entry, nil]
           # @return [Boolean]
           def fresh?(entry)
-            entry && Time.now.utc < entry.expires_at
+            entry && Time.now < entry.expires_at
           end
 
           def write_entry(key, ttl_seconds, result)
             prune_if_needed
-            entries[key] = Entry.new(result: result, expires_at: Time.now.utc + normalize_ttl(ttl_seconds))
-            Observability.emit(
-              event_name: 'cache.lifecycle',
-              outcome: 'success',
-              details: { component: 'feeds_cache', event: 'write', key_hash: key_hash(key) }
+            ENTRIES[key] = Entry.new(
+              result: result.with(cache_hit: true),
+              expires_at: Time.now + normalize_ttl(ttl_seconds)
             )
+            Observability.success('cache.lifecycle', component: 'feeds_cache', event: 'write', key_hash: key_hash(key))
           end
 
           # Prunes expired entries first. If still over the max limit, prunes entries expiring soonest.
@@ -89,32 +114,45 @@ module Html2rss
           # @return [void]
           def prune_if_needed
             max = Flags.feeds_cache_max_size
-            return if entries.size < max
+            return if ENTRIES.size < max
 
             prune_expired
-            prune_excess(max) if entries.size >= max
+            prune_excess(max) if ENTRIES.size >= max
           end
 
           def prune_expired
-            now = Time.now.utc
-            entries.each_pair { |k, v| entries.delete(k) if v && now >= v.expires_at }
+            now = Time.now
+            ENTRIES.delete_if { |_k, v| now >= v.expires_at }
+          end
+
+          def execute_fetch(key, ttl_seconds, cacheable) # rubocop:disable Metrics/MethodLength
+            job = IN_FLIGHT[key] = InFlight.new
+            begin
+              result = yield
+              write_entry(key, ttl_seconds, result) if cacheable_result?(cacheable, result)
+              job.success!(result)
+              result
+            rescue Exception => error # rubocop:disable Lint/RescueException -- Async::Stop inherits from Exception
+              job.failure!(error)
+              raise
+            ensure
+              IN_FLIGHT.delete(key)
+            end
           end
 
           def prune_excess(max)
-            excess = entries.size - (max * 0.9).to_i
+            excess = ENTRIES.size - (max * 0.9).to_i
             return if excess <= 0
 
-            entries_by_expiration.first(excess).each { entries.delete(it.first) }
+            entries_by_expiration.first(excess).each { |pair| ENTRIES.delete(pair.first) }
           end
 
           def entries_by_expiration
-            candidates = []
-            entries.each_pair { |k, v| candidates << [k, v.expires_at] if v&.expires_at }
-            candidates.sort_by!(&:last)
+            ENTRIES.sort_by { |_k, v| v.expires_at }
           end
 
           # @param cacheable [Boolean, Proc]
-          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
+          # @param result [Contracts::RenderResult]
           # @return [Boolean]
           def cacheable_result?(cacheable, result)
             return cacheable.call(result) if cacheable.respond_to?(:call)

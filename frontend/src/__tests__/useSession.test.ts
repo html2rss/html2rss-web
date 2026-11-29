@@ -19,7 +19,7 @@ describe('useSession', () => {
   const emptyCatalogResponse = Response.json({
     success: true,
     data: { configs: [] },
-    meta: { total: 0, catalog_version: 1 },
+    meta: { total: 0, catalog_version: 2, starters: [] },
   });
 
   const mockFetchFor = (metadata: unknown, catalogResponse: Response = emptyCatalogResponse) => {
@@ -63,6 +63,31 @@ describe('useSession', () => {
     expect(result.current.catalogEntries).toEqual([]);
     expect(result.current.metadataError).toBeUndefined();
     expect(result.current.feedCreationEnabled).toBe(true);
+  });
+
+  it('selects starter feeds when feed creation is enabled', async () => {
+    const fao = {
+      id: 'fao.org/newsroom',
+      path: '/fao.org/newsroom.rss',
+      channel: { url: 'https://www.fao.org/newsroom' },
+      directory: { title: 'FAO Newsroom', summary: 'News' },
+      parameters: { defaults: {} },
+      last_result: { state: 'unknown' },
+    };
+    mockFetchFor(
+      mockMetadata,
+      Response.json({
+        success: true,
+        data: { configs: [fao] },
+        meta: { total: 1, catalog_version: 2, starters: ['fao.org/newsroom'] },
+      })
+    );
+
+    const { result } = renderHook(() => useSession());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.feedCreationEnabled).toBe(true);
+    expect(result.current.featuredFeeds.map((entry) => entry.id)).toEqual(['fao.org/newsroom']);
   });
 
   it('saves new tokens to persistent storage and does not write sessionStorage', async () => {
