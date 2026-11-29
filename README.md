@@ -49,6 +49,22 @@ The quickstart runs in development mode for evaluation. For permanent or public 
 
    Open `http://localhost:4000/` (or your LAN IP). Paste `HTML2RSS_ACCESS_TOKEN` when the UI asks for it.
 
+### Registry environment
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `REGISTRY_SYNC_INTERVAL_HOURS` | `24` | Background sync interval; `0` disables it (offline). |
+| `REGISTRY_SYNC_ON_BOOT` | `false` | `true` syncs official once at boot. |
+| `REGISTRY_SYNC_INTERVAL_SECONDS` | `86400` | Loop interval of the compose `registry-sync` service. |
+| `REGISTRIES_CONFIG` | `config/registries.yml` | Registry definition file. |
+| `REGISTRY_DATA_ROOT` | `tmp/registry-data` (compose sets `/app/data/registries`, the `registry-data` volume) | Where local, staged and active bundles live (the `registry-data` volume). |
+| `REGISTRY_EMBEDDED_ROOT` | `/app/registries` | Baked-in official bundle. |
+| `REGISTRY_SYNC_ALLOWED_HOSTS` | none | Extra comma-separated hosts allowed for sync downloads. |
+
+### Registry key rotation
+
+Official bundles are verified against the `public_key` pinned in `config/registries.yml`. When `registry sync` reports a signature failure, confirm the new publisher key with the html2rss-configs release notes, replace `public_key` and `public_key_id` in your `registries.yml`, then run `html2rss-web registry sync`. Do not disable verification.
+
 ## Network and reverse proxy
 
 **Compose exposure:** `html2rss-web` publishes `4000:4000` on all interfaces so LAN devices can reach the UI; protect the instance with `HTML2RSS_ACCESS_TOKEN` (demo token only for quickstart). `botasaurus` stays on the Compose network in quickstart, or `127.0.0.1:4010` in production — never all-interfaces. CI enforces this via `bin/compose-contract-verify`.
@@ -72,18 +88,40 @@ TLS_KEY_PATH=/path/to/privkey.pem
 
 ## Custom feeds (escape hatch)
 
-When auto-source is not enough, mount a YAML feeds file:
+When auto-source is not enough, add a single-feed YAML to the built-in `local` registry (stored under `data/registries/local`, kept on the `registry-data` volume):
 
-```yaml
-# In docker-compose.yml:
-volumes:
-  - type: bind
-    source: ./config/feeds.yml
-    target: /app/config/feeds.yml
-    read_only: true
+```bash
+html2rss-web registry add path/to/feed.yml
 ```
 
+Registry feeds with `catalog: false` (the `local` default) are only hidden from `GET /api/v1/configs`; they stay reachable at `/<id>.rss`.
+
+### Agent bridge (MCP / CLI)
+
+The html2rss MCP server and CLI `apply save:true` write the validated feed into `HTML2RSS_REGISTRY_DIR`. Point that at the instance's local registry (default `data/registries/local`, inside the `registry-data` volume, `/app/data/registries/local` in compose) and the instance serves the feed at `/<id>.rss` without a restart: the registry index reloads when the bundle manifest mtime changes. The image runs as the `html2rss` user, uid/gid `991`; a host-side writer must create files readable by uid 991 and, to write into the volume, run as or chown to that uid. `POST /api/v1/feeds` is auto-source only and ignores curated selectors, so use this path (or `registry add`) for hand-tuned feeds.
+
+**Run one writer per instance.** `html2rss-web registry add` installs by swapping in a staged directory, while the agent writer locks `<dir>/.lock` inside the bundle directory. After a swap the two lock different files, so a concurrent save and `registry add` can silently lose one. Until html2rss-web uses the core writer, do not run `registry add` (or `import-feeds-yml`) on an instance whose directory agents save to; use one or the other.
+
 See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/).
+
+## Migrating from feeds.yml
+
+Feeds now live in registries (`config/registries.yml`): the `local` registry (yours, wins on conflicts) before `official` (baked into the image, synced in the background). `config/feeds.yml` is no longer read, and the app refuses to boot while that file exists.
+
+1. With the old `feeds.yml` still mounted, import your feeds into the local registry as a one-off (the new image refuses to boot while the file exists):
+
+   ```bash
+   docker compose run --rm html2rss-web html2rss-web registry import-feeds-yml /app/config/feeds.yml
+   ```
+
+   Each feed becomes one YAML with a `registry.id` (kept if set, else the channel URL's host and path, e.g. `example.com/news`) and a `directory.title` (the channel title, else the id). The old feed key is added as `registry.aliases`, so existing `/<key>` feed URLs keep resolving.
+2. Remove the `feeds.yml` bind mount and the file. The local registry lives on the `registry-data` volume (`/app/data/registries`); keep that volume across upgrades.
+3. Read the import warnings:
+   - **Accounts:** only `admin` (`HTML2RSS_ACCESS_TOKEN`) and `health-check` (`HEALTH_CHECK_TOKEN`) exist. Extra accounts and their `allowed_urls` are gone; clients that used them must switch to the admin token or stop.
+   - **Stylesheets and headers:** the instance-wide values are the built-in defaults (`Feeds::FeedChrome`). Custom values do not carry over; add `stylesheets:` or `headers:` to the feed YAMLs that need them.
+4. Offline or air-gapped: set `REGISTRY_SYNC_INTERVAL_HOURS=0` to disable background sync. The image's baked official bundle stays active.
+
+Official feed ids can change between releases; check `html2rss-web registry status` after the upgrade.
 
 ## Development (Docker)
 

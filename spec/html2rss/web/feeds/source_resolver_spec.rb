@@ -26,7 +26,7 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
       end
 
       before do
-        allow(Html2rss::Web::LocalConfig).to receive(:find).with('legacy').and_return(config)
+        allow(Html2rss::Web::Registry::Index.current).to receive(:config_for).with('legacy').and_return(config)
       end
 
       it 'normalizes the static source into shared generator input without forcing a default strategy',
@@ -102,7 +102,7 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
           .with({ username: 'admin' }, 'https://example.com/private').and_return(true)
         allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true)
         allow(Html2rss::RequestService).to receive(:strategy_names).and_return(%i[auto default faraday botasaurus])
-        allow(Html2rss::Web::LocalConfig).to receive(:global)
+        allow(Html2rss::Web::Feeds::FeedChrome).to receive(:generator_defaults)
           .and_return({ headers: { 'User-Agent' => 'html2rss-web' } })
       end
 
@@ -111,7 +111,8 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
 
         expect(resolved_tuple(resolved)).to match(
           [:token, start_with('token:'), 300,
-           include(strategy: :default, channel: { url: 'https://example.com/private' }, auto_source: {})]
+           include(strategy: :default, channel: { url: 'https://example.com/private' }, auto_source: {},
+                   headers: { 'User-Agent' => 'html2rss-web' })]
         )
         expect(resolved).to have_attributes(
           url: 'https://example.com/private',
@@ -184,7 +185,7 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
     end
 
     def static_source(config: { channel: { url: 'https://example.com/feed' } }, **request)
-      allow(Html2rss::Web::LocalConfig).to receive(:find).with('legacy').and_return(config)
+      allow(Html2rss::Web::Registry::Index.current).to receive(:config_for).with('legacy').and_return(config)
       described_class.call(request_for(:static, **request))
     end
 
@@ -194,7 +195,7 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
     end
 
     it 'maps unknown static feeds to NotFoundError' do
-      allow(Html2rss::Web::LocalConfig).to receive(:find).and_raise(Html2rss::Web::LocalConfig::NotFound)
+      allow(Html2rss::Web::Registry::Index.current).to receive(:config_for).and_return(nil)
 
       expect { described_class.call(request_for(:static)) }.to raise_error(Html2rss::Web::NotFoundError)
     end
@@ -244,8 +245,8 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
         allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true)
         allow(Html2rss::Web::FeedToken).to receive(:validate).and_return(feed_token)
         allow(Html2rss::Web::AccountManager).to receive(:get_account_by_username).and_return(account)
-        allow(Html2rss::Web::LocalConfig).to receive(:global).and_return(
-          stylesheets: [{ href: 's.css' }], headers: { 'X' => '1' }, auth: { accounts: [] }
+        allow(Html2rss::Web::Feeds::FeedChrome).to receive(:generator_defaults).and_return(
+          stylesheets: [{ href: 's.css' }], headers: { 'X' => '1' }
         )
       end
 

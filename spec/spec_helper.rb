@@ -8,13 +8,17 @@ if (ENV.fetch('CI', nil) || ENV.fetch('COVERAGE', nil)) && ENV['RUN_DOCKER_SPECS
   require 'simplecov'
 
   SimpleCov.start do
-    add_filter '/spec/'
-    add_filter '/config/'
+    enable_coverage :branch
+    primary_coverage :branch
 
-    track_files '**/*.rb'
+    add_group 'App', 'app'
+    add_group 'Config', 'config'
 
-    minimum_coverage 80 unless ENV['OPENAPI']
-    maximum_coverage_drop 5 unless ENV['OPENAPI']
+    add_filter %r{/spec/}
+    add_filter %r{/config/}
+
+    minimum_coverage line: 80, branch: 70 unless ENV['OPENAPI']
+    maximum_coverage_drop line: 5, branch: 5 unless ENV['OPENAPI']
   end
 end
 
@@ -56,7 +60,6 @@ RSpec.configure do |config|
     Html2rss::Web::AppLogger.reset_logger! if defined?(Html2rss::Web::AppLogger)
     Html2rss::Web::RuntimeEnv.reset! if defined?(Html2rss::Web::RuntimeEnv)
     Html2rss::Web::AccountManager.reload! if defined?(Html2rss::Web::AccountManager)
-    Html2rss::Web::LocalConfig.reload! if defined?(Html2rss::Web::LocalConfig)
   end
 
   config.after do

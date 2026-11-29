@@ -63,7 +63,7 @@ module Html2rss
 
         # @return [void]
         def reset_runtime_caches!
-          LocalConfig.reload!(reason: 'code_reload') if defined?(LocalConfig)
+          Registry::Index.reload! if defined?(Registry::Index)
           AccountManager.reload!(reason: 'code_reload') if defined?(AccountManager)
         end
       end

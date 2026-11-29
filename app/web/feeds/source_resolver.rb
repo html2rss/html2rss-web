@@ -29,10 +29,8 @@ module Html2rss
           # @param feed_request [Html2rss::Web::Feeds::Contracts::Request]
           # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           def resolve_static(feed_request)
-            config = LocalConfig.find(feed_request.feed_name)
+            config = Registry::Index.current.config_for(feed_request.feed_name) || raise(NotFoundError)
             build_static_source(feed_request, config)
-          rescue LocalConfig::NotFound
-            raise NotFoundError
           end
 
           # @param feed_request [Html2rss::Web::Feeds::Contracts::Request]
@@ -143,7 +141,7 @@ module Html2rss
           # @param strategy [String]
           # @return [Hash{Symbol=>Object}]
           def token_generator_input(url, strategy)
-            LocalConfig.global.slice(:stylesheets, :headers).merge(
+            FeedChrome.generator_defaults.merge(
               channel: { url: },
               auto_source: {},
               strategy: strategy.to_sym

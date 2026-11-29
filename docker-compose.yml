@@ -30,14 +30,10 @@ services:
       REQUEST_TIMEOUT_SECONDS: 55
       BOTASAURUS_SCRAPE_TIMEOUT_SECONDS: 45
       BOTASAURUS_SCRAPE_WORK_TIMEOUT_SECONDS: 30
+      REGISTRY_DATA_ROOT: /app/data/registries
       BOTASAURUS_SCRAPER_URL: http://botasaurus:4010
-    # Trial runs use the image's bundled config/feeds.yml.
-    # To mount custom curated YAML feeds (advanced escape hatch):
-    # volumes:
-    #   - type: bind
-    #     source: ./config/feeds.yml
-    #     target: /app/config/feeds.yml
-    #     read_only: true
+    volumes:
+      - registry-data:/app/data/registries
 
   botasaurus:
     image: html2rss/botasaurus-scrape-api:latest
@@ -51,3 +47,19 @@ services:
       SCRAPE_WORK_TIMEOUT_SECONDS: 30
     ports:
       - "127.0.0.1:4010:4010"
+
+  registry-sync:
+    image: html2rss/web
+    restart: unless-stopped
+    command: ["sh", "-c", "while true; do html2rss-web registry sync; sleep $${REGISTRY_SYNC_INTERVAL_SECONDS:-86400}; done"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      REGISTRY_DATA_ROOT: /app/data/registries
+      REGISTRY_SYNC_INTERVAL_SECONDS: ${REGISTRY_SYNC_INTERVAL_SECONDS:-86400}
+    volumes:
+      - registry-data:/app/data/registries
+
+volumes:
+  registry-data:

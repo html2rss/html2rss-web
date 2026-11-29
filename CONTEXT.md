@@ -17,3 +17,6 @@
 - **Observability:** Product telemetry (`event_name` + `outcome`: `auth.*`, `feed.*`, `request.error`, `cache.lifecycle`, `config.validation`). No IP or user-agent.
 - **Security Logging:** Audit channel (`event_name` with IP, user-agent, token hash for auth, rate-limit, token usage). Auth requires dual-emit with Observability.
 - **LogEvent:** Shared emit plumbing (`RequestContext`, `LogSanitizer`, `AppLogger` / Sentry) for Observability and Security Logging; not a public facade.
+- **Registry Index:** Sole feed repository over registry bundles (official sync/path plus the built-in `local` path bundle). Builds catalog wire rows, enforces load-time trust and channel-domain allowlists, and serves `config_for` / `catalog_rows` / `status`.
+- **Registry Sync:** Backend orchestration for fetch, verify, stage and promote of signed registry bundles. Owns boot initialization, background refresh, CLI exit codes, and catalog-change telemetry after promotion.
+- **Sync Transport:** Backend HTTPS fetch, sync URL resolution (GitHub releases and channel defaults), and manifest version gating used by `Registry::Sync` and parse-time config resolution.

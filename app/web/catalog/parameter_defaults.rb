@@ -5,7 +5,7 @@ module Html2rss
     module Catalog
       ##
       # Sole owner of directory/catalog parameter-defaults expansion in the web
-      # app. Same algorithm as +Html2rss::Configs::Catalog+ +default_parameters+.
+      # app. Same algorithm as the registry catalog builder in the +html2rss+ gem.
       module ParameterDefaults
         module_function
 

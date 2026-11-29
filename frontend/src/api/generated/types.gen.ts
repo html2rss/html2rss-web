@@ -13,7 +13,7 @@ export type GetApiMetadataData = {
 
 export type GetApiMetadataResponses = {
   /**
-   * returns catalog pointer metadata
+   * returns registry status metadata
    */
   200: {
     data: {
@@ -31,6 +31,12 @@ export type GetApiMetadataResponses = {
           access_token_required: boolean;
           enabled: boolean;
         };
+        registries: Array<{
+          id: string;
+          sync_mode: string;
+          updated_at?: string | null;
+          version?: string | null;
+        }>;
       };
     };
     success: boolean;
@@ -76,49 +82,20 @@ export type GetConfigCatalogResponses = {
         };
         id: string;
         last_result: {
-          at: string | null;
+          at: string;
           code: string | null;
           state: string;
         };
         parameters: {
           defaults: {
-            blog?: string | null;
-            city?: string | null;
-            id?: string | null;
-            r?: string | null;
-            region?: string | null;
-            section?: string | null;
-            sort?: string | null;
-            user_id?: string | null;
+            [key: string]: unknown;
           };
           schema: {
-            blog?: {
-              type: string;
-            } | null;
-            city?: {
-              type: string;
-            } | null;
-            id?: {
-              type: string;
-            } | null;
-            r?: {
-              type: string;
-            } | null;
-            region?: {
-              type: string;
-            } | null;
-            section?: {
-              type: string;
-            } | null;
-            sort?: {
-              type: string;
-            } | null;
-            user_id?: {
-              type: string;
-            } | null;
+            [key: string]: unknown;
           };
         };
         path: string;
+        registry?: string;
         source: string;
       }>;
     };

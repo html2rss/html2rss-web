@@ -62,10 +62,10 @@ RSpec.describe Html2rss::Web::Boot do
       expect(fresh).to have_received(:collapse).exactly(dirs.size).times
     end
 
-    it 'inflects api_v1 as ApiV1' do
+    it 'inflects api_v1 as ApiV1 and cli as CLI' do
       described_class.send(:build_loader)
 
-      expect(inflector).to have_received(:inflect).with('api_v1' => 'ApiV1')
+      expect(inflector).to have_received(:inflect).with('api_v1' => 'ApiV1', 'cli' => 'CLI')
     end
   end
 

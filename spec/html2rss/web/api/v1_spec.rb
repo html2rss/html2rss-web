@@ -203,6 +203,21 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       )
     end
 
+    it 'returns registry status metadata', :aggregate_failures do
+      get '/api/v1'
+
+      expect(last_response.status).to eq(200)
+      json = expect_success_response(last_response)
+      official = json.dig('data', 'instance', 'registries').find { |row| row['id'] == 'official' }
+
+      expect(official).to include(
+        'id' => 'official',
+        'version' => 'test-fixture',
+        'sync_mode' => 'path'
+      )
+      expect(official['updated_at']).to be_a(String)
+    end
+
     it 'returns API information with trailing slash', :aggregate_failures do
       get '/api/v1/'
 
@@ -225,7 +240,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     before do
       Html2rss::Web::Feeds::LastResults.clear!
       Html2rss::Web::Feeds::LastResults.record(
-        'fao.org/newsroom',
+        'anthropic.com/news',
         Html2rss::Web::Feeds::Contracts::RenderResult.new(
           status: :ok,
           payload: nil,
@@ -235,7 +250,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         clock: -> { Time.utc(2026, 8, 29, 8) }
       )
       Html2rss::Web::Feeds::LastResults.record(
-        'ftc.gov/press-releases',
+        'deepmind.google/blog',
         Html2rss::Web::Feeds::Contracts::RenderResult.new(
           status: :empty,
           decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY,
@@ -259,22 +274,22 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(json.dig('meta', 'starters')).to be_an(Array)
       expect(json.dig('meta', 'starters').size).to be <= 3
       expect(json.dig('data', 'configs')).to be_an(Array)
-      expect(json.dig('data', 'configs').first).to include(
-        'id', 'path', 'source', 'directory', 'channel', 'parameters', 'last_result'
-      )
-      expect(json.dig('data', 'configs').first.fetch('last_result')).to include('state', 'code', 'at')
+      first = json.dig('data', 'configs').first
+      expect(first).to include('id', 'path', 'source', 'directory', 'channel', 'parameters', 'last_result')
+      expect(first).to include('source' => 'registry', 'registry' => 'official')
+      expect(first.fetch('last_result')).to include('state', 'code', 'at')
     end
 
     it 'exposes warm last_result and demotes empty from starters', :aggregate_failures, openapi: false do
       get '/api/v1/configs'
 
       json = expect_success_response(last_response)
-      expect(json.dig('meta', 'starters')).not_to include('ftc.gov/press-releases')
+      expect(json.dig('meta', 'starters')).not_to include('deepmind.google/blog')
       by_id = json.dig('data', 'configs').to_h { |row| [row.fetch('id'), row] }
-      expect(by_id.fetch('fao.org/newsroom').fetch('last_result')).to include(
+      expect(by_id.fetch('anthropic.com/news').fetch('last_result')).to include(
         'state' => 'ok', 'code' => nil, 'at' => '2026-08-29T08:00:00Z'
       )
-      expect(by_id.fetch('ftc.gov/press-releases').fetch('last_result')).to include(
+      expect(by_id.fetch('deepmind.google/blog').fetch('last_result')).to include(
         'state' => 'empty', 'code' => 'EXTRACTION_EMPTY', 'at' => '2026-08-29T09:00:00Z'
       )
     end
@@ -409,7 +424,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
 
     it 'returns error when configuration fails', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
       allow(Html2rss::Web::Auth).to receive(:authenticate).and_return({ username: 'health-check' })
-      allow(Html2rss::Web::LocalConfig).to receive(:load_snapshot).and_raise(StandardError, 'boom')
+      allow(Html2rss::Web::Registry::Index).to receive(:current).and_raise(StandardError, 'boom')
 
       ClimateControl.modify(HEALTH_CHECK_TOKEN: 'health-token') do
         header 'Authorization', 'Bearer health-token'
@@ -434,7 +449,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     security: [{}]
   } do
     it 'does not report ready when configuration cannot load', :aggregate_failures, openapi: false do
-      allow(Html2rss::Web::LocalConfig).to receive(:load_snapshot).and_raise(StandardError, 'boom')
+      allow(Html2rss::Web::Registry::Index).to receive(:current).and_raise(StandardError, 'boom')
 
       get '/api/v1/health/ready'
 
@@ -458,7 +473,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     security: [{}]
   } do
     it 'stays alive when configuration cannot load', :aggregate_failures, openapi: false do
-      allow(Html2rss::Web::LocalConfig).to receive(:load_snapshot).and_raise(StandardError, 'boom')
+      allow(Html2rss::Web::Registry::Index).to receive(:current).and_raise(StandardError, 'boom')
 
       get '/api/v1/health/live'
 

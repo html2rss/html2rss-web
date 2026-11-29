@@ -3,22 +3,34 @@
 require 'spec_helper'
 
 RSpec.describe Html2rss::Web::Api::V1::Configs do
-  let(:entry) { instance_double(Html2rss::Web::Catalog::Entry, to_h: { id: 'a' }) }
+  let(:rows) { [catalog_row('a/one'), catalog_row('b/two')] }
+  let(:index) { instance_double(Html2rss::Web::Registry::Index, catalog_rows: rows) }
+
+  def catalog_row(id)
+    {
+      id:, path: "/#{id}.rss", source: 'registry', registry: 'official',
+      directory: { title: id }, channel: { url: "https://#{id}" }, parameters: { schema: {}, defaults: {} }
+    }
+  end
 
   before do
-    allow(Html2rss::Web::Catalog::Merge).to receive(:call).and_return([entry, entry])
-    allow(Html2rss::Web::Catalog::Starters).to receive(:pick).and_return(%w[a])
+    allow(Html2rss::Web::Registry::Index).to receive(:current).and_return(index)
+    allow(Html2rss::Web::Catalog::Starters).to receive(:pick).and_return(%w[a/one])
     allow(Html2rss::Web::Observability).to receive(:emit)
+    Html2rss::Web::Feeds::LastResults.clear!
   end
 
   describe '.index' do
     it 'wraps wire entries with total, catalog version and starters', :aggregate_failures do
       payload = described_class.index(nil)
 
-      expect(payload.dig(:data, :configs)).to eq([{ id: 'a' }, { id: 'a' }])
-      expect(payload[:meta]).to eq(total: 2, catalog_version: 2, starters: %w[a])
-      expect(described_class::CATALOG_VERSION).to eq(2)
-      expect(Html2rss::Web::Catalog::Starters).to have_received(:pick).with([entry, entry])
+      expect(payload.dig(:data, :configs).map { |entry| entry.fetch(:id) }).to eq(%w[a/one b/two])
+      expect(payload.dig(:data, :configs).first).to include(
+        source: 'registry', registry: 'official', last_result: { state: 'unknown', code: nil, at: nil }
+      )
+      expect(payload[:meta]).to eq(total: 2, catalog_version: 2, starters: %w[a/one])
+      expect(Html2rss::Web::Catalog::Starters).to have_received(:pick)
+        .with(all(be_a(Html2rss::Web::Catalog::Entry)))
     end
 
     it 'emits a success event with the entry count and rounded duration', :aggregate_failures do
@@ -32,8 +44,8 @@ RSpec.describe Html2rss::Web::Api::V1::Configs do
     end
 
     it 'emits a warn failure event and re-raises a missing directory title', :aggregate_failures do
-      error = Html2rss::Configs::Catalog::MissingDirectoryTitle.new('no title')
-      allow(Html2rss::Web::Catalog::Merge).to receive(:call).and_raise(error)
+      error = Html2rss::Registry::CatalogBuilder::MissingDirectoryTitle.new('no title')
+      allow(index).to receive(:catalog_rows).and_raise(error)
 
       expect { described_class.index(nil) }.to raise_error(error)
       expect(Html2rss::Web::Observability).to have_received(:emit).with(
@@ -42,7 +54,7 @@ RSpec.describe Html2rss::Web::Api::V1::Configs do
     end
 
     it 'does not swallow other errors' do
-      allow(Html2rss::Web::Catalog::Merge).to receive(:call).and_raise(ArgumentError, 'x')
+      allow(index).to receive(:catalog_rows).and_raise(ArgumentError, 'x')
 
       expect { described_class.index(nil) }.to raise_error(ArgumentError)
     end

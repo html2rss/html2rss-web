@@ -64,9 +64,28 @@ paths:
                             - enabled
                             - access_token_required
                             type: object
+                          registries:
+                            items:
+                              properties:
+                                id:
+                                  type: string
+                                sync_mode:
+                                  type: string
+                                updated_at:
+                                  type: string
+                                  nullable: true
+                                version:
+                                  type: string
+                                  nullable: true
+                              required:
+                              - id
+                              - sync_mode
+                              type: object
+                            type: array
                         required:
                         - feed_creation
                         - catalog
+                        - registries
                         type: object
                     required:
                     - api
@@ -78,7 +97,7 @@ paths:
                 - success
                 - data
                 type: object
-          description: returns catalog pointer metadata
+          description: returns registry status metadata
       security:
       - {}
       summary: API metadata
@@ -132,7 +151,6 @@ paths:
                             last_result:
                               properties:
                                 at:
-                                  nullable: true
                                   type: string
                                 code:
                                   nullable: true
@@ -147,104 +165,18 @@ paths:
                             parameters:
                               properties:
                                 defaults:
-                                  properties:
-                                    blog:
-                                      nullable: true
-                                      type: string
-                                    city:
-                                      nullable: true
-                                      type: string
-                                    id:
-                                      nullable: true
-                                      type: string
-                                    r:
-                                      nullable: true
-                                      type: string
-                                    region:
-                                      nullable: true
-                                      type: string
-                                    section:
-                                      nullable: true
-                                      type: string
-                                    sort:
-                                      nullable: true
-                                      type: string
-                                    user_id:
-                                      nullable: true
-                                      type: string
+                                  properties: {}
                                   type: object
                                 schema:
-                                  properties:
-                                    blog:
-                                      nullable: true
-                                      properties:
-                                        type:
-                                          type: string
-                                      required:
-                                      - type
-                                      type: object
-                                    city:
-                                      nullable: true
-                                      properties:
-                                        type:
-                                          type: string
-                                      required:
-                                      - type
-                                      type: object
-                                    id:
-                                      nullable: true
-                                      properties:
-                                        type:
-                                          type: string
-                                      required:
-                                      - type
-                                      type: object
-                                    r:
-                                      nullable: true
-                                      properties:
-                                        type:
-                                          type: string
-                                      required:
-                                      - type
-                                      type: object
-                                    region:
-                                      nullable: true
-                                      properties:
-                                        type:
-                                          type: string
-                                      required:
-                                      - type
-                                      type: object
-                                    section:
-                                      nullable: true
-                                      properties:
-                                        type:
-                                          type: string
-                                      required:
-                                      - type
-                                      type: object
-                                    sort:
-                                      nullable: true
-                                      properties:
-                                        type:
-                                          type: string
-                                      required:
-                                      - type
-                                      type: object
-                                    user_id:
-                                      nullable: true
-                                      properties:
-                                        type:
-                                          type: string
-                                      required:
-                                      - type
-                                      type: object
+                                  properties: {}
                                   type: object
                               required:
                               - schema
                               - defaults
                               type: object
                             path:
+                              type: string
+                            registry:
                               type: string
                             source:
                               type: string

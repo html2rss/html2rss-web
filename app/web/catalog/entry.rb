@@ -11,13 +11,14 @@ module Html2rss
         :id,
         :path,
         :source,
+        :registry,
         :directory,
         :channel,
         :parameters,
         :last_result
       ) do
         ##
-        # Builds an entry from an embedded/local hash plus a last-result join.
+        # Builds an entry from an registry catalog row plus a last-result join.
         #
         # @param hash [Hash{Symbol => Object}]
         # @param last_result [Html2rss::Web::Feeds::LastResult]
@@ -27,6 +28,7 @@ module Html2rss
             id: hash.fetch(:id),
             path: hash.fetch(:path),
             source: hash.fetch(:source),
+            registry: hash.fetch(:registry),
             directory: hash.fetch(:directory),
             channel: hash.fetch(:channel),
             parameters: hash.fetch(:parameters),
@@ -43,6 +45,7 @@ module Html2rss
             id:,
             path:,
             source:,
+            registry:,
             directory:,
             channel:,
             parameters:,

@@ -7,7 +7,8 @@ RSpec.describe Html2rss::Web::Catalog::Starters do
     Html2rss::Web::Catalog::Entry.new(
       id:,
       path: "/#{id}.rss",
-      source: 'embedded',
+      source: 'registry',
+      registry: 'official',
       directory: { title: id },
       channel: { url: "https://#{id}" },
       parameters: { schema: {}, defaults: {} },

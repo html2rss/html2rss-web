@@ -17,7 +17,7 @@ RSpec.describe Html2rss::Web::Api::V1::Health do
 
   before do
     allow(Html2rss::Web::RuntimeEnv).to receive(:private_probe_token).and_return(probe_token)
-    allow(Html2rss::Web::LocalConfig).to receive(:load_snapshot)
+    allow(Html2rss::Web::Registry::Index).to receive(:current)
     allow(Html2rss::Web::Auth).to receive(:authenticate).and_return(nil)
     allow(Time).to receive(:now).and_return(now)
   end
@@ -28,7 +28,7 @@ RSpec.describe Html2rss::Web::Api::V1::Health do
 
       expect(health).to include(status: 'healthy', timestamp: now.iso8601, checks: {})
       expect(health[:uptime]).to be_a(Float)
-      expect(Html2rss::Web::LocalConfig).to have_received(:load_snapshot)
+      expect(Html2rss::Web::Registry::Index).to have_received(:current)
     end
 
     it 'reports the rack environment, defaulting to development', :aggregate_failures do
@@ -83,11 +83,11 @@ RSpec.describe Html2rss::Web::Api::V1::Health do
 
     it 'does not load config before authorization succeeds' do
       expect { described_class.show(request_with) }.to raise_error(Html2rss::Web::UnauthorizedError)
-      expect(Html2rss::Web::LocalConfig).not_to have_received(:load_snapshot)
+      expect(Html2rss::Web::Registry::Index).not_to have_received(:current)
     end
 
     it 'maps configuration failures to HealthCheckFailedError' do
-      allow(Html2rss::Web::LocalConfig).to receive(:load_snapshot).and_raise(StandardError, 'bad yaml')
+      allow(Html2rss::Web::Registry::Index).to receive(:current).and_raise(StandardError, 'bad registry')
 
       expect { described_class.show(request_with(bearer)) }.to raise_error(Html2rss::Web::HealthCheckFailedError)
     end
@@ -96,11 +96,11 @@ RSpec.describe Html2rss::Web::Api::V1::Health do
   describe '.ready' do
     it 'verifies configuration without authentication', :aggregate_failures do
       expect(described_class.ready(nil).dig(:data, :health, :status)).to eq('healthy')
-      expect(Html2rss::Web::LocalConfig).to have_received(:load_snapshot)
+      expect(Html2rss::Web::Registry::Index).to have_received(:current)
     end
 
     it 'fails when configuration cannot be loaded' do
-      allow(Html2rss::Web::LocalConfig).to receive(:load_snapshot).and_raise(StandardError)
+      allow(Html2rss::Web::Registry::Index).to receive(:current).and_raise(StandardError)
 
       expect { described_class.ready(nil) }.to raise_error(Html2rss::Web::HealthCheckFailedError)
     end
@@ -109,7 +109,7 @@ RSpec.describe Html2rss::Web::Api::V1::Health do
   describe '.live' do
     it 'reports alive with a timestamp and never touches configuration', :aggregate_failures do
       expect(described_class.live(nil).dig(:data, :health)).to eq(status: 'alive', timestamp: now.iso8601)
-      expect(Html2rss::Web::LocalConfig).not_to have_received(:load_snapshot)
+      expect(Html2rss::Web::Registry::Index).not_to have_received(:current)
     end
   end
 end

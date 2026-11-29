@@ -37,21 +37,22 @@ module Html2rss
             RuntimeEnv.capture!
             Sentry.configure!
             configure_gem_defaults!
+            configure_registry!
             log_startup!
           end
 
           # @return [void]
           def configure_gem_defaults!
-            global_config = LocalConfig.global
             Html2rss.configure do |config|
-              config.headers = global_config[:headers] if global_config[:headers]
-              config.stylesheets = global_config[:stylesheets] if global_config[:stylesheets]
+              config.headers = Feeds::FeedChrome.headers
+              config.stylesheets = Feeds::FeedChrome.stylesheets
               config.logger_formatter = AppLogger.gem_formatter
             end
           end
 
           # @return [void]
           def validate_environment!
+            EnvironmentValidator.validate_no_legacy_feeds_yml!
             EnvironmentValidator.validate_environment!
             EnvironmentValidator.validate_production_security!
             Flags.validate!
@@ -67,6 +68,11 @@ module Html2rss
             AppLogger.logger.public_send(
               level, { component: 'boot', message:, event_name:, docs_url: url, **extra }.to_json
             )
+          end
+
+          # @return [void]
+          def configure_registry!
+            Registry::Sync.boot!
           end
 
           # @return [void]
