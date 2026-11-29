@@ -123,6 +123,22 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
       )
     end
 
+    it 'fails boot naming each account whose token is a placeholder, without printing the token', :aggregate_failures do
+      stub_validation_logging
+      allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return(
+        [{ username: 'demo', token: 'CHANGE_ME_DEMO_TOKEN', allowed_urls: [] },
+         { username: 'ops', token: 'CHANGE_ME_anything-else-long', allowed_urls: [] },
+         { username: 'ok', token: 'strong-account-token-012345', allowed_urls: [] }]
+      )
+
+      ClimateControl.modify(production_env) do
+        expect { described_class.validate_production_security! }.to raise_error(SystemExit)
+      end
+
+      expect_config_validation('account_tokens', 'Placeholder tokens for users: demo, ops')
+      expect(Kernel).not_to have_received(:warn).with(/CHANGE_ME/)
+    end
+
     it 'allows production boot when the health-check account uses a non-placeholder token' do
       stub_validation_logging
       allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return(
@@ -245,16 +261,16 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
       expect(Kernel).to have_received(:warn).with('Each account token must be a non-empty string.')
     end
 
-    it 'allows the placeholder create-feed token when auto source is disabled' do
+    it 'rejects the placeholder create-feed token even when auto source is disabled' do
       accounts = [{ username: 'admin', token: 'CHANGE_ME_ADMIN_TOKEN' }]
 
-      expect(run_checked(accounts:, auto_source: false)).to be_nil
+      expect(run_checked(accounts:, auto_source: false)).to eq(1)
     end
 
-    it 'ignores the health-check placeholder for other usernames' do
+    it 'rejects the health-check placeholder on any username' do
       accounts = [{ username: 'other', token: 'CHANGE_ME_HEALTH_CHECK_TOKEN' }]
 
-      expect(run_checked(accounts:)).to be_nil
+      expect(run_checked(accounts:)).to eq(1)
     end
 
     it 'ignores a non-placeholder token on the health-check account' do

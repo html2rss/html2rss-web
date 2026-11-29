@@ -95,6 +95,7 @@ module Html2rss
           validate_account_token_shapes!(accounts)
           validate_health_check_token!(accounts)
           validate_create_feed_token!(accounts)
+          validate_placeholder_account_tokens!(accounts)
           weak_tokens = accounts.select { |acc| acc[:token].length < 16 }
           return unless weak_tokens.any?
 
@@ -119,6 +120,20 @@ module Html2rss
             'access_token', 'Placeholder create-feed token is not allowed when auto source is enabled',
             'CRITICAL: Placeholder create-feed token detected in production!',
             'Set HTML2RSS_ACCESS_TOKEN to a strong token before enabling automatic feed generation.'
+          )
+        end
+
+        # @param accounts [Array<Hash{Symbol=>Object}>]
+        # @return [void]
+        def validate_placeholder_account_tokens!(accounts)
+          usernames = accounts.select { |acc| RuntimeEnv.placeholder_token?(acc[:token]) }.map { |acc| acc[:username] }
+          return if usernames.empty?
+
+          names = usernames.join(', ')
+          fail_boot!(
+            'account_tokens', "Placeholder tokens for users: #{names}",
+            'CRITICAL: Placeholder account tokens detected in production!',
+            "Set a real token or remove the account from production config. Affected users: #{names}"
           )
         end
 
