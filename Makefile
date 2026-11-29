@@ -118,16 +118,16 @@ quick-check: ## Fast local checks (Ruby lint/docs + frontend format/typecheck)
 	$(MAKE) lint-js
 	@echo "Quick checks complete!"
 
-ready: ## Pre-commit gate (quick checks + RSpec)
+ready: ## Pre-commit gate (quick checks + RSpec + OpenAPI verify)
 	@echo "Running pre-commit checks..."
 	$(MAKE) quick-check
 	bundle exec rspec
+	$(MAKE) openapi-verify
 	@echo "Pre-commit checks complete!"
 
-ci-ready: ## CI parity gate (ready + OpenAPI verify + frontend e2e smoke)
+ci-ready: ## CI parity gate (ready + frontend e2e smoke)
 	@echo "Running CI parity checks..."
 	$(MAKE) ready
-	$(MAKE) openapi-verify
 	$(MAKE) test-frontend-e2e
 	@echo "CI parity checks complete!"
 

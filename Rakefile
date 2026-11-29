@@ -120,7 +120,9 @@ namespace :openapi do
 
   desc 'Verify generated OpenAPI YAML is up to date'
   task verify: :generate do
-    sh 'git diff --exit-code -- public/openapi.yaml'
+    sh('git diff --exit-code -- public/openapi.yaml') do |ok, _|
+      abort 'public/openapi.yaml is stale: run `make openapi openapi-client` and commit the result.' unless ok
+    end
   end
 end
 
