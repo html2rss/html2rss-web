@@ -3,7 +3,7 @@
 # On the host, every target re-runs inside the `dev` compose service; below `else` is the in-container Makefile.
 ifeq ($(wildcard /.dockerenv /run/.containerenv),)
 .DEFAULT_GOAL := help
-DEV_RUN = docker compose -f docker-compose.dev.yml run --rm $(if $(CI),-T) $(if $(filter dev%,$(MAKECMDGOALS)),--service-ports) dev
+DEV_RUN = docker compose -f docker-compose.dev.yml run --rm $(if $(CI),-T) $(if $(filter dev%,$(MAKECMDGOALS)),--service-ports) $(if $(filter mutant%,$(MAKECMDGOALS)),-e SUBJECT -e MUTANT_JOBS) dev
 
 %:
 	@docker info >/dev/null 2>&1 || { echo "Docker is not running. Start Docker Desktop, OrbStack, Colima or Podman." >&2; exit 1; }
@@ -12,7 +12,7 @@ DEV_RUN = docker compose -f docker-compose.dev.yml run --rm $(if $(CI),-T) $(if 
 reset: ## Drop the dev containers and volumes (bundle cache); the image rebuilds on next use
 	docker compose -f docker-compose.dev.yml down -v
 else
-.PHONY: help test lint lint-js lint-ruby lintfix lintfix-js lintfix-ruby setup dev clean frontend-setup check-frontend quick-check ready ci-ready yard-verify-public-docs openapi openapi-verify openapi-client openapi-client-verify openapi-lint openapi-lint-redocly openapi-lint-spectral openai-lint-spectral test-frontend-e2e lint-css-primitives frontend-audit
+.PHONY: help test lint lint-js lint-ruby lintfix lintfix-js lintfix-ruby setup dev clean frontend-setup check-frontend quick-check ready ci-ready yard-verify-public-docs openapi openapi-verify openapi-client openapi-client-verify openapi-lint openapi-lint-redocly openapi-lint-spectral openai-lint-spectral test-frontend-e2e lint-css-primitives frontend-audit mutant-test mutant
 
 RUBOCOP_FLAGS ?= --cache false
 
@@ -124,6 +124,12 @@ ready: ## Pre-commit gate (quick checks + RSpec + OpenAPI verify)
 	bundle exec rspec
 	$(MAKE) openapi-verify
 	@echo "Pre-commit checks complete!"
+
+mutant-test: ## Run the suite through mutant's test runner
+	bundle exec mutant test
+
+mutant: ## Run mutation analysis for SUBJECT (e.g. SUBJECT='Html2rss::Web::FeedToken*')
+	bundle exec mutant run --jobs $${MUTANT_JOBS:-2} $${SUBJECT:+"$$SUBJECT"}
 
 ci-ready: ## CI parity gate (ready + frontend e2e smoke)
 	@echo "Running CI parity checks..."
