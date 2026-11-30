@@ -262,4 +262,69 @@ RSpec.describe Html2rss::Web::App do
       it { is_expected.to be false }
     end
   end
+
+  describe 'index page' do
+    include Rack::Test::Methods
+
+    def app = described_class
+
+    let(:dist) { described_class::FRONTEND_DIST_INDEX_PATH }
+    let(:source) { described_class::FRONTEND_SOURCE_INDEX_PATH }
+
+    def stub_index(dist_exists:, source_exists:, development:)
+      allow(File).to receive(:exist?).and_call_original
+      allow(File).to receive(:exist?).with(dist).and_return(dist_exists)
+      allow(File).to receive(:exist?).with(source).and_return(source_exists)
+      allow(File).to receive(:read).and_call_original
+      allow(File).to receive(:read).with(dist).and_return('<dist/>')
+      allow(File).to receive(:read).with(source).and_return('<source/>')
+      allow(Html2rss::Web::RuntimeEnv).to receive(:development?).and_return(development)
+    end
+
+    it 'serves the built frontend when it exists, as HTML', :aggregate_failures do
+      stub_index(dist_exists: true, source_exists: true, development: true)
+      get '/'
+
+      expect(last_response.body).to eq('<dist/>')
+      expect(last_response.headers['Content-Type']).to eq('text/html')
+    end
+
+    it 'serves the built frontend outside development too' do
+      stub_index(dist_exists: true, source_exists: false, development: false)
+      get '/'
+
+      expect(last_response.body).to eq('<dist/>')
+    end
+
+    it 'serves the source index in development when no build exists', :aggregate_failures do
+      stub_index(dist_exists: false, source_exists: true, development: true)
+      get '/'
+
+      expect(last_response.body).to eq('<source/>')
+      expect(last_response.headers['Content-Type']).to eq('text/html')
+    end
+
+    it 'falls back to the built-in page in development without any frontend files', :aggregate_failures do
+      stub_index(dist_exists: false, source_exists: false, development: true)
+      get '/'
+
+      expect(last_response.body).to eq(described_class::FALLBACK_HTML)
+      expect(last_response.headers['Content-Type']).to eq('text/html')
+    end
+
+    it 'never serves the source index outside development', :aggregate_failures do
+      stub_index(dist_exists: false, source_exists: true, development: false)
+      get '/'
+
+      expect(last_response.body).to eq(described_class::FALLBACK_HTML)
+      expect(File).not_to have_received(:read).with(source)
+    end
+
+    it 'falls back to the built-in page outside development without any frontend files' do
+      stub_index(dist_exists: false, source_exists: false, development: false)
+      get '/'
+
+      expect(last_response.body).to eq(described_class::FALLBACK_HTML)
+    end
+  end
 end
