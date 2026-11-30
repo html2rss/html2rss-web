@@ -252,6 +252,61 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       expect(described_class.call(req)[:data][:feed][:url]).to eq('https://form.example.com/')
     end
 
+    describe 'direct input parsing' do
+      let(:input) { Html2rss::Web::Api::V1::CreateFeed::Input }
+
+      def rack_request(input_body, **env)
+        Rack::Request.new(Rack::MockRequest.env_for('/', method: 'POST', input: input_body, **env))
+      end
+
+      def json_request(hash_or_string)
+        raw = hash_or_string.is_a?(String) ? hash_or_string : hash_or_string.to_json
+        rack_request(raw, 'CONTENT_TYPE' => 'application/json')
+      end
+
+      it 'strips the optional name and drops blank names', :aggregate_failures do
+        expect(input.call(json_request(url: 'https://example.com', name: '  My Feed '), account).name).to eq('My Feed')
+        expect(input.call(json_request(url: 'https://example.com', name: '   '), account).name).to be_nil
+        expect(input.call(json_request(url: 'https://example.com'), account).name).to be_nil
+      end
+
+      it 'trims leading whitespace before hostname detection' do
+        expect(input.call(json_request(url: " \n example.com/news"), account).url).to eq('https://example.com/news')
+      end
+
+      it 'does not prefix urls that already carry a scheme', :aggregate_failures do
+        expect { input.call(json_request(url: 'a.bc://example.com'), account) }
+          .to raise_error(Html2rss::Web::BadRequestError, 'Invalid URL format')
+        expect(input.call(json_request(url: 'HTTP://Example.com/x'), account).url).to eq('http://example.com/x')
+      end
+
+      it 'treats a whitespace-only JSON body as missing params', :aggregate_failures do
+        [" \n\t ", ''].each do |raw|
+          expect { input.call(json_request(raw), account) }
+            .to raise_error(Html2rss::Web::BadRequestError, 'URL parameter is required')
+        end
+      end
+
+      it 'detects JSON only from the CONTENT_TYPE header' do
+        req = rack_request('url=https%3A%2F%2Fform.example.com%2F',
+                           'CONTENT_TYPE' => 'application/x-www-form-urlencoded',
+                           'HTTP_ACCEPT' => 'application/json')
+
+        expect(input.call(req, account).url).to eq('https://form.example.com/')
+      end
+
+      it 'reads at most MAX_BODY_BYTES + 1 bytes of a JSON body and rewinds it', :aggregate_failures do
+        limit = input::MAX_BODY_BYTES
+        io = StringIO.new("{\"url\":\"https://example.com/\",\"pad\":\"#{'a' * (limit * 2)}\"}")
+        allow(io).to receive(:read).and_call_original
+        req = rack_request(io, 'CONTENT_TYPE' => 'application/json', 'CONTENT_LENGTH' => '10')
+
+        expect { input.call(req, account) }.to raise_error(Html2rss::Web::BadRequestError, 'Payload too large')
+        expect(io).to have_received(:read).with(limit + 1)
+        expect(io.pos).to eq(0)
+      end
+    end
+
     describe 'body limit' do
       let(:limit) { Html2rss::Web::Api::V1::CreateFeed::Input::MAX_BODY_BYTES }
 

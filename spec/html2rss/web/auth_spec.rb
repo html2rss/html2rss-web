@@ -86,6 +86,20 @@ RSpec.describe Html2rss::Web::Auth do
       expect(Html2rss::Web::SecurityLogger).to have_received(:log_auth_failure).with('10.1.1.1', 'ua', 'missing_token')
     end
 
+    it 'audits a missing token exactly once without looking up an account', :aggregate_failures do
+      allow(Html2rss::Web::SecurityLogger).to receive(:log_auth_failure).and_return(:logged)
+
+      expect(described_class.authenticate(request_with)).to be_nil
+      expect(Html2rss::Web::SecurityLogger).to have_received(:log_auth_failure).once
+      expect(Html2rss::Web::AccountManager).not_to have_received(:get_account)
+    end
+
+    it 'returns nil, not the logger result, for an unknown token' do
+      allow(Html2rss::Web::SecurityLogger).to receive(:log_auth_failure).and_return(:logged)
+
+      expect(described_class.authenticate(request_with('Bearer nope'))).to be_nil
+    end
+
     it 'audits an unknown token', :aggregate_failures do
       expect(described_class.authenticate(request_with('Bearer nope'))).to be_nil
       expect(Html2rss::Web::Observability).to have_received(:emit).with(

@@ -143,6 +143,107 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     expect(payload).not_to have_key(:duration_ms)
   end
 
+  it 'returns nil for a nil path and stringifies other path inputs', :aggregate_failures do
+    expect(described_class.sanitize_path(nil)).to be_nil
+    expect(described_class.sanitize_path(:'/api/v1/feeds/tok')).to eq('/api/v1/feeds/[REDACTED]')
+  end
+
+  it 'only redacts whole feed token paths', :aggregate_failures do
+    expect(described_class.sanitize_path('/api/v1/feeds/')).to eq('/api/v1/feeds/')
+    expect(described_class.sanitize_path('/api/v1/feeds/tok/extra')).to eq('/api/v1/feeds/tok/extra')
+    expect(described_class.sanitize_path('/api/v1/feeds/tok?x=1')).to eq('/api/v1/feeds/tok?x=1')
+    expect(described_class.sanitize_path('/x/api/v1/feeds/tok')).to eq('/x/api/v1/feeds/tok')
+    expect(described_class.sanitize_path('/api/v1/feeds/tok.txt')).to eq('/api/v1/feeds/[REDACTED]')
+  end
+
+  it 'sanitizes text without a limit and with non-string input', :aggregate_failures do
+    expect(described_class.sanitize_text(nil)).to eq('')
+    expect(described_class.sanitize_text(:plain)).to eq('plain')
+    expect(described_class.sanitize_text('a' * 300)).to eq('a' * 300)
+    expect(described_class.sanitize_text('abcdef', limit: 3)).to eq('abc')
+    expect(described_class.sanitize_text('abc', limit: 0)).to eq('')
+  end
+
+  it 'redacts http, https and mixed-case urls in text and stops at delimiters', :aggregate_failures do
+    expect(described_class.sanitize_text('see http://a.example/x?y=1 now'))
+      .to eq("see http://a.example/[#{url_hash('http://a.example/x?y=1')}] now")
+    expect(described_class.sanitize_text('"HTTPS://B.example/p"'))
+      .to eq("\"https://b.example/[#{url_hash('HTTPS://B.example/p')}]\"")
+    expect(described_class.sanitize_text("<'https://c.example/p'>"))
+      .to eq("<'https://c.example/[#{url_hash('https://c.example/p')}]'>")
+    expect(described_class.sanitize_text('ftp://d.example/p')).to eq('ftp://d.example/p')
+    expect(described_class.sanitize_text('https://one.example/a https://two.example/b'))
+      .to eq("https://one.example/[#{url_hash('https://one.example/a')}] " \
+             "https://two.example/[#{url_hash('https://two.example/b')}]")
+  end
+
+  it 'hashes urls without a usable host in text', :aggregate_failures do
+    expect(described_class.sanitize_text('x http://[bad y')).to eq("x [#{url_hash('http://[bad')}] y")
+    expect(described_class.sanitize_details(url: 'http://')[:url].keys).to eq([:hash])
+  end
+
+  it 'sanitizes details recursively without mutating the input', :aggregate_failures do
+    details = { 'nested' => { path: '/api/v1/feeds/tok' }, list: [{ url: 'https://a.example' }, 'x'], keep: 1 }
+    result = described_class.sanitize_details(details)
+
+    expect(result['nested']).to eq(path: '/api/v1/feeds/[REDACTED]')
+    expect(result[:list]).to eq([{ url: expected_sanitized_url('a.example', 'https://a.example') }, 'x'])
+    expect(result[:keep]).to eq(1)
+    expect(details['nested']).to eq(path: '/api/v1/feeds/tok')
+  end
+
+  it 'applies key-based redaction to string and symbol keys of url and path fields', :aggregate_failures do
+    result = described_class.sanitize_details(
+      'url' => 'https://a.example', feed_url: 'https://b.example', 'feed_urls' => ['https://c.example'],
+      'endpoint' => '/api/v1/feeds/tok', path: '/api/v1/feeds/tok.xml'
+    )
+
+    expect(result['url']).to eq(expected_sanitized_url('a.example', 'https://a.example'))
+    expect(result[:feed_url]).to eq(expected_sanitized_url('b.example', 'https://b.example'))
+    expect(result['feed_urls']).to eq([expected_sanitized_url('c.example', 'https://c.example')])
+    expect(result['endpoint']).to eq('/api/v1/feeds/[REDACTED]')
+    expect(result[:path]).to eq('/api/v1/feeds/[REDACTED].xml')
+  end
+
+  it 'leaves look-alike url and path keys untouched' do
+    result = described_class.sanitize_details(
+      urlish: 'https://d.example', my_url_x: 'https://e.example', mypath: '/api/v1/feeds/tok'
+    )
+
+    expect(result).to eq(urlish: 'https://d.example', my_url_x: 'https://e.example', mypath: '/api/v1/feeds/tok')
+  end
+
+  it 'keeps empty and nil url values and stringifies other url values', :aggregate_failures do
+    expect(described_class.sanitize_details(url: '')).to eq(url: '')
+    expect(described_class.sanitize_details(url: nil)).to eq(url: nil)
+    expect(described_class.sanitize_details(url: URI('https://a.example'))).to eq(
+      url: expected_sanitized_url('a.example', 'https://a.example')
+    )
+  end
+
+  it 'only truncates and redacts error_message strings', :aggregate_failures do
+    long = 'y' * 250
+    result = described_class.sanitize_details(
+      'error_message' => long, other_message: long, error_message_list: [long],
+      nested: { error_message: ["boom #{long}"] }
+    )
+
+    expect(result['error_message']).to eq('y' * 200)
+    expect(result[:other_message]).to eq(long)
+    expect(result[:error_message_list]).to eq([long])
+    expect(result[:nested][:error_message]).to eq(["boom #{'y' * 195}"])
+    expect(described_class.sanitize_details(error_message: 42)).to eq(error_message: 42)
+  end
+
+  it 'hashes the full original url and keeps only scheme and host', :aggregate_failures do
+    raw = 'https://a.example:8443/secret?q=1#frag'
+    result = described_class.sanitize_details(url: raw)[:url]
+
+    expect(result).to eq(host: 'a.example', scheme: 'https', hash: url_hash(raw))
+    expect(result[:hash].length).to eq(12)
+    expect(described_class.sanitize_details(url: 'https://user:pw@a.example/')[:url].keys).to eq([:hash])
+  end
+
   private
 
   # @return [Hash{Symbol=>Object}]

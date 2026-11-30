@@ -11,7 +11,6 @@ module Html2rss
           # Parses, normalizes and authorizes the client-supplied feed creation input.
           module Input
             MAX_BODY_BYTES = 64 * 1024
-            ABSOLUTE_URL_REGEXP = %r{\A[a-z][a-z0-9+\-.]*://}i
             HOSTNAME_INPUT_REGEXP = %r{
               \A(localhost(?::\d+)?|(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?)
               (?:[/?#].*)?\z
@@ -40,12 +39,12 @@ module Html2rss
 
               def parsed_json_body(request)
                 raw_body = read_limited_body(request)
-                return {} if raw_body.strip.empty?
+                return {} unless raw_body.match?(/\S/)
 
-                parsed = JSON.parse(raw_body)
-                raise BadRequestError, 'Invalid JSON payload' unless parsed.is_a?(Hash)
-
-                parsed
+                case JSON.parse(raw_body)
+                in Hash => parsed then parsed
+                else raise BadRequestError, 'Invalid JSON payload'
+                end
               rescue JSON::ParserError
                 raise BadRequestError, 'Invalid JSON payload'
               end
@@ -69,7 +68,6 @@ module Html2rss
 
               def normalized_input_url(raw_url)
                 url = raw_url.to_s.strip
-                return url if url.empty? || ABSOLUTE_URL_REGEXP.match?(url)
                 return "https:#{url}" if url.start_with?('//')
 
                 HOSTNAME_INPUT_REGEXP.match?(url) ? "https://#{url}" : url

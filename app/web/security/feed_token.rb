@@ -105,20 +105,20 @@ module Html2rss
             JSON.parse(inflated, symbolize_names: true) if inflated
           end
 
-          # Streams the inflate and stops once the output passes MAX_INFLATED_BYTES.
+          # Streams the inflate and aborts once the output passes MAX_INFLATED_BYTES.
           #
           # @param compressed [String]
-          # @return [String, nil] inflated bytes, or nil when over the limit or the stream is unfinished.
+          # @return [String, nil] inflated bytes, or nil when the stream is unfinished.
+          # @raise [Zlib::DataError] when the inflated output exceeds MAX_INFLATED_BYTES.
           def inflate_bounded(compressed)
             inflater = Zlib::Inflate.new
             output = +''
-            inflated = catch(:over_limit) do
+            begin
               inflater.inflate(compressed) { |chunk| append_bounded(output, chunk) }
-              output
+              output if inflater.finished?
+            ensure
+              inflater.close
             end
-            inflated if inflater.finished?
-          ensure
-            inflater&.close
           end
 
           # @param output [String]
@@ -126,39 +126,26 @@ module Html2rss
           # @return [void]
           def append_bounded(output, chunk)
             output << chunk
-            throw :over_limit if output.bytesize > MAX_INFLATED_BYTES
+            raise Zlib::DataError if output.bytesize > MAX_INFLATED_BYTES
           end
 
           # @param token_data [Hash{Symbol=>Object}]
           # @return [Html2rss::Web::FeedToken]
           def decoded_token(token_data)
-            payload = token_data[:p]
-            FeedToken.new(
-              username: payload[:u],
-              url: payload[:l],
-              expires_at: payload[:e],
-              signature: token_data[:s],
-              strategy: payload[:t]
-            )
+            payload, signature = token_data.values_at(:p, :s)
+            username, url, expires_at, strategy = payload.values_at(:u, :l, :e, :t)
+            FeedToken.new(username:, url:, expires_at:, signature:, strategy:)
           end
 
           # @param token_data [Object]
           # @return [Boolean]
           def valid_token_data?(token_data)
-            return false unless token_data.is_a?(Hash)
-
-            signature = token_data[:s]
-            signature.is_a?(String) && !signature.empty? && valid_payload?(token_data[:p])
-          end
-
-          # @param payload [Object]
-          # @return [Boolean]
-          def valid_payload?(payload)
-            payload.is_a?(Hash) &&
-              payload[:u].is_a?(String) &&
-              payload[:l].is_a?(String) &&
-              payload[:e].is_a?(Integer) &&
-              (payload[:t].nil? || payload[:t].is_a?(String))
+            case token_data
+            in { s: String => signature, p: { u: String, l: String, e: Integer } => payload }
+              !signature.empty? && (payload[:t] in nil | String)
+            else
+              false
+            end
           end
         end
       end
@@ -178,7 +165,7 @@ module Html2rss
           def create(username:, url:, secret_key:, strategy: nil, expires_in: DEFAULT_EXPIRY)
             return unless valid_inputs?(username, url, secret_key, strategy)
 
-            expires_at = Time.now.to_i + expires_in.to_i
+            expires_at = Time.now.to_i + expires_in
             signature = sign(secret_key, signature_payload(username, url, expires_at, strategy))
             FeedToken.new(username:, url:, expires_at:, signature:, strategy:)
           end
@@ -202,7 +189,7 @@ module Html2rss
           # @param secret_key [String]
           # @return [Boolean]
           def valid_signature?(token, secret_key)
-            return false unless secret_key.is_a?(String) && !secret_key.empty?
+            return false unless valid_secret_key?(secret_key)
 
             expected_signature = sign(secret_key, signature_payload(
                                                     token.username, token.url, token.expires_at, token.strategy

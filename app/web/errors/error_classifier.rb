@@ -76,9 +76,10 @@ module Html2rss
         # @param error [Exception]
         # @return [Decision]
         def classify(error)
-          return error.decision if error.is_a?(DecidedError)
-
-          classify_special_error(error) || classify_http_error(error) || classify_unhandled_error(error)
+          case error
+          in DecidedError then error.decision
+          else classify_special_error(error) || classify_http_error(error) || classify_unhandled_error(error)
+          end
         end
 
         # Walks +Exception#cause+ without following identity cycles.
@@ -86,11 +87,9 @@ module Html2rss
         # @param error [Exception, nil]
         # @return [Array<Exception>]
         def error_chain(error)
-          seen = {}.compare_by_identity
           chain = []
-          while error && !seen[error]
+          while error && chain.none? { it.equal?(error) }
             chain << error
-            seen[error] = true
             error = error.cause
           end
           chain
@@ -115,12 +114,12 @@ module Html2rss
         # @return [Decision, nil]
         def classify_special_error(error)
           chain = error_chain(error)
-          if (no_items = chain.find { it.is_a?(::Html2rss::NoFeedItemsExtracted) })
+          if (no_items = chain.grep(NoFeedItemsExtracted).first)
             return empty_items_decision(no_items)
           end
-          return BLOCKED_SURFACE if chain.any?(::Html2rss::RequestService::BlockedSurfaceDetected)
-          return SCRAPER_UNAVAILABLE if chain.any?(::Html2rss::RequestService::BotasaurusConnectionFailed)
-          return PRIVATE_NETWORK_DENIED if chain.any?(::Html2rss::RequestService::PrivateNetworkDenied)
+          return BLOCKED_SURFACE if chain.any?(RequestService::BlockedSurfaceDetected)
+          return SCRAPER_UNAVAILABLE if chain.any?(RequestService::BotasaurusConnectionFailed)
+          return PRIVATE_NETWORK_DENIED if chain.any?(RequestService::PrivateNetworkDenied)
 
           client_validation_decision(chain) || timeout_decision(chain)
         end
@@ -139,7 +138,7 @@ module Html2rss
         def empty_items_decision(no_items)
           case no_items.surface_category
           when :blocked_surface then BLOCKED_SURFACE
-          when *SHELL_EMPTY_CATEGORIES then EXTRACTION_EMPTY_UNCACHEABLE
+          when SHELL_EMPTY_CATEGORIES then EXTRACTION_EMPTY_UNCACHEABLE
           else EXTRACTION_EMPTY
           end
         end
@@ -147,7 +146,7 @@ module Html2rss
         # @param chain [Array<Exception>]
         # @return [Decision, nil]
         def timeout_decision(chain)
-          timed_out = chain.find { it.is_a?(::Html2rss::RequestService::RequestTimedOut) }
+          timed_out = chain.grep(RequestService::RequestTimedOut).first
           return SERVICE_UNAVAILABLE if timed_out && QUEUE_OR_BOOT_PHASES.include?(timed_out.timeout_phase)
 
           GATEWAY_TIMEOUT if timed_out || chain.any? { kind_of_any?(it, TIMEOUT_ERRORS) }
@@ -169,7 +168,7 @@ module Html2rss
         # @param error [Exception]
         # @return [Boolean]
         def network_error?(error)
-          error_chain(error).any? { kind_of_any?(it, TIMEOUT_ERRORS) || kind_of_any?(it, NETWORK_ERRORS) }
+          error_chain(error).any? { kind_of_any?(it, NETWORK_ERRORS) }
         end
 
         # @param error [Exception]

@@ -18,7 +18,7 @@ module Html2rss
         def sanitize_path(path)
           return if path.nil?
 
-          path.to_s.gsub(FEED_TOKEN_ROUTE, '\1[REDACTED]\3')
+          path.to_s.sub(FEED_TOKEN_ROUTE, '\1[REDACTED]\3')
         end
 
         # Redacts embedded URLs and optionally truncates free-form log text.
@@ -62,10 +62,8 @@ module Html2rss
         # @param url [String]
         # @return [String]
         def redacted_url(url)
-          meta = sanitize_url(url)
-          return "[#{meta[:hash]}]" unless meta[:scheme] && meta[:host]
-
-          "#{meta[:scheme]}://#{meta[:host]}/[#{meta[:hash]}]"
+          host, scheme, hash = sanitize_url(url).values_at(:host, :scheme, :hash)
+          host ? "#{scheme}://#{host}/[#{hash}]" : "[#{hash}]"
         end
 
         # @param key [Object]
@@ -82,14 +80,11 @@ module Html2rss
           url = value.to_s
           return value if url.empty?
 
-          normalized_url = Html2rss::Url.for_channel(url)
-          {
-            host: normalized_url.host,
-            scheme: normalized_url.scheme,
-            hash: Digest::SHA256.hexdigest(url)[0..11]
-          }.compact
+          digest = Digest::SHA256.hexdigest(url)[0, 12]
+          channel = Url.for_channel(url)
+          { host: channel.host, scheme: channel.scheme, hash: digest }
         rescue StandardError
-          { hash: Digest::SHA256.hexdigest(url)[0..11] }
+          { hash: digest }
         end
       end
     end

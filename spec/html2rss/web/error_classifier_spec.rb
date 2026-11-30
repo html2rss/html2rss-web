@@ -4,6 +4,66 @@ require 'spec_helper'
 
 RSpec.describe Html2rss::Web::ErrorClassifier do
   describe '.classify' do
+    def with_cause(outer, cause)
+      raise outer, cause: cause
+    rescue StandardError => error
+      error
+    end
+
+    it 'finds special gem errors anywhere in the cause chain', :aggregate_failures do
+      {
+        Html2rss::RequestService::BlockedSurfaceDetected => described_class::BLOCKED_SURFACE,
+        Html2rss::RequestService::BotasaurusConnectionFailed => described_class::SCRAPER_UNAVAILABLE,
+        Html2rss::RequestService::PrivateNetworkDenied => described_class::PRIVATE_NETWORK_DENIED
+      }.each do |klass, decision|
+        wrapped = with_cause(StandardError.new('wrapper'), klass.new('inner'))
+
+        expect(described_class.classify(wrapped)).to eq(decision)
+      end
+    end
+
+    it 'classifies a wrapped NoFeedItemsExtracted and a wrapped timeout from the chain', :aggregate_failures do
+      empty = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :app_shell)
+      timed_out = Html2rss::RequestService::RequestTimedOut.new('t', timeout_phase: 'queue')
+
+      expect(described_class.classify(with_cause(StandardError.new('w'), empty)))
+        .to eq(described_class::EXTRACTION_EMPTY_UNCACHEABLE)
+      expect(described_class.classify(with_cause(StandardError.new('w'), timed_out)))
+        .to eq(described_class::SERVICE_UNAVAILABLE)
+    end
+
+    it 'marks shell surfaces uncacheable and other empty surfaces cacheable', :aggregate_failures do
+      %i[app_shell high_entropy_surface].each do |category|
+        error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: category)
+        expect(described_class.classify(error)).to eq(described_class::EXTRACTION_EMPTY_UNCACHEABLE)
+      end
+      other = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :listing)
+      expect(described_class.classify(other)).to eq(described_class::EXTRACTION_EMPTY)
+    end
+
+    it 'reports generic HttpErrors as network failures only with a transport error in the chain', :aggregate_failures do
+      network = with_cause(Html2rss::Web::HttpError.new, SocketError.new('dns'))
+
+      expect(described_class.classify(network).kind).to eq('network')
+      expect(described_class.classify(Html2rss::Web::HttpError.new).kind).to eq('server')
+    end
+
+    it 'walks the cause chain once per distinct exception, even for equal-looking exceptions', :aggregate_failures do
+      inner = StandardError.new('same')
+      outer = with_cause(StandardError.new('same'), inner)
+
+      expect(described_class.error_chain(outer)).to eq([outer, inner])
+      expect(described_class.error_chain(nil)).to eq([])
+    end
+
+    it 'stops walking at a cause cycle' do
+      first = StandardError.new('a')
+      second = with_cause(StandardError.new('b'), first)
+      first.define_singleton_method(:cause) { second }
+
+      expect(described_class.error_chain(first)).to eq([first, second])
+    end
+
     it 'returns a carried Decision without remapping' do
       decided = described_class::DecidedError.new(described_class::BLOCKED_SURFACE)
 
@@ -576,6 +636,19 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       error = Html2rss::RequestService::RequestTimedOut.new('t', timeout_phase: 'queue')
 
       expect(described_class.from_error(error).timeout_phase).to eq('queue')
+    end
+  end
+
+  describe described_class::DecidedError do
+    it 'carries the decision, diagnostics and decision message', :aggregate_failures do
+      diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.from_attempts([{ transport_meta: { request_id: 'r' } }])
+      decision = Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE
+      error = described_class.new(decision, diagnostics:)
+
+      expect(error.message).to eq(decision.message)
+      expect(error.decision).to equal(decision)
+      expect(error.diagnostics).to equal(diagnostics)
+      expect(described_class.new(decision).diagnostics).to equal(Html2rss::Web::ErrorClassifier::Diagnostics::EMPTY)
     end
   end
 end
