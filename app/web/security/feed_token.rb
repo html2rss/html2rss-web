@@ -12,9 +12,7 @@ module Html2rss
     #
     # Wire encoding and signature verification are unified inside this class to
     # keep the token lifetime concerns cohesive.
-    class FeedToken < Data.define(:username, :url, :expires_at, :signature, :strategy)
-      DEFAULT_EXPIRY = 315_360_000
-
+    FeedToken = Data.define(:username, :url, :expires_at, :signature, :strategy) do
       # @return [Boolean]
       def expired?
         Time.now.to_i > expires_at
@@ -25,6 +23,13 @@ module Html2rss
       def valid_for_url?(candidate_url)
         url == candidate_url
       end
+    end
+
+    ##
+    # Token lifecycle: generation, validation, wire codec and signer. Reopened because constants and
+    # nested modules declared inside a `Data.define` block would leak to the enclosing namespace.
+    class FeedToken
+      DEFAULT_EXPIRY = 315_360_000
 
       class << self
         # @param username [String]
