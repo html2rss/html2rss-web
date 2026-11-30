@@ -86,7 +86,7 @@ module Html2rss
             )
           end
 
-          # Prefers gem channel title, then metadata helper, then the URL string.
+          # Prefers gem channel title, then the URL-derived title, then the URL string.
           #
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           # @param feed_result [Html2rss::FeedResult, nil]
@@ -95,7 +95,9 @@ module Html2rss
             channel_title = feed_result&.channel_title
             return channel_title unless channel_title.to_s.empty?
 
-            ChannelTitle.for(resolved_source.url) || resolved_source.url.to_s
+            Html2rss::Url.for_channel(resolved_source.url)&.channel_titleized || resolved_source.url.to_s
+          rescue Html2rss::Url::InvalidUrlError
+            resolved_source.url.to_s
           end
         end
       end
