@@ -46,6 +46,23 @@ RSpec.describe Html2rss::Web::AccountManager do
     end
   end
 
+  describe 'token index' do
+    it 'is keyed by token digests, never raw tokens', :aggregate_failures do
+      index = described_class.send(:snapshot).token_index
+
+      expect(index.keys).to contain_exactly(Digest::SHA256.hexdigest('t1'), Digest::SHA256.hexdigest('t2'))
+      expect(index).not_to have_key('t1')
+    end
+
+    it 'skips accounts without a string token' do
+      allow(Html2rss::Web::LocalConfig).to receive(:global).and_return(auth: { accounts: [{ username: 'x' },
+                                                                                          { token: 7 }] })
+      described_class.reload!
+
+      expect(described_class.send(:snapshot).token_index).to eq({})
+    end
+  end
+
   describe '.accounts' do
     it 'symbolizes keys and freezes the list and its accounts', :aggregate_failures do
       expect(described_class.accounts.map { |a| a[:username] }).to eq(%w[alice bob])

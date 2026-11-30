@@ -80,12 +80,15 @@ module Html2rss
           url = value.to_s
           return value if url.empty?
 
-          digest = Digest::SHA256.hexdigest(url)[0, 12]
           channel = Url.for_channel(url)
-          { host: channel.host, scheme: channel.scheme, hash: digest }
+          { host: channel.host, scheme: channel.scheme, hash: url_digest(url) }
         rescue StandardError
-          { hash: digest }
+          { hash: url_digest(url) }
         end
+
+        # @param url [String]
+        # @return [String] short stable digest that correlates log lines without exposing the URL.
+        def url_digest(url) = Digest::SHA256.hexdigest(url)[0, 12]
       end
     end
   end
