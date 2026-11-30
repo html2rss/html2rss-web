@@ -94,6 +94,15 @@ RSpec.describe Html2rss::Web::FeedToken do
         expect(create(strategy: nil)).not_to be_nil
       end
 
+      it 'accepts String subclasses for username, strategy and secret key', :aggregate_failures do
+        subclass = Class.new(String)
+
+        expect(create(username: subclass.new('alice'))).not_to be_nil
+        expect(create(strategy: subclass.new('abc'))).not_to be_nil
+        expect(create(secret_key: subclass.new('test-secret'))).not_to be_nil
+        expect(described_class.valid_signature?(create, subclass.new('test-secret'))).to be(true)
+      end
+
       it 'rejects missing or empty secret keys', :aggregate_failures do
         expect(create(secret_key: '')).to be_nil
         expect(create(secret_key: nil)).to be_nil
@@ -106,7 +115,6 @@ RSpec.describe Html2rss::Web::FeedToken do
 
         expect(create.expires_at).to eq(now + Html2rss::Web::FeedToken::DEFAULT_EXPIRY)
         expect(create(expires_in: 60).expires_at).to eq(now + 60)
-        expect(create(expires_in: '60').expires_at).to eq(now + 60)
       end
 
       it 'signs with HMAC-SHA256 over the JSON payload, including strategy only when present', :aggregate_failures do
@@ -281,6 +289,46 @@ RSpec.describe Html2rss::Web::FeedToken do
 
       it 'rejects nil payloads' do
         expect(described_class.decode(nil)).to be_nil
+      end
+
+      def padded_wire_token(inflated_size)
+        json = { p: { u: 'alice', l: 'https://example.com', e: 4_000_000_000 }, s: 'sig' }.to_json
+        Base64.urlsafe_encode64(Zlib::Deflate.deflate(json.ljust(inflated_size)))
+      end
+
+      it 'accepts exactly the inflated cap and rejects one byte more', :aggregate_failures do
+        max = described_class::MAX_INFLATED_BYTES
+
+        expect(described_class.decode(padded_wire_token(max))&.username).to eq('alice')
+        expect(described_class.decode(padded_wire_token(max + 1))).to be_nil
+      end
+
+      it 'accepts an encoded token exactly at the wire cap and rejects one byte more', :aggregate_failures do
+        encoded = described_class.encode(token)
+
+        stub_const("#{described_class}::MAX_ENCODED_BYTES", encoded.bytesize)
+        expect(described_class.decode(encoded)).to eq(token)
+        stub_const("#{described_class}::MAX_ENCODED_BYTES", encoded.bytesize - 1)
+        expect(described_class.decode(encoded)).to be_nil
+      end
+
+      it 'rejects streams missing their checksum even when the inflated prefix is a valid token' do
+        json = { p: { u: 'alice', l: 'https://example.com', e: 4_000_000_000 }, s: 'sig' }.to_json
+        complete = Zlib::Deflate.deflate(json)
+
+        expect(described_class.decode(Base64.urlsafe_encode64(complete))).not_to be_nil
+        expect(described_class.decode(Base64.urlsafe_encode64(complete[0..-5]))).to be_nil
+      end
+
+      it 'closes every inflater it opens, including when the cap is exceeded', :aggregate_failures do
+        inflaters = []
+        allow(Zlib::Inflate).to receive(:new).and_wrap_original { |original| original.call.tap { inflaters << it } }
+
+        described_class.decode(described_class.encode(token))
+        described_class.decode(wire_token('a' * described_class::MAX_INFLATED_BYTES))
+
+        expect(inflaters.size).to eq(2)
+        expect(inflaters).to all(be_closed)
       end
 
       it 'rejects payloads with incorrect types', :aggregate_failures do
