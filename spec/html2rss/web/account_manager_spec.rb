@@ -32,6 +32,11 @@ RSpec.describe Html2rss::Web::AccountManager do
       expect(described_class.get_account(nil)).to be_nil
     end
 
+    it 'returns nil for non-String tokens', :aggregate_failures do
+      expect(described_class.get_account(7)).to be_nil
+      expect(described_class.get_account(%w[t1])).to be_nil
+    end
+
     it 'does not build a snapshot for nil tokens' do
       described_class.get_account(nil)
 
@@ -43,6 +48,23 @@ RSpec.describe Html2rss::Web::AccountManager do
       allow(Html2rss::Web::LocalConfig).to receive(:global).and_return({})
 
       expect(described_class.get_account('t1')).to be_nil
+    end
+  end
+
+  describe 'token index' do
+    it 'is keyed by token digests, never raw tokens', :aggregate_failures do
+      index = described_class.send(:snapshot).token_index
+
+      expect(index.keys).to contain_exactly(Digest::SHA256.hexdigest('t1'), Digest::SHA256.hexdigest('t2'))
+      expect(index).not_to have_key('t1')
+    end
+
+    it 'skips accounts without a string token' do
+      allow(Html2rss::Web::LocalConfig).to receive(:global).and_return(auth: { accounts: [{ username: 'x' },
+                                                                                          { token: 7 }] })
+      described_class.reload!
+
+      expect(described_class.send(:snapshot).token_index).to eq({})
     end
   end
 

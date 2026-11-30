@@ -54,9 +54,10 @@ module Html2rss
         # @param request [Rack::Request]
         # @return [Hash{Symbol=>Object}]
         def complete_auth_success(account, request)
-          emit_auth_outcome('success', { username: account[:username] }, :info)
-          RequestContext.current&.then { RequestContext.set!(it.with(actor: account[:username])) }
-          SecurityLogger.log_auth_success(account[:username], request.ip)
+          username = account[:username]
+          emit_auth_outcome('success', { username: }, :info)
+          RequestContext.current&.then { RequestContext.set!(it.with(actor: username)) }
+          SecurityLogger.log_auth_success(username, request.ip)
           account
         end
 
