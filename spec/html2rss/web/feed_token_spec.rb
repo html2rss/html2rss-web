@@ -231,6 +231,52 @@ RSpec.describe Html2rss::Web::FeedToken do
         expect(described_class.decode('invalid')).to be_nil
       end
 
+      it 'rejects tokens that inflate past the cap', :aggregate_failures do
+        limit = described_class::MAX_INFLATED_BYTES
+        encoded = Base64.urlsafe_encode64(Zlib::Deflate.deflate('a' * (limit + 1)))
+
+        expect(encoded.bytesize).to be < described_class::MAX_ENCODED_BYTES
+        expect(described_class.decode(encoded)).to be_nil
+        expect(Html2rss::Web::FeedToken.validate(encoded)).to be_nil
+      end
+
+      it 'stops inflating once the cap is passed' do
+        encoded = Base64.urlsafe_encode64(Zlib::Deflate.deflate('a' * (described_class::MAX_INFLATED_BYTES * 100)))
+        inflated = 0
+        allow_any_instance_of(Zlib::Inflate).to receive(:inflate).and_wrap_original do |original, data, &block| # rubocop:disable RSpec/AnyInstance
+          original.call(data) do |chunk|
+            inflated += chunk.bytesize
+            block.call(chunk)
+          end
+        end
+
+        described_class.decode(encoded)
+
+        expect(inflated).to be < described_class::MAX_INFLATED_BYTES * 3
+      end
+
+      it 'rejects truncated streams' do
+        encoded = described_class.encode(token)
+        truncated = Base64.urlsafe_encode64(Base64.urlsafe_decode64(encoded)[0..-6])
+
+        expect(described_class.decode(truncated)).to be_nil
+      end
+
+      it 'rejects encoded tokens over the wire cap without inflating' do
+        allow(Zlib::Inflate).to receive(:new).and_call_original
+
+        expect(described_class.decode('A' * (described_class::MAX_ENCODED_BYTES + 1))).to be_nil
+        expect(Zlib::Inflate).not_to have_received(:new)
+      end
+
+      it 'round-trips a token with a maximum-length URL' do
+        url = "https://example.com/#{'a' * (Html2rss::Web::UrlValidator::MAX_URL_LENGTH - 20)}"
+        long = Html2rss::Web::FeedToken::Signer.create(username: 'a' * 100, url:, secret_key: 'test-secret',
+                                                       strategy: 's' * 50)
+
+        expect(described_class.decode(described_class.encode(long))).to eq(long)
+      end
+
       it 'rejects nil payloads' do
         expect(described_class.decode(nil)).to be_nil
       end

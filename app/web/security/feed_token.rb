@@ -58,6 +58,14 @@ module Html2rss
       ##
       # zlib + URL-safe Base64 codec for feed-token wire payloads.
       module Codec
+        # Largest inflated wire document accepted. Sized from the largest legitimate token: a URL of
+        # UrlValidator::MAX_URL_LENGTH characters (up to 4 UTF-8 bytes each), a 100-character username,
+        # a 50-character strategy, a 64-character signature and the JSON framing total about 8.6 KB.
+        MAX_INFLATED_BYTES = 16_384
+
+        # Largest encoded token accepted: base64 of MAX_INFLATED_BYTES plus deflate framing slack.
+        MAX_ENCODED_BYTES = ((MAX_INFLATED_BYTES + 2) / 3 * 4) + 64
+
         class << self
           # @param token [Html2rss::Web::FeedToken]
           # @return [String]
@@ -69,7 +77,7 @@ module Html2rss
           # @param encoded_token [String, nil]
           # @return [Html2rss::Web::FeedToken, nil]
           def decode(encoded_token)
-            return unless encoded_token
+            return unless encoded_token && encoded_token.bytesize <= MAX_ENCODED_BYTES
 
             token_data = parse_token_data(encoded_token)
             return unless valid_token_data?(token_data)
@@ -92,8 +100,32 @@ module Html2rss
           # @param encoded_token [String]
           # @return [Hash{Symbol=>Object}]
           def parse_token_data(encoded_token)
-            inflated = Zlib::Inflate.inflate(Base64.urlsafe_decode64(encoded_token))
-            JSON.parse(inflated, symbolize_names: true)
+            inflated = inflate_bounded(Base64.urlsafe_decode64(encoded_token))
+            JSON.parse(inflated, symbolize_names: true) if inflated
+          end
+
+          # Streams the inflate and stops once the output passes MAX_INFLATED_BYTES.
+          #
+          # @param compressed [String]
+          # @return [String, nil] inflated bytes, or nil when over the limit or the stream is unfinished.
+          def inflate_bounded(compressed)
+            inflater = Zlib::Inflate.new
+            output = +''
+            inflated = catch(:over_limit) do
+              inflater.inflate(compressed) { |chunk| append_bounded(output, chunk) }
+              output
+            end
+            inflated if inflater.finished?
+          ensure
+            inflater&.close
+          end
+
+          # @param output [String]
+          # @param chunk [String]
+          # @return [void]
+          def append_bounded(output, chunk)
+            output << chunk
+            throw :over_limit if output.bytesize > MAX_INFLATED_BYTES
           end
 
           # @param token_data [Hash{Symbol=>Object}]
