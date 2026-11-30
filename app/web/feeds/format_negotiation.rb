@@ -60,7 +60,7 @@ module Html2rss
           # @param request [Rack::Request]
           # @return [String]
           def request_path(request)
-            request.path_info.to_s
+            request.path_info
           end
 
           private
@@ -87,7 +87,7 @@ module Html2rss
             return nil unless json_score
             return JSON_FEED if rss_score.nil?
 
-            (json_score <=> rss_score)&.positive? ? JSON_FEED : nil
+            JSON_FEED if (json_score <=> rss_score).positive?
           end
 
           # @param request [Rack::Request]
@@ -108,7 +108,7 @@ module Html2rss
           # @param position [Integer]
           # @return [Html2rss::Web::Feeds::FormatNegotiation::MediaRange, nil]
           def build_media_range(raw_range, position)
-            media_type, *parameter_parts = raw_range.strip.downcase.split(';')
+            media_type, *parameter_parts = raw_range.downcase.split(';')
             type, subtype = media_type.to_s.strip.split('/', 2)
             return if type.to_s.empty? || subtype.to_s.empty?
 
@@ -123,13 +123,10 @@ module Html2rss
           # @param parameter_parts [Array<String>]
           # @return [Float]
           def extract_quality(parameter_parts)
-            raw_value = parameter_parts
-                        .map(&:strip)
-                        .find { |part| part.start_with?('q=') }
-                        &.split('=', 2)
-                        &.last
-            quality = raw_value ? Float(raw_value) : 1.0
-            quality.clamp(0.0, 1.0)
+            raw_value = parameter_parts.filter_map { |part| part[/\A\s*q=(.*)/, 1] }.first
+            return 1.0 unless raw_value
+
+            Float(raw_value).clamp(0.0, 1.0)
           rescue ArgumentError
             1.0
           end

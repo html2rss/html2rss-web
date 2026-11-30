@@ -129,6 +129,95 @@ RSpec.describe Html2rss::Web::Feeds::FormatNegotiation do
     end
   end
 
+  describe '.parse_accept (private)' do
+    def media_range(type, subtype, quality, position)
+      Html2rss::Web::Feeds::FormatNegotiation::MediaRange.new(type:, subtype:, quality:, position:)
+    end
+
+    def parse(header)
+      described_class.send(:parse_accept, header)
+    end
+
+    it 'normalizes case and whitespace and keeps source positions', :aggregate_failures do
+      expect(parse(' Application/JSON ; Q=0.5 , text/xml;q=2,  */*;charset=x;q=0.3 ')).to eq(
+        [media_range('application', 'json', 0.5, 0), media_range('text', 'xml', 1.0, 1), media_range('*', '*', 0.3, 2)]
+      )
+    end
+
+    it 'keeps the position of a range after skipped ones' do
+      expect(parse('json, , text/xml')).to eq([media_range('text', 'xml', 1.0, 2)])
+    end
+
+    it 'splits type and subtype on the first slash only' do
+      expect(parse('a/b/c')).to eq([media_range('a', 'b/c', 1.0, 0)])
+    end
+
+    it 'drops ranges lacking a type or subtype', :aggregate_failures do
+      expect(parse('application/')).to eq([])
+      expect(parse('/json')).to eq([])
+      expect(parse('json')).to eq([])
+      expect(parse(';q=1')).to eq([])
+      expect(parse(',a/b')).to eq([media_range('a', 'b', 1.0, 1)])
+      expect(parse(nil)).to eq([])
+    end
+  end
+
+  describe '.extract_quality (private)' do
+    def quality(*parts)
+      described_class.send(:extract_quality, parts)
+    end
+
+    it 'defaults to 1.0 without a q parameter', :aggregate_failures do
+      expect(quality).to eq(1.0)
+      expect(quality('charset=utf-8')).to eq(1.0)
+    end
+
+    it 'reads the q parameter among others, tolerating whitespace', :aggregate_failures do
+      expect(quality('foo=1', ' q=0.3 ', 'bar=2')).to eq(0.3)
+      expect(quality(' q=0.25')).to eq(0.25)
+      expect(quality('q=0.4', 'foo=1')).to eq(0.4)
+    end
+
+    it 'clamps to the 0..1 range', :aggregate_failures do
+      expect(quality('q=5')).to eq(1.0)
+      expect(quality('q=-1')).to eq(0.0)
+      expect(quality('q=0.7')).to eq(0.7)
+    end
+
+    it 'falls back to 1.0 for malformed values', :aggregate_failures do
+      expect(quality('q=abc')).to eq(1.0)
+      expect(quality('q=')).to eq(1.0)
+      expect(quality('q=0.5=0.3')).to eq(1.0)
+      expect(quality('q=', 'q=0.3')).to eq(1.0)
+    end
+  end
+
+  describe '.best_score (private)' do
+    def media_range(type, subtype, quality, position)
+      Html2rss::Web::Feeds::FormatNegotiation::MediaRange.new(type:, subtype:, quality:, position:)
+    end
+
+    it 'returns the highest [quality, specificity, -position] among matching, acceptable ranges', :aggregate_failures do
+      ranges = [
+        media_range('application', '*', 0.2, 0),
+        media_range('application', 'json', 0.9, 1),
+        media_range('application', 'xml', 0.0, 2),
+        media_range('text', 'html', 1.0, 3),
+        media_range('application', 'json', 0.1, 4)
+      ]
+
+      expect(described_class.send(:best_score, ranges, %w[application/json application/xml])).to eq([0.9, 2, -1])
+      expect(described_class.send(:best_score, ranges, ['application/xml'])).to eq([0.2, 1, 0])
+      expect(described_class.send(:best_score, ranges, ['image/png'])).to be_nil
+    end
+
+    it 'ignores ranges with zero quality' do
+      ranges = [media_range('application', 'xml', 0.0, 0)]
+
+      expect(described_class.send(:best_score, ranges, ['application/xml'])).to be_nil
+    end
+  end
+
   describe Html2rss::Web::Feeds::FormatNegotiation::MediaRange do
     def range(type, subtype, quality: 1.0, position: 0)
       described_class.new(type:, subtype:, quality:, position:)
