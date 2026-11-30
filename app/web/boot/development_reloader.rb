@@ -40,31 +40,29 @@ module Html2rss
         # @return [void]
         def reload_if_needed
           mtime = current_mtime
-          return unless mtime && (!@latest_mtime || mtime > @latest_mtime)
+          return unless mtime > @latest_mtime
 
           @loader.reload
           reset_runtime_caches!
           @latest_mtime = mtime
         end
 
-        # @return [Time, nil]
+        # Newest mtime of the watched files; files that vanish between glob and stat (editor atomic saves) are skipped.
+        #
+        # @return [Time]
         def current_mtime
-          watched_files.filter_map do |path|
-            next unless File.file?(path)
-
-            File.mtime(path)
-          end.max
+          watched_files.filter_map { File.mtime(it) if File.file?(it) }.max || Time.at(0)
         end
 
         # @return [Array<String>]
         def watched_files
-          WATCH_GLOBS.flat_map { |pattern| Dir[File.expand_path("../../#{pattern}", __dir__)] }
+          WATCH_GLOBS.flat_map { |pattern| Dir[File.expand_path("../../../#{pattern}", __dir__)] }
         end
 
         # @return [void]
         def reset_runtime_caches!
-          LocalConfig.reload!(reason: 'code_reload') if defined?(LocalConfig)
-          AccountManager.reload!(reason: 'code_reload') if defined?(AccountManager)
+          LocalConfig.reload!(reason: 'code_reload')
+          AccountManager.reload!(reason: 'code_reload')
         end
       end
     end

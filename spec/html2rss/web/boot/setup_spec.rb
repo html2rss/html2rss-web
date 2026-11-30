@@ -3,6 +3,22 @@
 require 'spec_helper'
 require 'climate_control'
 
+RSpec.shared_context 'with captured boot log' do
+  let(:io) { StringIO.new }
+  let(:severities) { [] }
+  let(:logger) do
+    Logger.new(io).tap do |log|
+      log.formatter = lambda do |severity, _time, _prog, msg|
+        severities << severity
+        "#{msg}\n"
+      end
+    end
+  end
+  let(:lines) { io.string.lines.map { |line| JSON.parse(line, symbolize_names: true) } }
+
+  before { allow(Html2rss::Web::AppLogger).to receive(:logger).and_return(logger) }
+end
+
 RSpec.describe Html2rss::Web::Boot::Setup do
   let(:boot_secret_key) { 'secret-key-123456789012345678901234' }
   let(:sentry_dsn) { 'https://example@sentry.invalid/1' }
@@ -71,6 +87,41 @@ RSpec.describe Html2rss::Web::Boot::Setup do
         a_string_including('"build_tag":"2026-03-27"', '"git_sha":"abc1234"', '"event_name":"app.start"')
       )
     end
+
+    context 'with a captured boot log' do
+      include_context 'with captured boot log'
+
+      let(:troubleshooting) { 'https://html2rss.github.io/troubleshooting/troubleshooting/' }
+
+      it 'logs the exact boot failure payload', :aggregate_failures do
+        stub_const('BootBoom', Class.new(StandardError))
+        allow(described_class).to receive(:boot!).and_raise(BootBoom, 'oops')
+        expect { described_class.call! }.to raise_error(BootBoom)
+
+        expect(severities).to eq(%w[ERROR])
+        expect(lines).to eq(
+          [{ component: 'boot', event_name: 'app.boot_failed', docs_url: troubleshooting, error_class: 'BootBoom',
+             message: "html2rss-web failed to start (BootBoom). Troubleshooting: #{troubleshooting}" }]
+        )
+      end
+
+      it 'logs the exact ready line payload', :aggregate_failures do
+        allow(described_class).to receive(:boot!)
+        described_class.call!
+
+        expect(severities).to eq(%w[INFO])
+        expect(lines).to eq(
+          [{ component: 'boot', event_name: 'app.docs', docs_url: 'https://html2rss.github.io',
+             message: 'html2rss-web is ready. Documentation and setup help: https://html2rss.github.io' }]
+        )
+      end
+    end
+
+    it 'exposes stable documentation URLs', :aggregate_failures do
+      expect(described_class::DOCS_URL).to eq('https://html2rss.github.io')
+      expect(described_class::TROUBLESHOOTING_URL)
+        .to eq('https://html2rss.github.io/troubleshooting/troubleshooting/')
+    end
   end
 
   describe 'documentation URL' do
@@ -128,6 +179,107 @@ RSpec.describe Html2rss::Web::Boot::Setup do
 
       expect { described_class.call! }.to raise_error(SystemExit)
       expect(logger).to have_received(:error).with(a_string_including('"error_class":"SystemExit"')).once
+    end
+  end
+
+  describe '.boot!' do
+    let(:calls) { [] }
+
+    before do
+      allow(Html2rss::Web::Boot).to receive(:eager_load!) { calls << :eager_load }
+      allow(Html2rss::Web::EnvironmentValidator).to receive(:validate_environment!) { calls << :validate_environment }
+      allow(Html2rss::Web::EnvironmentValidator).to receive(:validate_production_security!) { calls << :validate_security }
+      allow(Html2rss::Web::Flags).to receive(:validate!) { calls << :flags }
+      allow(Html2rss::Web::RuntimeEnv).to receive(:capture!) { calls << :capture }
+      allow(Html2rss::Web::Boot::Sentry).to receive(:configure!) { calls << :sentry }
+      allow(described_class).to receive(:configure_gem_defaults!) { calls << :gem_defaults }
+      allow(described_class).to receive(:log_startup!) { calls << :log_startup }
+      allow(described_class).to receive(:log_docs!)
+    end
+
+    it 'eager loads first and runs every step in order outside development' do
+      allow(Html2rss::Web::RuntimeEnv).to receive(:development?).and_return(false)
+
+      described_class.call!
+
+      expect(calls).to eq(%i[eager_load validate_environment validate_security flags capture sentry gem_defaults
+                             log_startup])
+    end
+
+    it 'skips eager loading in development' do
+      allow(Html2rss::Web::RuntimeEnv).to receive(:development?).and_return(true)
+
+      described_class.call!
+
+      expect(calls).not_to include(:eager_load)
+    end
+  end
+
+  describe '.configure_gem_defaults!' do
+    let(:gem_config) do
+      Struct.new(:headers, :stylesheets, :logger_formatter).new({ 'X-Old' => '1' }, [{ href: '/old.css' }])
+    end
+    let(:formatter) { proc {} }
+
+    before do
+      allow(Html2rss).to receive(:configure).and_yield(gem_config)
+      allow(Html2rss::Web::AppLogger).to receive(:gem_formatter).and_return(formatter)
+    end
+
+    it 'applies configured headers and stylesheets and the structured log formatter', :aggregate_failures do
+      allow(Html2rss::Web::LocalConfig).to receive(:global)
+        .and_return({ headers: { 'X-A' => '1' }, stylesheets: [{ href: '/a.css' }] })
+
+      described_class.send(:configure_gem_defaults!)
+
+      expect(gem_config.headers).to eq({ 'X-A' => '1' })
+      expect(gem_config.stylesheets).to eq([{ href: '/a.css' }])
+      expect(gem_config.logger_formatter).to equal(formatter)
+    end
+
+    [{}, { headers: nil, stylesheets: nil }].each do |global|
+      it "leaves headers and stylesheets untouched when global config is #{global}", :aggregate_failures do
+        allow(Html2rss::Web::LocalConfig).to receive(:global).and_return(global)
+
+        described_class.send(:configure_gem_defaults!)
+
+        expect(gem_config.headers).to eq({ 'X-Old' => '1' })
+        expect(gem_config.stylesheets).to eq([{ href: '/old.css' }])
+        expect(gem_config.logger_formatter).to equal(formatter)
+      end
+    end
+  end
+
+  describe '.log_startup!' do
+    include_context 'with captured boot log'
+
+    [true, false].each do |enabled|
+      it "logs the exact startup payload when sentry_enabled is #{enabled}" do
+        allow(Html2rss::Web::RuntimeEnv).to receive_messages(build_tag: 'tag', git_sha: 'sha', sentry_enabled?: enabled)
+
+        described_class.send(:log_startup!)
+
+        expect(lines).to eq([{ component: 'boot', event_name: 'app.start', build_tag: 'tag', git_sha: 'sha',
+                               sentry_enabled: enabled }])
+      end
+    end
+  end
+
+  describe '.log_docs!' do
+    include_context 'with captured boot log'
+
+    it 'logs the exact docs payload with extra fields at the given level', :aggregate_failures do
+      described_class.send(:log_docs!, 'x.y', 'https://d.test', message: 'hi', level: :warn, extra: 1)
+
+      expect(severities).to eq(['WARN'])
+      expect(lines).to eq([{ component: 'boot', message: 'hi', event_name: 'x.y', docs_url: 'https://d.test',
+                             extra: 1 }])
+    end
+
+    it 'defaults the docs log level to info' do
+      described_class.send(:log_docs!, 'x.y', 'https://d.test', message: 'hi')
+
+      expect(severities).to eq(['INFO'])
     end
   end
 

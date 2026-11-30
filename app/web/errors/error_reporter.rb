@@ -34,7 +34,8 @@ module Html2rss
           return if error.is_a?(HttpError)
 
           id = request.env['html2rss.request_context']&.request_id || request.get_header('HTTP_X_REQUEST_ID')
-          request.env['rack.errors']&.puts(id ? "[request_id=#{id}] #{error.message}" : error.message)
+          prefix = "[request_id=#{id}] " if id
+          request.env.fetch('rack.errors').puts("#{prefix}#{error}")
         end
 
         # Captures unexpected non-HTTP internal faults in Sentry when enabled.
@@ -47,7 +48,7 @@ module Html2rss
           return unless decision.code == ErrorClassifier::INTERNAL_SERVER_ERROR.code
           return unless RuntimeEnv.sentry_enabled?
 
-          ::Sentry.capture_exception(error)
+          Sentry.capture_exception(error)
         rescue StandardError
           nil
         end

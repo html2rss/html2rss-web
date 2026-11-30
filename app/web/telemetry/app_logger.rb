@@ -44,30 +44,23 @@ module Html2rss
           structured = gem_structured_payload(msg)
           return sanitize_gem_structured(structured) if structured
 
-          { message: LogSanitizer.sanitize_text(msg.to_s) }
+          { message: LogSanitizer.sanitize_text(msg) }
         end
 
         # @param msg [Object]
         # @return [Hash{Symbol=>Object}, nil]
         def gem_structured_payload(msg)
-          candidate = if msg.is_a?(Hash)
-                        msg.transform_keys(&:to_sym)
-                      elsif json_like?(msg.to_s)
-                        parsed = parsed_json(msg.to_s)
-                        parsed.is_a?(Hash) ? parsed : nil
-                      end
-          return unless candidate&.key?(:event_name)
-
-          candidate
+          candidate = msg.is_a?(Hash) ? msg.transform_keys(&:to_sym) : parsed_json(msg.to_s)
+          candidate if candidate&.key?(:event_name)
         end
 
         # @param structured [Hash{Symbol=>Object}]
         # @return [Hash{Symbol=>Object}]
         def sanitize_gem_structured(structured)
-          LogSanitizer.sanitize_details(structured).tap do |details|
-            next unless details[:message].is_a?(String)
-
-            details[:message] = LogSanitizer.sanitize_text(details[:message])
+          details = LogSanitizer.sanitize_details(structured)
+          case details
+          in { message: String => text } then details.merge(message: LogSanitizer.sanitize_text(text))
+          else details
           end
         end
 
@@ -107,25 +100,21 @@ module Html2rss
         def normalize_message(message)
           return message if message.is_a?(Hash)
 
-          message_string = message.to_s
-          return parsed_json(message_string) if json_like?(message_string)
-
-          { message: message_string }
+          text = message.to_s
+          parsed_json(text) || { message: text }
         end
 
+        # Parses a JSON object line; plain text, arrays and malformed JSON yield +nil+.
+        #
         # @param message [String]
         # @return [Hash{Symbol=>Object}, nil]
         def parsed_json(message)
-          JSON.parse(message, symbolize_names: true)
-        rescue JSON::ParserError, TypeError
-          nil
-        end
+          # Cheap guard: plain-text log lines must not pay for a raised ParserError.
+          return unless message.lstrip.start_with?('{')
 
-        # @param message [String]
-        # @return [Boolean]
-        def json_like?(message)
-          stripped = message.lstrip
-          stripped.start_with?('{', '[')
+          JSON.parse(message, symbolize_names: true)
+        rescue JSON::ParserError
+          nil
         end
       end
     end
