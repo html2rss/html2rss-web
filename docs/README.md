@@ -208,6 +208,7 @@ Rules:
 - Unknown managed feature-style env keys must fail fast at boot.
 - `BUILD_TAG` and `GIT_SHA` are required in production so startup logs can identify the deployed build.
 - `HEALTH_CHECK_TOKEN` is the credential for private `/api/v1/health`. A blank value and `CHANGE_ME_HEALTH_CHECK_TOKEN` are rejected.
+- In production with auto source enabled, boot fails when any configured account token is a placeholder (`CHANGE_ME…`); set a real token or remove the account.
 - Add or change flags in code, tests, and this table together.
 
 ---

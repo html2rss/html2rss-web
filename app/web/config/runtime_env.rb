@@ -8,6 +8,11 @@ module Html2rss
     module RuntimeEnv
       ADMIN_ACCESS_TOKEN_PLACEHOLDER = 'CHANGE_ME_ADMIN_TOKEN'
       HEALTH_CHECK_TOKEN_PLACEHOLDER = 'CHANGE_ME_HEALTH_CHECK_TOKEN'
+      DEMO_ACCOUNT_TOKEN_PLACEHOLDER = 'CHANGE_ME_DEMO_TOKEN'
+      PLACEHOLDER_TOKENS = [
+        ADMIN_ACCESS_TOKEN_PLACEHOLDER, HEALTH_CHECK_TOKEN_PLACEHOLDER, DEMO_ACCOUNT_TOKEN_PLACEHOLDER
+      ].freeze
+      PLACEHOLDER_TOKEN_PREFIX = 'CHANGE_ME'
       SENSITIVE_KEYS = %w[HTML2RSS_SECRET_KEY HTML2RSS_ACCESS_TOKEN HEALTH_CHECK_TOKEN SENTRY_DSN].freeze
       BOOT_METADATA_KEYS = %w[
         BUILD_TAG GIT_SHA RACK_ENV PORT WEB_CONCURRENCY REQUEST_TIMEOUT_SECONDS
@@ -44,6 +49,12 @@ module Html2rss
 
         # @return [String]
         def admin_access_token = access_token.to_s.strip.then { it.empty? ? ADMIN_ACCESS_TOKEN_PLACEHOLDER : it }
+
+        # @param token [Object]
+        # @return [Boolean] whether the token is a shipped placeholder value.
+        def placeholder_token?(token)
+          token.is_a?(String) && (PLACEHOLDER_TOKENS.include?(token) || token.start_with?(PLACEHOLDER_TOKEN_PREFIX))
+        end
 
         # @return [Boolean]
         def sentry_enabled? = !sentry_dsn.to_s.strip.empty?

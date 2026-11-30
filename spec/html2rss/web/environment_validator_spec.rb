@@ -123,6 +123,23 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
       )
     end
 
+    it 'fails boot naming each account whose token is a placeholder, without printing the token', :aggregate_failures do
+      stub_validation_logging
+      allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true)
+      allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return(
+        [{ username: 'demo', token: 'CHANGE_ME_DEMO_TOKEN', allowed_urls: [] },
+         { username: 'ops', token: 'CHANGE_ME_anything-else-long', allowed_urls: [] },
+         { username: 'ok', token: 'strong-account-token-012345', allowed_urls: [] }]
+      )
+
+      ClimateControl.modify(production_env) do
+        expect { described_class.validate_production_security! }.to raise_error(SystemExit)
+      end
+
+      expect_config_validation('account_tokens', 'Placeholder tokens for users: demo, ops')
+      expect(Kernel).not_to have_received(:warn).with(/CHANGE_ME/)
+    end
+
     it 'allows production boot when the health-check account uses a non-placeholder token' do
       stub_validation_logging
       allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return(
