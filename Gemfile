@@ -21,6 +21,7 @@ group :development do
   gem 'irb', require: false
   gem 'mutant-rspec', require: false
   gem 'rake', require: false
+  gem 'reek', require: false
   gem 'rubocop', require: false
   gem 'rubocop-performance', require: false
   gem 'rubocop-rake', require: false

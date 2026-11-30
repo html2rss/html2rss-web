@@ -1,0 +1,53 @@
+# Reek configuration for html2rss-web
+# See https://github.com/troessner/reek for more information
+
+detectors:
+  IrresponsibleModule:
+    enabled: false
+  UtilityFunction:
+    enabled: false
+  NilCheck:
+    enabled: false
+  FeatureEnvy:
+    enabled: false
+  DuplicateMethodCall:
+    enabled: false
+  MissingSafeMethod:
+    enabled: false
+  UncommunicativeVariableName:
+    enabled: false
+  ControlParameter:
+    enabled: false
+  DataClump:
+    enabled: false
+  # A flag stays where it is a public option, forwarded from one, or a parsed or Data value.
+  BooleanParameter:
+    exclude: []
+  InstanceVariableAssumption:
+    enabled: false
+  RepeatedConditional:
+    enabled: false
+  UncommunicativeModuleName:
+    enabled: false
+  UnusedParameters:
+    enabled: false
+  LongParameterList:
+    enabled: false
+  NestedIterators:
+    max_allowed_nesting: 2
+  TooManyStatements:
+    max_statements: 25
+  TooManyInstanceVariables:
+    max_instance_variables: 10
+  TooManyMethods:
+    max_methods: 30
+  TooManyConstants:
+    max_constants: 12
+
+exclude_paths:
+  - spec/
+  - vendor/
+  - tmp/
+  - coverage/
+  - frontend/
+  - public/
