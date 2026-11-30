@@ -39,7 +39,7 @@ RSpec.describe Html2rss::Web::Routes::ApiV1::ConfigsRoutes, type: :request do
     expect(last_response.status).to eq(200)
     expect(JSON.parse(last_response.body)).to eq('success' => true, 'data' => { 'configs' => [] })
     expect(last_response.headers).to include(cors)
-    expect(Html2rss::Web::Api::V1::Configs).to have_received(:index)
+    expect(Html2rss::Web::Api::V1::Configs).to have_received(:index).with(kind_of(Roda::RodaRequest))
   end
 
   it 'returns 404 catalog_disabled when the flag is off, still with CORS', :aggregate_failures do
@@ -56,5 +56,15 @@ RSpec.describe Html2rss::Web::Routes::ApiV1::ConfigsRoutes, type: :request do
     post '/api/v1/configs'
 
     expect(last_response.status).not_to eq(200)
+  end
+
+  it 'scopes CORS to the configs route only', :aggregate_failures do
+    get '/api/v1/strategies'
+    expect(last_response.headers).not_to include('Access-Control-Allow-Origin')
+
+    get '/api/v1/unknown'
+    expect(last_response.status).to eq(404)
+    expect(last_response.headers).not_to include('Access-Control-Allow-Origin')
+    expect(Html2rss::Web::Api::V1::Configs).not_to have_received(:index)
   end
 end

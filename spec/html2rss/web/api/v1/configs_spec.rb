@@ -22,12 +22,12 @@ RSpec.describe Html2rss::Web::Api::V1::Configs do
     end
 
     it 'emits a success event with the entry count and rounded duration', :aggregate_failures do
-      clock = [10.0, 10.0123]
+      clock = [10.0, 12.0123]
       allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC) { clock.shift }
       described_class.index(nil)
 
       expect(Html2rss::Web::Observability).to have_received(:emit).with(
-        event_name: 'catalog.build', outcome: 'success', details: { count: 2, duration_ms: 12 }, level: :info
+        event_name: 'catalog.build', outcome: 'success', details: { count: 2, duration_ms: 2012 }, level: :info
       )
     end
 

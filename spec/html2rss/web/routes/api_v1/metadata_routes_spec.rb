@@ -34,7 +34,7 @@ RSpec.describe Html2rss::Web::Routes::ApiV1::MetadataRoutes, type: :request do
 
       expect(last_response.status).to eq(200)
       expect(JSON.parse(last_response.body)).to eq('success' => true, 'data' => { 'strategies' => [] })
-      expect(Html2rss::Web::Api::V1::Strategies).to have_received(:index)
+      expect(Html2rss::Web::Api::V1::Strategies).to have_received(:index).with(kind_of(Roda::RodaRequest))
     end
 
     it 'does not serve non-GET requests' do
@@ -54,10 +54,27 @@ RSpec.describe Html2rss::Web::Routes::ApiV1::MetadataRoutes, type: :request do
       end
     end
 
-    it 'does not serve non-GET requests on the root' do
-      post '/api/v1'
+    it 'passes the router to the metadata builder', :aggregate_failures do
+      get '/api/v1'
+      get '/api/v1/'
 
-      expect(last_response.status).not_to eq(200)
+      expect(Html2rss::Web::Api::V1::RootMetadata).to have_received(:build)
+        .with(kind_of(Roda::RodaRequest)).twice
+    end
+
+    it 'does not serve non-GET requests on the root', :aggregate_failures do
+      ['/api/v1', '/api/v1/'].each do |path|
+        post path
+
+        expect(last_response.status).not_to eq(200)
+      end
+    end
+
+    it 'does not serve root metadata for unknown paths', :aggregate_failures do
+      get '/api/v1/unknown'
+
+      expect(last_response.status).to eq(404)
+      expect(Html2rss::Web::Api::V1::RootMetadata).not_to have_received(:build)
     end
   end
 end

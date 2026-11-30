@@ -256,6 +256,22 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       expect(other['Content-Type']).not_to eq('application/json')
     end
 
+    it 'renders JSON for the API target regardless of the path' do
+      response, body = respond_with(error: StandardError.new('b'), path: '/elsewhere',
+                                    target: Html2rss::Web::RequestTarget::API)
+
+      expect([response['Content-Type'], JSON.parse(body)['success']]).to eq(['application/json', false])
+    end
+
+    it 'falls back to the path when the request has no target key at all', :aggregate_failures do
+      request = build_request(path: '/api/v1/other')
+      request.env.delete(Html2rss::Web::RequestTarget::ENV_KEY)
+      response = Rack::Response.new
+      described_class.respond(request:, response:, error: StandardError.new('b'))
+
+      expect(response['Content-Type']).to eq('application/json')
+    end
+
     it 'limits the API payload to the public error fields' do
       _, body = respond_with(error: StandardError.new('b'), path: '/api/v1/x', target: Html2rss::Web::RequestTarget::API)
 

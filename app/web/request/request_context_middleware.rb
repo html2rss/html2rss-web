@@ -69,7 +69,7 @@ module Html2rss
       # @param request [Rack::Request]
       # @return [Html2rss::Web::RequestContext::Context]
       def build_context(request)
-        path = request.path_info.to_s
+        path = request.path_info
         http_method = request.request_method.to_s.upcase
         RequestContext::Context.new(
           request_id: request_id_for(request),

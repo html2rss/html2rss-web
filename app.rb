@@ -103,13 +103,12 @@ module Html2rss
         r.public
 
         Routes::ApiV1.call(r) ||
-          Routes::FeedPages.call(r, index_renderer: ->(router_ctx) { render_index_page(router_ctx) })
+          Routes::FeedPages.call(r, index_renderer: ->(_router) { render_index_page })
       end
 
       private
 
-      def render_index_page(router)
-        router.response['Content-Type'] = 'text/html'
+      def render_index_page
         index_path = index_page_path
         return File.read(index_path) if index_path
 

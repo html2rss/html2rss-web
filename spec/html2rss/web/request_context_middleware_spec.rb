@@ -24,6 +24,126 @@ RSpec.describe Html2rss::Web::RequestContextMiddleware do
     expect(response.body).to eq('/api/v1/feeds/[REDACTED].json')
   end
 
+  describe 'request context' do
+    let(:now) { Time.new(2026, 1, 2, 5, 4, 5, '+02:00') }
+    let(:seen) { [] }
+    let(:app) do
+      lambda do |env|
+        seen << { context: Html2rss::Web::RequestContext.current, env: env }
+        [201, { 'X-App' => 'yes' }, ['body']]
+      end
+    end
+
+    def context = seen.last[:context]
+
+    before do
+      allow(Time).to receive(:now).and_return(now)
+      allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC).and_return(42.5)
+    end
+
+    it 'builds the context from the request', :aggregate_failures do
+      Rack::MockRequest.new(described_class.new(app)).get('/api/v1/health?strategy=botasaurus')
+
+      expect(context).to have_attributes(
+        path: '/api/v1/health', http_method: 'GET', route_group: 'health', actor: nil,
+        strategy: 'botasaurus', started_at: '2026-01-02T03:04:05Z', monotonic_start: 42.5
+      )
+    end
+
+    it 'leaves the strategy empty when none is requested' do
+      Rack::MockRequest.new(described_class.new(app)).get('/')
+
+      expect(context.strategy).to be_nil
+    end
+
+    it 'upcases the request method', :aggregate_failures do
+      described_class.new(app).call(Rack::MockRequest.env_for('/', 'REQUEST_METHOD' => 'get'))
+
+      expect(context.http_method).to eq('GET')
+    end
+
+    it 'tolerates environments without a request method or path', :aggregate_failures do
+      described_class.new(app).call({})
+
+      expect(context).to have_attributes(http_method: '', path: '', route_group: 'static')
+    end
+
+    it 'exposes the context to the app through the Rack env and the fiber', :aggregate_failures do
+      Rack::MockRequest.new(described_class.new(app)).get('/')
+
+      expect(seen.last[:env]['html2rss.request_context']).to equal(context)
+      expect(context).to be_a(Html2rss::Web::RequestContext::Context)
+    end
+
+    it 'clears the fiber context after the request', :aggregate_failures do
+      Rack::MockRequest.new(described_class.new(app)).get('/')
+
+      expect(Html2rss::Web::RequestContext.current).to be_nil
+    end
+
+    it 'clears the fiber context when the app raises', :aggregate_failures do
+      failing = ->(_env) { raise 'boom' }
+
+      expect { described_class.new(failing).call(Rack::MockRequest.env_for('/')) }.to raise_error('boom')
+      expect(Html2rss::Web::RequestContext.current).to be_nil
+    end
+
+    it 'passes status, headers and body through the app', :aggregate_failures do
+      response = Rack::MockRequest.new(described_class.new(app)).get('/')
+
+      expect(response.status).to eq(201)
+      expect(response['X-App']).to eq('yes')
+      expect(response.body).to eq('body')
+    end
+
+    it 'hands the app the original env' do
+      env = Rack::MockRequest.env_for('/marker')
+      described_class.new(app).call(env)
+
+      expect(seen.last[:env]).to equal(env)
+    end
+  end
+
+  describe 'request ids' do
+    let(:app) { ->(_env) { [200, {}, [Html2rss::Web::RequestContext.current.request_id]] } }
+
+    def get(headers = {}) = Rack::MockRequest.new(described_class.new(app)).get('/', headers)
+
+    it 'echoes an incoming id into the context and the response header', :aggregate_failures do
+      response = get('HTTP_X_REQUEST_ID' => 'abc-123')
+
+      expect(response.body).to eq('abc-123')
+      expect(response['X-Request-Id']).to eq('abc-123')
+    end
+
+    it 'strips whitespace around an incoming id', :aggregate_failures do
+      response = get('HTTP_X_REQUEST_ID' => "  abc-123 \t")
+
+      expect(response.body).to eq('abc-123')
+      expect(response['X-Request-Id']).to eq('abc-123')
+    end
+
+    it 'generates a 16-character hex id when the header is absent', :aggregate_failures do
+      response = get
+
+      expect(response.body).to match(/\A\h{16}\z/)
+      expect(response['X-Request-Id']).to eq(response.body)
+    end
+
+    it 'generates an id when the header is blank', :aggregate_failures do
+      response = get('HTTP_X_REQUEST_ID' => '   ')
+
+      expect(response.body).to match(/\A\h{16}\z/)
+    end
+
+    it 'does not override a request id header set by the app' do
+      app = ->(_env) { [200, { 'X-Request-Id' => 'from-app' }, []] }
+      response = Rack::MockRequest.new(described_class.new(app)).get('/', 'HTTP_X_REQUEST_ID' => 'incoming')
+
+      expect(response['X-Request-Id']).to eq('from-app')
+    end
+  end
+
   private
 
   # @return [Array<Array<(String, String, String)>>]
