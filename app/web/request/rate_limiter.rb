@@ -78,7 +78,7 @@ module Html2rss
 
         request = Rack::Request.new(env)
         path = Rack::Utils.clean_path_info(request.path_info)
-        retry_after = bypass?(path) ? nil : retry_after_for(request.ip)
+        retry_after = retry_after_for(request.ip) unless bypass?(path)
 
         retry_after ? reject(env, request, path, retry_after) : @app.call(env)
       end
