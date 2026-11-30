@@ -7,8 +7,6 @@ module Html2rss
     #
     # Translates classified error decisions into formatted HTTP responses.
     module ErrorResponder
-      API_ROOT_PATH = '/api/v1'
-
       class << self
         # Formats and renders an HTTP error response.
         #
@@ -44,7 +42,7 @@ module Html2rss
           case request.env[RequestTarget::ENV_KEY]
           in RequestTarget::FEED then false
           in RequestTarget::API then true
-          else request.path.start_with?(API_ROOT_PATH)
+          else RequestTarget.api_path?(request.path)
           end
         end
 

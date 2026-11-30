@@ -9,12 +9,9 @@ module Html2rss
     ##
     # Rack middleware that initializes request correlation context.
     class RequestContextMiddleware
-      HEALTH_PATHS = Set[
-        '/api/v1/health',
-        '/api/v1/health/live',
-        '/api/v1/health/ready'
-      ].freeze
-      FEED_RENDER_PATH = %r{\A/api/v1/feeds/[^/]+\z}
+      API_ROOT = RequestTarget::API_ROOT_PATH
+      HEALTH_PATHS = Set["#{API_ROOT}/health", "#{API_ROOT}/health/live", "#{API_ROOT}/health/ready"].freeze
+      FEED_RENDER_PATH = %r{\A#{Regexp.escape(RequestTarget::FEEDS_PATH)}/[^/]+\z}
 
       # @param app [#call]
       def initialize(app)
@@ -51,8 +48,8 @@ module Html2rss
         return 'health' if HEALTH_PATHS.include?(path)
 
         case [http_method, path]
-        in ['GET', '/api/v1/configs'] then 'catalog'
-        in ['POST', '/api/v1/feeds'] then 'feed_create'
+        in ['GET', ^("#{API_ROOT}/configs")] then 'catalog'
+        in ['POST', ^(RequestTarget::FEEDS_PATH)] then 'feed_create'
         in ['GET', String] if feed_render_path?(path) then 'feed_render'
         else 'static'
         end
@@ -63,7 +60,7 @@ module Html2rss
       def feed_render_path?(path)
         return true if FEED_RENDER_PATH === path
 
-        !path.start_with?(ErrorResponder::API_ROOT_PATH) && Routes::FeedPages.feed_path?(path)
+        !RequestTarget.api_path?(path) && Routes::FeedPages.feed_path?(path)
       end
 
       # @param request [Rack::Request]
