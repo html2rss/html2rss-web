@@ -8,6 +8,7 @@ module Html2rss
       ##
       # Resolves static and token-backed requests into shared generator inputs.
       module SourceResolver
+        TOKEN_TTL_SECONDS = 300
         SUPPORTED_STRATEGIES = Set.new(Html2rss::RequestService.strategy_names.map(&:to_s)).freeze
 
         class << self
@@ -47,7 +48,7 @@ module Html2rss
               ttl_seconds: Cache.seconds_from_minutes(generator_input.dig(:channel, :ttl)),
               feed_name: feed_request.feed_name,
               directory_defaults: Catalog::ParameterDefaults.extract(config[:parameters]),
-              request_params: feed_request.params.to_h
+              request_params: feed_request.params
             )
           end
 
@@ -68,7 +69,7 @@ module Html2rss
               source_kind: :token,
               cache_identity: token_cache_identity(feed_request.token),
               generator_input:,
-              ttl_seconds: Cache.seconds_from_minutes(generator_input.dig(:channel, :ttl), default: 300),
+              ttl_seconds: TOKEN_TTL_SECONDS,
               feed_name: nil,
               directory_defaults: {},
               request_params: {}
@@ -90,8 +91,7 @@ module Html2rss
           # @param params [Hash{Object=>Object}]
           # @return [String]
           def static_cache_identity(feed_name, params)
-            bag = params.to_h
-            digest = bag.empty? ? 'empty' : Digest::SHA256.hexdigest(Marshal.dump(bag.sort_by(&:to_s)))
+            digest = params.empty? ? 'empty' : Digest::SHA256.hexdigest(Marshal.dump(params.sort_by(&:to_s)))
             "static:#{feed_name}:#{digest}"
           end
 
@@ -105,7 +105,7 @@ module Html2rss
           # @param token [String]
           # @return [String]
           def token_cache_identity(token)
-            "token:#{Digest::SHA256.hexdigest(token.to_s)}"
+            "token:#{Digest::SHA256.hexdigest(token)}"
           end
 
           # @return [void]
@@ -153,7 +153,7 @@ module Html2rss
           # @return [String]
           def default_strategy_name
             configured = Html2rss::Config.default_strategy_name.to_s
-            return configured unless configured.strip.empty?
+            return configured if configured.match?(/\S/)
 
             'auto'
           end

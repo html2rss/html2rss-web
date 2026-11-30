@@ -145,6 +145,13 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
         expect(resolved.generator_input[:strategy]).to eq(:auto)
       end
 
+      it 'treats a whitespace-only configured strategy as blank' do
+        allow(feed_token).to receive(:strategy).and_return(nil)
+        allow(Html2rss::Config).to receive(:default_strategy_name).and_return(" \t")
+
+        expect(described_class.call(feed_request).generator_input[:strategy]).to eq(:auto)
+      end
+
       it 'accepts explicit auto strategy tokens', :aggregate_failures do
         allow(feed_token).to receive(:strategy).and_return('auto')
 
@@ -209,6 +216,13 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
     it 'defaults the static ttl to one hour and converts feed minutes to seconds', :aggregate_failures do
       expect(static_source.ttl_seconds).to eq(3600)
       expect(static_source(config: { channel: { url: 'https://e.com/', ttl: 2 } }).ttl_seconds).to eq(120)
+    end
+
+    it 'tolerates static configs without a channel', :aggregate_failures do
+      resolved = static_source(config: { strategy: :auto })
+
+      expect(resolved.url).to be_nil
+      expect(resolved.ttl_seconds).to eq(3600)
     end
 
     it 'keys static cache identity on feed name and params', :aggregate_failures do
