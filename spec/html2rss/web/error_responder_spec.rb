@@ -154,7 +154,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       existing_response = Rack::Response.new
       existing_response['Retry-After'] = '10'
       response, _body = respond_with(
-        error: Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::SERVICE_UNAVAILABLE),
+        error: Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::Decisions::SERVICE_UNAVAILABLE),
         path: '/api/v1/feeds',
         target: Html2rss::Web::RequestTarget::API,
         response: existing_response
@@ -167,7 +167,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       existing_response = Rack::Response.new
       existing_response['Retry-After'] = '10'
       response, _body = respond_with(
-        error: Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::GATEWAY_TIMEOUT),
+        error: Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::Decisions::GATEWAY_TIMEOUT),
         path: '/api/v1/feeds',
         target: Html2rss::Web::RequestTarget::API,
         response: existing_response
@@ -195,7 +195,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
 
   # @return [Hash{String=>Object}]
   def extraction_empty_error_fields
-    decision = Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY
+    decision = Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY
 
     {
       'code' => decision.code,
@@ -226,7 +226,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
     it 'uses the timeout retry for 503 and 504', :aggregate_failures do
       allow(Html2rss::Web::Flags).to receive(:retry_after_timeout_seconds).and_return(9)
       %i[SERVICE_UNAVAILABLE GATEWAY_TIMEOUT].each do |name|
-        decision = Html2rss::Web::ErrorClassifier.const_get(name)
+        decision = Html2rss::Web::ErrorClassifier::Decisions.const_get(name)
         response, = respond_with(error: Html2rss::Web::ErrorClassifier::DecidedError.new(decision), path: '/x')
         expect(response['Retry-After']).to eq('9')
       end

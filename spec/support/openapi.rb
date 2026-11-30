@@ -126,7 +126,7 @@ if ENV['OPENAPI']
 
     token_feed_empty_examples = {
       'text/plain' => {
-        'example' => Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_MESSAGE
+        'example' => Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message
       }
     }
 

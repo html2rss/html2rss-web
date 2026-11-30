@@ -66,17 +66,16 @@ module Html2rss
 
           # @param key [String]
           # @param ttl_seconds [Integer]
-          # @param cacheable [Boolean, Proc]
-          # @yieldreturn [Contracts::RenderResult]
+          # @yieldreturn [Contracts::RenderResult] stored only when it is +cacheable?+
           # @return [Contracts::RenderResult]
-          def fetch(key, ttl_seconds:, cacheable: true, &)
+          def fetch(key, ttl_seconds:, &)
             entry = ENTRIES[key]
             return entry.result if fresh?(entry)
 
             job = IN_FLIGHT[key]
             return job.wait if job
 
-            execute_fetch(key, ttl_seconds, cacheable, &)
+            execute_fetch(key, ttl_seconds, &)
           end
 
           # @param reason [String]
@@ -99,7 +98,7 @@ module Html2rss
           def write_entry(key, ttl_seconds, result)
             prune_if_needed
             ENTRIES[key] = Entry.new(
-              result: result.with(cache_hit: true),
+              result: result.with(cache_status: :hit),
               expires_at: Time.now + normalize_ttl(ttl_seconds)
             )
             Observability.success('cache.lifecycle', component: 'feeds_cache', event: 'write', key_hash: key_hash(key))
@@ -121,11 +120,11 @@ module Html2rss
             ENTRIES.delete_if { |_k, v| now >= v.expires_at }
           end
 
-          def execute_fetch(key, ttl_seconds, cacheable) # rubocop:disable Metrics/MethodLength
+          def execute_fetch(key, ttl_seconds) # rubocop:disable Metrics/MethodLength
             job = IN_FLIGHT[key] = InFlight.new
             begin
               result = yield
-              write_entry(key, ttl_seconds, result) if cacheable_result?(cacheable, result)
+              write_entry(key, ttl_seconds, result) if result.cacheable?
               job.success!(result)
               result
             rescue Exception => error # rubocop:disable Lint/RescueException -- Async::Stop inherits from Exception
@@ -143,15 +142,6 @@ module Html2rss
 
           def entries_by_expiration
             ENTRIES.sort_by { |_k, v| v.expires_at }
-          end
-
-          # @param cacheable [Boolean, Proc]
-          # @param result [Contracts::RenderResult]
-          # @return [Boolean]
-          def cacheable_result?(cacheable, result)
-            return cacheable.call(result) if cacheable.respond_to?(:call)
-
-            cacheable
           end
 
           # @param ttl_seconds [Integer]

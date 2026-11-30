@@ -56,8 +56,7 @@ module Html2rss
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @return [void]
           def apply_diagnostic_headers(response, result)
-            feed = result.payload&.feed
-            status_obj = feed.status if feed.respond_to?(:status)
+            status_obj = result.scraper_status
             apply_strategy_header(response, status_obj)
 
             diagnostics = diagnostics_for(result, status_obj)
@@ -76,11 +75,9 @@ module Html2rss
           # @param status_obj [Object, nil]
           # @return [Html2rss::Web::ErrorClassifier::Diagnostics]
           def diagnostics_for(result, status_obj)
-            if status_obj.respond_to?(:strategy_attempts)
-              return ErrorClassifier::Diagnostics.from_attempts(status_obj.strategy_attempts)
-            end
+            return result.diagnostics unless status_obj
 
-            result.diagnostics
+            ErrorClassifier::Diagnostics.from_attempts(status_obj.strategy_attempts)
           end
 
           def set_header_if_present(response, header_name, value)

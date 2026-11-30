@@ -75,6 +75,7 @@ RSpec.describe 'FeedResult pipeline integration' do
     empty_feed = instance_double(
       Html2rss::FeedResult,
       empty?: true,
+      status: nil,
       channel_title: 'Integration Feed Fixture'
     )
     allow(Html2rss).to receive(:feed_result).and_return(empty_feed)
@@ -88,7 +89,7 @@ RSpec.describe 'FeedResult pipeline integration' do
     expect(empty_result.status).to eq(:empty)
     expect(empty_result.payload.site_title).to eq('Integration Feed Fixture')
     expect([response.status, response['Content-Type']]).to eq([422, 'text/plain; charset=utf-8'])
-    expect(body).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_MESSAGE)
+    expect(body).to eq(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message)
     expect(response['Vary']).to eq('Accept')
   end
 

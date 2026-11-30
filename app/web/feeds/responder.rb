@@ -44,7 +44,7 @@ module Html2rss
               outcome: result.status == :ok ? 'success' : 'failure',
               details: render_details(
                 resolved_source, identifier, target_kind,
-                cache: result.cache_hit ? 'hit' : 'miss',
+                cache: result.cache_status.to_s,
                 **status_details(result)
               ),
               level: result.status == :ok ? :info : :warn
@@ -112,10 +112,8 @@ module Html2rss
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @return [Hash{Symbol=>Object}]
           def feed_status_details(result)
-            feed = result.payload&.feed
-            return {} unless feed.respond_to?(:status)
-
-            { scraper_status: feed.status.to_h }
+            status = result.scraper_status
+            status ? { scraper_status: status.to_h } : {}
           end
 
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]

@@ -98,8 +98,8 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       miss = described_class.call(resolved_source)
       hit = described_class.call(resolved_source)
 
-      expect(miss.cache_hit).to be(false)
-      expect(hit.cache_hit).to be(true)
+      expect(miss.cache_status).to eq(:miss)
+      expect(hit.cache_status).to eq(:hit)
     end
 
     it 'reuses the cached result for repeated requests' do
@@ -135,7 +135,7 @@ RSpec.describe Html2rss::Web::Feeds::Service do
     end
 
     it 'attaches the extraction-empty Decision' do
-      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY)
+      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY)
     end
 
     it 'uses channel_title for empty scrape site_title' do
@@ -258,7 +258,7 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       stub_feed_result.and_raise(StandardError, 'x')
       [[499, :empty], [500, :error]].each do |status, expected|
         Html2rss::Web::Feeds::Cache.clear!
-        decision = Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY.with(status:)
+        decision = Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.with(status:)
         allow(Html2rss::Web::ErrorClassifier).to receive(:classify).and_return(decision)
 
         expect(described_class.call(resolved_source).status).to eq(expected)
@@ -316,7 +316,7 @@ RSpec.describe Html2rss::Web::Feeds::Service do
     it 'maps the result to empty extraction instead of a server failure', :aggregate_failures do
       expect(result.status).to eq(:empty)
       expect(result.empty_reason).to eq('content_extraction_empty')
-      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY)
+      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY)
       expect(result.error_message).to include('No feed items extracted after auto fallback')
       expect(result.diagnostics.strategy_attempts).to eq(exhausted_attempts)
       expect(result.payload).to have_attributes(
@@ -390,7 +390,7 @@ RSpec.describe Html2rss::Web::Feeds::Service do
 
     it 'returns empty EXTRACTION_EMPTY that is not cache-written', :aggregate_failures do
       expect(result.status).to eq(:empty)
-      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_UNCACHEABLE)
+      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY_UNCACHEABLE)
       expect(result.diagnostics.surface_category).to eq(:app_shell)
 
       described_class.call(resolved_source)
@@ -409,7 +409,7 @@ RSpec.describe Html2rss::Web::Feeds::Service do
     it 'maps empty_reason to blocked_surface', :aggregate_failures do
       expect(result.status).to eq(:empty)
       expect(result.empty_reason).to eq('blocked_surface')
-      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE)
+      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE)
       expect(result.cacheable?).to be(true)
 
       described_class.call(resolved_source)
@@ -432,7 +432,7 @@ RSpec.describe Html2rss::Web::Feeds::Service do
 
     it 'preserves strategy_attempts on the error RenderResult', :aggregate_failures do
       expect(result.status).to eq(:error)
-      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::GATEWAY_TIMEOUT)
+      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::Decisions::GATEWAY_TIMEOUT)
       expect(result.diagnostics.strategy_attempts).to eq(attempts)
     end
   end
@@ -446,7 +446,7 @@ RSpec.describe Html2rss::Web::Feeds::Service do
     it 'maps empty_reason to forbidden', :aggregate_failures do
       expect(result.status).to eq(:empty)
       expect(result.empty_reason).to eq('forbidden')
-      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::PRIVATE_NETWORK_DENIED)
+      expect(result.decision).to eq(Html2rss::Web::ErrorClassifier::Decisions::PRIVATE_NETWORK_DENIED)
     end
   end
 

@@ -42,6 +42,7 @@ module FeedRendererHelpers
     feed = instance_double(
       Html2rss::FeedResult,
       empty?: false,
+      status: nil,
       to_rss: instance_double(RSS::Rss, to_s: '<rss version="2.0"><channel><title>Example</title></channel></rss>')
     )
     allow(feed).to receive(:to_json_feed).and_return(

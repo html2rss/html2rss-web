@@ -45,7 +45,7 @@ module Html2rss
         # @return [void]
         def capture_unexpected(error, decision)
           return if error.is_a?(HttpError)
-          return unless decision.code == ErrorClassifier::INTERNAL_SERVER_ERROR.code
+          return unless decision.code == ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR.code
           return unless RuntimeEnv.sentry_enabled?
 
           Sentry.capture_exception(error)
