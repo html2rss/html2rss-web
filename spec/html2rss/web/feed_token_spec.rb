@@ -231,6 +231,54 @@ RSpec.describe Html2rss::Web::FeedToken do
         expect(described_class.decode('invalid')).to be_nil
       end
 
+      def wire_token(padding)
+        document = { p: { u: padding, l: 'https://example.com', e: 4_000_000_000 }, s: 'sig' }
+        Base64.urlsafe_encode64(Zlib::Deflate.deflate(document.to_json))
+      end
+
+      it 'rejects well-formed tokens that inflate past the cap', :aggregate_failures do
+        encoded = wire_token('a' * described_class::MAX_INFLATED_BYTES)
+
+        expect(encoded.bytesize).to be < described_class::MAX_ENCODED_BYTES
+        expect(described_class.decode(encoded)).to be_nil
+        expect(Html2rss::Web::FeedToken.validate(encoded)).to be_nil
+      end
+
+      it 'still decodes a well-formed token just under the cap' do
+        padding = 'a' * (described_class::MAX_INFLATED_BYTES - 100)
+
+        expect(described_class.decode(wire_token(padding))&.username).to eq(padding)
+      end
+
+      it 'stops inflating shortly after the cap is passed' do
+        inflated = 0
+        allow(described_class).to receive(:append_bounded).and_wrap_original do |original, output, chunk|
+          inflated += chunk.bytesize
+          original.call(output, chunk)
+        end
+
+        described_class.decode(wire_token('a' * (described_class::MAX_INFLATED_BYTES * 100)))
+
+        expect(inflated).to be_between(1, described_class::MAX_INFLATED_BYTES * 3)
+      end
+
+      it 'rejects encoded tokens over the wire cap without inflating', :aggregate_failures do
+        encoded = wire_token(SecureRandom.base64(described_class::MAX_ENCODED_BYTES))
+        allow(Zlib::Inflate).to receive(:new).and_call_original
+
+        expect(encoded.bytesize).to be > described_class::MAX_ENCODED_BYTES
+        expect(described_class.decode(encoded)).to be_nil
+        expect(Zlib::Inflate).not_to have_received(:new)
+      end
+
+      it 'round-trips a token with a maximum-length URL' do
+        url = "https://example.com/#{'a' * (Html2rss::Web::UrlValidator::MAX_URL_LENGTH - 20)}"
+        long = Html2rss::Web::FeedToken::Signer.create(username: 'a' * 100, url:, secret_key: 'test-secret',
+                                                       strategy: 's' * 50)
+
+        expect(described_class.decode(described_class.encode(long))).to eq(long)
+      end
+
       it 'rejects nil payloads' do
         expect(described_class.decode(nil)).to be_nil
       end
