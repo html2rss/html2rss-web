@@ -24,7 +24,7 @@ module Html2rss
         def load(yaml_hash)
           raise ArgumentError, 'Configuration root must be a hash' unless yaml_hash.is_a?(Hash)
 
-          feeds_hash = normalize_feeds(yaml_hash.fetch(:feeds, {}))
+          feeds_hash = normalize_feeds(yaml_hash[:feeds])
           global_hash = yaml_hash.reject { |key| key == :feeds }
           accounts = normalize_accounts(global_hash.dig(:auth, :accounts))
           normalized_global = normalized_global_hash(global_hash, accounts)
@@ -85,7 +85,7 @@ module Html2rss
           normalized = deep_dup(global_hash)
           return normalized unless normalized.key?(:auth)
 
-          normalized[:auth] = normalized_auth_hash(normalized[:auth], accounts)
+          normalized[:auth] = normalized_auth_hash(normalized.fetch(:auth), accounts)
           normalized
         end
 
