@@ -20,7 +20,7 @@ module Html2rss
             begin
               boot!
             rescue StandardError, SystemExit => error
-              name = error.class.name
+              name = error.class
               text = "html2rss-web failed to start (#{name}). Troubleshooting: #{TROUBLESHOOTING_URL}"
               log_docs!('app.boot_failed', TROUBLESHOOTING_URL, message: text, level: :error, error_class: name)
               raise

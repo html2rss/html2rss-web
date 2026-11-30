@@ -50,8 +50,7 @@ module Html2rss
           # @return [void]
           def drop_sdk_logs_and_metrics!(config)
             config.before_send_log = ->(_log) {}
-            config.before_send_metric = ->(_metric) {} if config.respond_to?(:before_send_metric=)
-            nil
+            config.before_send_metric = ->(_metric) {}
           end
 
           # @return [String]
@@ -59,10 +58,10 @@ module Html2rss
             "#{RuntimeEnv.build_tag}+#{RuntimeEnv.git_sha}"
           end
 
+          # Tagging is best-effort: a Sentry failure must not abort boot.
+          #
           # @return [void]
           def apply_scope_tags!
-            return unless defined?(::Sentry) && ::Sentry.respond_to?(:configure_scope)
-
             ::Sentry.configure_scope do |scope|
               scope.set_tags(
                 release: release_name,
@@ -75,7 +74,7 @@ module Html2rss
 
           # @return [Boolean]
           def sentry_initialized?
-            defined?(::Sentry) && ::Sentry.respond_to?(:initialized?) && ::Sentry.initialized?
+            defined?(::Sentry) ? ::Sentry.initialized? : false
           end
         end
       end
