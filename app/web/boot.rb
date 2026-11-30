@@ -10,13 +10,19 @@ module Html2rss
       class << self
         # Builds the Zeitwerk loader and sets it up (Zeitwerk ignores repeated setup). Runs once at boot.
         #
-        # @param reloadable [Boolean]
         # @return [Zeitwerk::Loader]
-        def setup!(reloadable: false)
+        def setup!
           require_relative '../../config/version'
-          loader.enable_reloading if reloadable
           loader.setup
           loader
+        end
+
+        # Like {#setup!} with code reloading enabled (development).
+        #
+        # @return [Zeitwerk::Loader]
+        def setup_reloading!
+          loader.enable_reloading
+          setup!
         end
 
         # @return [Zeitwerk::Loader]

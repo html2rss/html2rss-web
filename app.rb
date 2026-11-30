@@ -7,7 +7,7 @@ require 'base64'
 require 'html2rss'
 require_relative 'app/web/boot'
 
-Html2rss::Web::Boot.setup!(reloadable: ENV['RACK_ENV'] == 'development')
+ENV['RACK_ENV'] == 'development' ? Html2rss::Web::Boot.setup_reloading! : Html2rss::Web::Boot.setup!
 Html2rss::Web::Boot::Setup.call!
 
 module Html2rss

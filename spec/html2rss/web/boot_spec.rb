@@ -57,8 +57,8 @@ RSpec.describe Html2rss::Web::Boot do
       expect(described_class).to have_received(:require_relative).with('../../config/version')
     end
 
-    it 'enables reloading when requested' do
-      described_class.setup!(reloadable: true)
+    it 'enables reloading in setup_reloading!' do
+      described_class.setup_reloading!
 
       expect(loader).to have_received(:enable_reloading)
     end
