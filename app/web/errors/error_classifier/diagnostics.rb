@@ -27,13 +27,7 @@ module Html2rss
           def from_error(error)
             return error.diagnostics if error.is_a?(DecidedError) && error.diagnostics != empty
 
-            gem_errors = ErrorClassifier.error_chain(error).grep(::Html2rss::Error)
-            build(::Html2rss::Error.diagnostics_from_attempts(
-                    gem_errors.filter_map(&:attempts).find(&:any?),
-                    transport_meta: gem_errors.filter_map(&:transport_meta).find(&:any?),
-                    timeout_phase: gem_errors.filter_map(&:timeout_phase).first,
-                    surface_category: gem_errors.filter_map(&:surface_category).first
-                  ))
+            build(chain_diagnostics(ErrorClassifier.error_chain(error).grep(::Html2rss::Error)))
           end
 
           # @param attempts [Array<Hash>, nil]
@@ -41,6 +35,17 @@ module Html2rss
           def from_attempts(attempts) = build(::Html2rss::Error.diagnostics_from_attempts(attempts))
 
           private
+
+          # @param gem_errors [Array<Html2rss::Error>]
+          # @return [Hash{Symbol=>Object}]
+          def chain_diagnostics(gem_errors)
+            ::Html2rss::Error.diagnostics_from_attempts(
+              gem_errors.filter_map(&:attempts).find(&:any?),
+              transport_meta: gem_errors.filter_map(&:transport_meta).find(&:any?),
+              timeout_phase: gem_errors.filter_map(&:timeout_phase).first,
+              surface_category: gem_errors.filter_map(&:surface_category).first
+            )
+          end
 
           # @param fields [Hash{Symbol=>Object}]
           # @return [Diagnostics]

@@ -131,9 +131,9 @@ module Html2rss
           # @return [String]
           def resolved_strategy(feed_token)
             strategy = feed_token.strategy.to_s.strip
-            default = Html2rss::Config.default_strategy_name.to_s
+            default = Config.default_strategy_name.to_s
             return default if strategy.empty? || strategy == default
-            raise BadRequestError, 'Unsupported strategy' unless Html2rss::RequestService.strategy_registered?(strategy)
+            raise BadRequestError, 'Unsupported strategy' unless RequestService.strategy_registered?(strategy)
 
             strategy
           end
