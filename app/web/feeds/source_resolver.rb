@@ -90,10 +90,12 @@ module Html2rss
           # declaration order also makes the params order deterministic.
           #
           # @param config [Hash{Symbol=>Object}]
+          # Non-String values (multipart uploads, nested params) are dropped as well.
+          #
           # @param params [Hash{String=>Object}]
-          # @return [Hash{String=>Object}]
+          # @return [Hash{String=>String}]
           def declared_params(config, params)
-            params.slice(*(config[:parameters] || {}).keys.map(&:to_s))
+            params.slice(*(config[:parameters] || {}).keys.map(&:to_s)).select { |_key, value| value.is_a?(String) }
           end
 
           # @param feed_name [String]

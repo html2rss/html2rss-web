@@ -81,6 +81,21 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
         expect(junk.generator_input).to eq(bare.generator_input)
       end
 
+      it 'drops declared params whose value is not a string', :aggregate_failures do
+        bare = described_class.call(Html2rss::Web::Feeds::Contracts::Request.new(
+                                      target_kind: :static, feed_name: 'legacy', token: nil, params: {}
+                                    ))
+        [{ 'tempfile' => StringIO.new('x'), 'filename' => 'a.txt' }, { 'nested' => '1' }].each do |value|
+          resolved = described_class.call(Html2rss::Web::Feeds::Contracts::Request.new(
+                                            target_kind: :static, feed_name: 'legacy', token: nil,
+                                            params: { 'page' => value }
+                                          ))
+
+          expect(resolved.cache_identity).to eq(bare.cache_identity)
+          expect(resolved.generator_input[:params]).to eq('existing' => '1')
+        end
+      end
+
       it 'lets a declared param change the cache identity' do
         other = Html2rss::Web::Feeds::Contracts::Request.new(
           target_kind: :static, feed_name: 'legacy', token: nil, params: { 'page' => '4' }
@@ -254,6 +269,12 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
       expect(with_params).to match(/\Astatic:legacy:\h{64}\z/)
       expect(reordered).to eq(with_params)
       expect(other).not_to eq(with_params)
+    end
+
+    it 'gives the same cache identity regardless of query param order' do
+      first = static_source(params: { 'b' => '2', 'a' => '1' }).cache_identity
+
+      expect(static_source(params: { 'a' => '1', 'b' => '2' }).cache_identity).to eq(first)
     end
 
     it 'merges request params over configured params without mutating the config', :aggregate_failures do
