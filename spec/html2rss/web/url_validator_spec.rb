@@ -135,12 +135,14 @@ RSpec.describe Html2rss::Web::UrlValidator do
       expect(allowed?(patterns, 'https://example.com/a')).to be(false)
       expect(allowed?(['*example.com/*'], 'https://example.com/a')).to be(false)
       expect(allowed?(['https://*.com/a'], 'https://example.com/a')).to be(true)
+      expect(allowed?(['https://example.com/news/*'], 'https://example.com/NEWS/a')).to be(true)
       expect(allowed?(['https://*.com/a?page=2'], 'https://example.com/a?page=2')).to be(true)
     end
 
     it 'treats an explicit default port in the pattern as the default port', :aggregate_failures do
       expect(allowed?(['https://example.com:443/*'], 'https://example.com/a')).to be(true)
       expect(allowed?(['http://example.com:80/*'], 'http://example.com/a')).to be(true)
+      expect(allowed?(['HTTPS://example.com:443/*'], 'https://example.com/a')).to be(true)
       expect(allowed?(['http://example.com:443/*'], 'http://example.com/a')).to be(false)
     end
 
