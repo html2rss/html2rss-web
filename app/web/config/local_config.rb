@@ -47,21 +47,19 @@ module Html2rss
         ##
         # @return [Hash<Symbol, Any>]
         def feeds
-          snapshot.feeds.transform_values { |feed| deep_dup(feed.raw) }
+          snapshot.feeds.transform_values { |feed| ConfigSnapshot.deep_dup(feed.raw) }
         end
 
         ##
         # @return [Hash<Symbol, Any>]
         def global
-          deep_dup(snapshot.global)
+          ConfigSnapshot.deep_dup(snapshot.global)
         end
 
         ##
         # @return [ConfigSnapshot::Snapshot]
         def snapshot
           @mutex.synchronize { @snapshot ||= load_snapshot }
-        rescue KeyError, TypeError, ArgumentError => error
-          raise InvalidConfig, "Invalid local config: #{error.message}"
         end
 
         ##
@@ -74,7 +72,7 @@ module Html2rss
           template = File.read(CONFIG_FILE)
           YAML.safe_load(ERB.new(template, trim_mode: '-').result, symbolize_names: true).freeze
         rescue Errno::ENOENT => error
-          raise NotFound, "Configuration file not found: #{error.message}"
+          raise NotFound, "Configuration file not found: #{error}"
         end
 
         ##
@@ -85,16 +83,15 @@ module Html2rss
         def load_snapshot
           ConfigSnapshot.load(load_yaml)
         rescue KeyError, TypeError, ArgumentError => error
-          raise InvalidConfig, "Invalid local config: #{error.message}"
+          raise InvalidConfig, "Invalid local config: #{error}"
         end
 
         ##
         # @param reason [String]
-        # @return [nil]
+        # @return [void]
         def reload!(reason: 'manual')
           @mutex.synchronize { @snapshot = nil }
           Observability.success('cache.lifecycle', component: 'local_config', event: 'reload', reason:)
-          nil
         end
 
         private
@@ -105,17 +102,16 @@ module Html2rss
           config = snapshot.feeds[normalized_name.to_sym]
           return nil unless config
 
-          deep_dup(config.raw)
+          ConfigSnapshot.deep_dup(config.raw)
         end
 
         # @param normalized_name [String]
         # @return [Hash{Symbol=>Object}, nil]
         def embedded_feed_config(normalized_name)
-          return nil unless defined?(Html2rss::Configs)
           return nil unless normalized_name.match?(EMBEDDED_FEED_NAME_PATTERN)
 
-          deep_dup(Html2rss::Configs.find_by_name(normalized_name))
-        rescue Html2rss::Configs::ConfigNotFound
+          ConfigSnapshot.deep_dup(::Html2rss::Configs.find_by_name(normalized_name))
+        rescue ::Html2rss::Configs::ConfigNotFound
           nil
         end
 
@@ -123,14 +119,6 @@ module Html2rss
         # @return [String] path without feed extension for feed lookup.
         def normalize_name(name)
           name.to_s.delete_prefix('/').sub(FEED_EXTENSION_PATTERN, '')
-        end
-
-        # Deep-duplicates nested config structures to avoid mutating shared data.
-        #
-        # @param value [Object]
-        # @return [Object]
-        def deep_dup(value)
-          ConfigSnapshot.deep_dup(value)
         end
       end
     end

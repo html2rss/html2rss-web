@@ -9,6 +9,10 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
     allow(Kernel).to receive(:warn)
   end
 
+  def expect_warned(*lines)
+    lines.each { |line| expect(Kernel).to have_received(:warn).with(line) }
+  end
+
   def expect_config_validation(component, details, level: :error)
     expect(Html2rss::Web::Observability).to have_received(:emit).with(
       event_name: 'config.validation',
@@ -19,11 +23,27 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
   end
 
   describe '.validate_environment!' do
+    it 'keeps an existing secret key when validating the environment' do
+      ClimateControl.modify('RACK_ENV' => 'development', 'HTML2RSS_SECRET_KEY' => 'keep-me') do
+        described_class.validate_environment!
+        expect(ENV.fetch('HTML2RSS_SECRET_KEY')).to eq('keep-me')
+      end
+    end
+
+    it 'returns nil after setting the development key', :aggregate_failures do
+      stub_validation_logging
+      ClimateControl.modify('RACK_ENV' => 'development', 'HTML2RSS_SECRET_KEY' => nil) do
+        result = :unset
+        expect { result = described_class.validate_environment! }.not_to raise_error
+        expect(result).to be_nil
+      end
+    end
+
     it 'sets a development default secret key without exiting' do
       stub_validation_logging
 
       ClimateControl.modify('RACK_ENV' => 'development', 'HTML2RSS_SECRET_KEY' => nil) do
-        described_class.validate_environment!
+        expect { described_class.validate_environment! }.not_to raise_error
         expect(ENV.fetch('HTML2RSS_SECRET_KEY')).to eq('development-default-key-not-for-production')
       end
     end
@@ -32,7 +52,7 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
       stub_validation_logging
 
       ClimateControl.modify('RACK_ENV' => 'development', 'HTML2RSS_SECRET_KEY' => nil) do
-        described_class.validate_environment!
+        expect { described_class.validate_environment! }.not_to raise_error
       end
 
       expect_config_validation('secret_key', 'Using development default secret key', level: :warn)
@@ -49,7 +69,94 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
     end
   end
 
+  describe '.validate_environment! (return and guidance)' do
+    it 'prints each setup instruction line separately', :aggregate_failures do
+      stub_validation_logging
+      ClimateControl.modify('RACK_ENV' => 'production', 'HTML2RSS_SECRET_KEY' => nil) do
+        expect { described_class.validate_environment! }.to raise_error(SystemExit)
+      end
+
+      expect(Kernel).to have_received(:warn).with('❌ ERROR: HTML2RSS_SECRET_KEY environment variable is not set!')
+      expect(Kernel).to have_received(:warn).with('  1. Generate a secret key: openssl rand -hex 32')
+    end
+  end
+
   describe '.validate_production_security!' do
+    it 'prints the full guidance for malformed account tokens', :aggregate_failures do
+      stub_validation_logging
+      allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return([{ username: 'admin', token: nil }])
+
+      ClimateControl.modify(production_env) do
+        expect { described_class.validate_production_security! }.to raise_error(SystemExit)
+      end
+
+      expect(Kernel).to have_received(:warn)
+        .with('CRITICAL: Invalid account token configuration detected in production!')
+      expect(Kernel).to have_received(:warn).with('Invalid token configuration found for users: admin')
+    end
+
+    it 'detects a create-feed placeholder among several accounts', :aggregate_failures do
+      stub_validation_logging
+      allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true)
+      allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return(
+        [{ username: 'ok', token: 'strong-account-token-012345' },
+         { username: 'admin', token: 'CHANGE_ME_ADMIN_TOKEN' }]
+      )
+
+      ClimateControl.modify(production_env) do
+        expect { described_class.validate_production_security! }.to raise_error(SystemExit)
+      end
+
+      expect_config_validation('access_token',
+                               'Placeholder create-feed token is not allowed when auto source is enabled')
+    end
+
+    it 'prints the remedy for a placeholder create-feed token' do
+      stub_placeholder_account_with_auto_source
+      stub_validation_logging
+
+      ClimateControl.modify(production_env) do
+        expect { described_class.validate_production_security! }.to raise_error(SystemExit)
+      end
+      expect(Kernel).to have_received(:warn)
+        .with('Set HTML2RSS_ACCESS_TOKEN to a strong token before enabling automatic feed generation.')
+    end
+
+    it 'prints the remedy for a placeholder health-check token' do
+      stub_validation_logging
+      allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return(
+        [{ username: 'health-check', token: 'CHANGE_ME_HEALTH_CHECK_TOKEN' }]
+      )
+
+      ClimateControl.modify(production_env) do
+        expect { described_class.validate_production_security! }.to raise_error(SystemExit)
+      end
+      expect(Kernel).to have_received(:warn)
+        .with('Set a real token for the health-check account or remove the account from production config.')
+    end
+
+    it 'passes when auto source is on and no account token is a placeholder' do
+      stub_validation_logging
+      allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true)
+      allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return(
+        [{ username: 'ok', token: 'strong-account-token-012345' }]
+      )
+
+      ClimateControl.modify(production_env) do
+        expect { described_class.validate_production_security! }.not_to raise_error
+      end
+    end
+
+    it 'accepts a String subclass token' do
+      accounts = [{ username: 'a', token: Class.new(String).new('t' * 16) }]
+      allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return(accounts)
+      stub_validation_logging
+
+      ClimateControl.modify(production_env) do
+        expect { described_class.validate_production_security! }.not_to raise_error
+      end
+    end
+
     it 'logs weak production secret keys before exiting' do
       stub_validation_logging
 
@@ -126,17 +233,15 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
     it 'fails boot naming each account whose token is a placeholder, without printing the token', :aggregate_failures do
       stub_validation_logging
       allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true)
-      allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return(
-        [{ username: 'demo', token: 'CHANGE_ME_DEMO_TOKEN', allowed_urls: [] },
-         { username: 'ops', token: 'CHANGE_ME_anything-else-long', allowed_urls: [] },
-         { username: 'ok', token: 'strong-account-token-012345', allowed_urls: [] }]
-      )
+      allow(Html2rss::Web::AccountManager).to receive(:accounts).and_return(mixed_placeholder_accounts)
 
       ClimateControl.modify(production_env) do
         expect { described_class.validate_production_security! }.to raise_error(SystemExit)
       end
 
       expect_config_validation('account_tokens', 'Placeholder tokens for users: demo, ops')
+      expect_warned('CRITICAL: Placeholder account tokens detected in production!',
+                    'Set a real token or remove the account from production config. Affected users: demo, ops')
       expect(Kernel).not_to have_received(:warn).with(/CHANGE_ME/)
     end
 
@@ -165,7 +270,7 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
     it 'warns on stderr about the development default', :aggregate_failures do
       stub_validation_logging
       ClimateControl.modify('RACK_ENV' => 'test', 'HTML2RSS_SECRET_KEY' => nil) do
-        described_class.validate_environment!
+        expect { described_class.validate_environment! }.not_to raise_error
       end
 
       expect(Kernel).to have_received(:warn).with('WARNING: Using default secret key for development/testing only!')
@@ -214,11 +319,13 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
       expect(run_checked(env: production_env.merge('HTML2RSS_SECRET_KEY' => 'a' * 31))).to eq(1)
     end
 
-    it 'rejects the placeholder secret key even when long enough' do
+    it 'rejects the placeholder secret key even when long enough', :aggregate_failures do
       env = production_env.merge('HTML2RSS_SECRET_KEY' => 'your-generated-secret-key-here')
 
       expect(run_checked(env:)).to eq(1)
-      expect(Kernel).to have_received(:warn).with('CRITICAL: Invalid secret key for production deployment!')
+      expect_warned('CRITICAL: Invalid secret key for production deployment!',
+                    'Secret key must be at least 32 characters and not the default placeholder.',
+                    'Generate a secure key: openssl rand -hex 32')
     end
 
     it 'accepts tokens of exactly 16 characters and rejects 15', :aggregate_failures do
@@ -233,6 +340,7 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
       expect_config_validation('account_tokens', 'Weak tokens for users: a, b')
       expect(Kernel).to have_received(:warn).with('Weak tokens found for users: a, b')
       expect(Kernel).to have_received(:warn).with('All tokens must be at least 16 characters long.')
+      expect(Kernel).to have_received(:warn).with('CRITICAL: Weak authentication tokens detected in production!')
     end
 
     it 'reports malformed tokens, using (unknown) for nameless accounts', :aggregate_failures do
@@ -266,6 +374,13 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
       run_checked(accounts: [{ username: 'health-check', token: 'CHANGE_ME_HEALTH_CHECK_TOKEN' }])
       expect(Kernel).to have_received(:warn).with('CRITICAL: Placeholder health-check token detected in production!')
     end
+  end
+
+  # @return [Array<Hash{Symbol=>Object}>]
+  def mixed_placeholder_accounts
+    [{ username: 'demo', token: 'CHANGE_ME_DEMO_TOKEN', allowed_urls: [] },
+     { username: 'ops', token: 'CHANGE_ME_anything-else-long', allowed_urls: [] },
+     { username: 'ok', token: 'strong-account-token-012345', allowed_urls: [] }]
   end
 
   # @return [Hash{String=>String}]
