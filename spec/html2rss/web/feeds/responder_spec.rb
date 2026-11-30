@@ -452,17 +452,17 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
       )
     end
 
-    it 'includes url and extras only for token feeds without a strategy' do
-      expect(described_class.send(:render_details, source, 'id', :token, cache: 'miss'))
+    it 'includes url and extras only for feeds without a strategy or name' do
+      expect(described_class.send(:render_details, source, cache: 'miss'))
         .to eq(url: 'https://example.com', cache: 'miss')
     end
 
     it 'adds strategy and, for static feeds, the feed name', :aggregate_failures do
-      with_strategy = source.with(strategy: :default)
+      with_strategy = source.with(strategy: :default, feed_name: 'id')
 
-      expect(described_class.send(:render_details, with_strategy, 'id', :static, cache: 'hit'))
+      expect(described_class.send(:render_details, with_strategy, cache: 'hit'))
         .to eq(url: 'https://example.com', cache: 'hit', strategy: :default, feed_name: 'id')
-      expect(described_class.send(:render_details, with_strategy, 'id', :token))
+      expect(described_class.send(:render_details, with_strategy.with(feed_name: nil)))
         .to eq(url: 'https://example.com', strategy: :default)
     end
   end
