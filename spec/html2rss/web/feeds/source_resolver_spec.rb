@@ -12,7 +12,8 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
       let(:config) do
         {
           channel: { ttl: 15, url: 'https://example.com/feed' },
-          params: { 'existing' => '1' }
+          params: { 'existing' => '1' },
+          parameters: { page: { type: 'string' } }
         }
       end
 
@@ -50,8 +51,42 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
 
         expect(config).to eq(
           channel: { ttl: 15, url: 'https://example.com/feed' },
-          params: { 'existing' => '1' }
+          params: { 'existing' => '1' },
+          parameters: { page: { type: 'string' } }
         )
+      end
+
+      it 'ignores undeclared request params in generator input, cache identity and request params',
+         :aggregate_failures do
+        junk = Html2rss::Web::Feeds::Contracts::Request.new(
+          target_kind: :static, feed_name: 'legacy', token: nil,
+          params: { 'page' => '3', 'junk' => '1', 'upload' => StringIO.new('x') }
+        )
+        resolved = described_class.call(junk)
+
+        expect(resolved.cache_identity).to eq(described_class.call(feed_request).cache_identity)
+        expect(resolved.generator_input[:params]).to eq('existing' => '1', 'page' => '3')
+        expect(resolved.request_params).to eq('page' => '3')
+      end
+
+      it 'shares one cache identity between a bare request and one with only junk params', :aggregate_failures do
+        bare = described_class.call(Html2rss::Web::Feeds::Contracts::Request.new(
+                                      target_kind: :static, feed_name: 'legacy', token: nil, params: {}
+                                    ))
+        junk = described_class.call(Html2rss::Web::Feeds::Contracts::Request.new(
+                                      target_kind: :static, feed_name: 'legacy', token: nil, params: { 'junk' => '1' }
+                                    ))
+
+        expect(junk.cache_identity).to eq(bare.cache_identity).and eq('static:legacy:empty')
+        expect(junk.generator_input).to eq(bare.generator_input)
+      end
+
+      it 'lets a declared param change the cache identity' do
+        other = Html2rss::Web::Feeds::Contracts::Request.new(
+          target_kind: :static, feed_name: 'legacy', token: nil, params: { 'page' => '4' }
+        )
+
+        expect(described_class.call(other).cache_identity).not_to eq(described_class.call(feed_request).cache_identity)
       end
 
       it 'preserves an explicit static strategy when configured' do
@@ -64,7 +99,7 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
       end
 
       it 'exposes directory defaults and request params for last-result gating', :aggregate_failures do
-        config[:parameters] = { id: { type: 'string', default: 'b006wkfp' } }
+        config[:parameters] = { id: { type: 'string', default: 'b006wkfp' }, page: { type: 'string' } }
         resolved = described_class.call(feed_request)
 
         expect(resolved).to have_attributes(
@@ -173,7 +208,8 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
       Html2rss::Web::Feeds::Contracts::Request.new(target_kind: kind, feed_name: name, token:, params:)
     end
 
-    def static_source(config: { channel: { url: 'https://example.com/feed' } }, **request)
+    def static_source(config: { channel: { url: 'https://example.com/feed' }, parameters: { a: {}, b: {}, x: {} } },
+                      **request)
       allow(Html2rss::Web::LocalConfig).to receive(:find).with('legacy').and_return(config)
       described_class.call(request_for(:static, **request))
     end
@@ -221,7 +257,7 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
     end
 
     it 'merges request params over configured params without mutating the config', :aggregate_failures do
-      config = { channel: { url: 'https://e.com/' }, params: { 'a' => '1', 'b' => '1' } }
+      config = { channel: { url: 'https://e.com/' }, params: { 'a' => '1', 'b' => '1' }, parameters: { b: {} } }
       resolved = static_source(config:, params: { 'b' => '2' })
 
       expect(resolved.generator_input[:params]).to eq('a' => '1', 'b' => '2')

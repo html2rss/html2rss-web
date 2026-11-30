@@ -30,7 +30,7 @@ module Html2rss
           # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           def resolve_static(feed_request)
             config = LocalConfig.find(feed_request.feed_name)
-            build_static_source(feed_request, config)
+            build_static_source(feed_request.with(params: declared_params(config, feed_request.params)), config)
           rescue LocalConfig::NotFound
             raise NotFoundError
           end
@@ -86,11 +86,21 @@ module Html2rss
             )
           end
 
+          # Only declared parameters may influence generation and cache identity; slicing in
+          # declaration order also makes the params order deterministic.
+          #
+          # @param config [Hash{Symbol=>Object}]
+          # @param params [Hash{String=>Object}]
+          # @return [Hash{String=>Object}]
+          def declared_params(config, params)
+            params.slice(*(config[:parameters] || {}).keys.map(&:to_s))
+          end
+
           # @param feed_name [String]
           # @param params [Hash{Object=>Object}]
           # @return [String]
           def static_cache_identity(feed_name, params)
-            digest = params.empty? ? 'empty' : Digest::SHA256.hexdigest(Marshal.dump(params.sort_by(&:to_s)))
+            digest = params.empty? ? 'empty' : Digest::SHA256.hexdigest(Marshal.dump(params))
             "static:#{feed_name}:#{digest}"
           end
 
