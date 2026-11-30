@@ -418,6 +418,23 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class::Diagnostics.from_error(error).strategy_attempts).to eq(attempts)
     end
 
+    it 'combines attempts, transport_meta and timeout_phase from different errors on the chain', :aggregate_failures do
+      attempts = [{ strategy: :default, error_class: 'Html2rss::RequestService::RequestTimedOut' }]
+      inner = Html2rss::RequestService::RequestTimedOut.new('slow', timeout_phase: 'work')
+      inner.attempts = attempts
+      outer = Html2rss::Error.new('outer')
+      outer.transport_meta = { request_id: 'req-outer' }
+      outer_with_cause = begin
+        raise outer, cause: inner
+      rescue Html2rss::Error => e
+        e
+      end
+
+      expect(described_class::Diagnostics.from_error(outer_with_cause)).to have_attributes(
+        strategy_attempts: attempts, request_id: 'req-outer', timeout_phase: 'work'
+      )
+    end
+
     it 'extracts transport_meta without attempts from Html2rss::Error on the chain', :aggregate_failures do
       error = Html2rss::RequestService::RequestTimedOut.new('queued', timeout_phase: 'queue')
       error.transport_meta = { request_id: 'req-direct', render_ms: 99, strategy_used: 'botasaurus' }
