@@ -48,7 +48,10 @@ module Html2rss
           :feed_name,
           :directory_defaults,
           :request_params
-        )
+        ) do
+          # @return [String] feed-result cache key
+          def cache_key = "feed_result:#{cache_identity}"
+        end
 
         ##
         # Normalized feed payload consumed by renderers and HTTP responders.
