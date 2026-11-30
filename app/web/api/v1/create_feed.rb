@@ -34,7 +34,7 @@ module Html2rss
 
             def require_account(request)
               account = Auth.authenticate(request)
-              raise UnauthorizedError, 'Authentication required' unless account
+              raise UnauthorizedError unless account
 
               account
             end
@@ -47,7 +47,7 @@ module Html2rss
             def create_feed(params, account)
               raise AutoSourceDisabledError unless Flags.auto_source_enabled?
 
-              feed_token = FeedToken.generate(account[:username], params.url)
+              feed_token = FeedToken.generate(account.fetch(:username), params.url)
               raise InternalServerError, 'Failed to create feed' unless feed_token
 
               result = Feeds::Service.call(resolved_source_for(feed_token))
@@ -66,7 +66,7 @@ module Html2rss
               site_title = result.payload&.site_title
               return site_title unless site_title.to_s.empty?
 
-              Feeds::ChannelTitle.for(url) || url.to_s
+              Feeds::ChannelTitle.for(url) || url
             end
 
             # @param feed_token [String]
