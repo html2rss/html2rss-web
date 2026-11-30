@@ -39,10 +39,10 @@ module Html2rss
             end
 
             # @param router [Roda::RodaRequest]
-            # @return [String]
+            # @return [nil]
             def handle_options(router)
               router.response.status = 204
-              ''
+              nil
             end
 
             # @param router [Roda::RodaRequest]

@@ -41,11 +41,7 @@ module Html2rss
             # @param router [Roda::RodaRequest]
             # @return [void]
             def mount_root(router)
-              router.root do
-                router.get do
-                  render_root_metadata(router)
-                end
-              end
+              router.root { render_root_metadata(router) }
 
               router.is do
                 router.get do
