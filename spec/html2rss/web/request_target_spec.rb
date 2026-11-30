@@ -3,16 +3,16 @@
 require 'spec_helper'
 
 RSpec.describe Html2rss::Web::RequestTarget do
-  describe '.rate_limit_exempt?' do
+  describe 'RATE_LIMIT_EXEMPT' do
     it 'exempts the root, assets and health probes' do
       %w[/ /assets/app.js /api/v1/health /api/v1/health/ready].each do |path|
-        expect(described_class.rate_limit_exempt?(path)).to be(true), path
+        expect(described_class::RATE_LIMIT_EXEMPT.match?(path)).to be(true), path
       end
     end
 
     it 'does not exempt lookalikes' do
       %w[/api/v1/healthz-evil /api/v1/feeds/x /assets /foo /api/v1].each do |path|
-        expect(described_class.rate_limit_exempt?(path)).to be(false), path
+        expect(described_class::RATE_LIMIT_EXEMPT.match?(path)).to be(false), path
       end
     end
   end

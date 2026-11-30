@@ -75,7 +75,7 @@ module Html2rss
 
         request = Rack::Request.new(env)
         path = Rack::Utils.clean_path_info(request.path_info)
-        retry_after = retry_after_for(request.ip) unless RequestTarget.rate_limit_exempt?(path)
+        retry_after = retry_after_for(request.ip) unless RequestTarget::RATE_LIMIT_EXEMPT.match?(path)
 
         retry_after ? reject(env, request, path, retry_after) : @app.call(env)
       end
@@ -115,8 +115,7 @@ module Html2rss
       # @param path [String]
       # @return [Boolean]
       def feed_facing?(path)
-        api_root = "#{RequestTarget::API_ROOT_PATH}/"
-        path.start_with?("#{api_root}feeds/") || !path.start_with?(api_root)
+        path.start_with?("#{RequestTarget::FEEDS_PATH}/") || !path.start_with?("#{RequestTarget::API_ROOT_PATH}/")
       end
 
       # Prunes inactive IP tracks when history grows too large.
