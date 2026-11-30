@@ -59,6 +59,18 @@ module Html2rss
         # @return [Boolean]
         def sentry_enabled? = !sentry_dsn.to_s.strip.empty?
 
+        # @return [Boolean]
+        def development? = rack_env == 'development'
+
+        # @return [Boolean]
+        def test? = rack_env == 'test'
+
+        # An unset RACK_ENV reads as production, so a deployment that forgot the variable
+        # keeps production security checks and closed live-fetch defaults.
+        #
+        # @return [Boolean]
+        def non_production? = development? || test?
+
         private
 
         # Defines a public reader for one environment key.
@@ -106,7 +118,7 @@ module Html2rss
       reader :sentry_dsn, 'SENTRY_DSN', nil
       reader :build_tag, 'BUILD_TAG', 'unknown'
       reader :git_sha, 'GIT_SHA', 'unknown'
-      reader :rack_env, 'RACK_ENV', 'development'
+      reader :rack_env, 'RACK_ENV', 'production'
       reader :port, 'PORT', 4000, coerce: :to_i
       reader :web_concurrency, 'WEB_CONCURRENCY', 2, coerce: :to_i
       reader :request_timeout_seconds, 'REQUEST_TIMEOUT_SECONDS', 55.0, coerce: :to_f

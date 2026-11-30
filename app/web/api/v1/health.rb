@@ -64,7 +64,7 @@ module Html2rss
               {
                 status: 'healthy',
                 timestamp: Time.now.iso8601,
-                environment: ENV.fetch('RACK_ENV', 'development'),
+                environment: RuntimeEnv.rack_env,
                 uptime: Process.clock_gettime(Process::CLOCK_MONOTONIC),
                 checks: {}
               }

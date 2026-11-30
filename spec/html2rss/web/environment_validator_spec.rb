@@ -152,18 +152,6 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
     end
   end
 
-  describe 'environment predicates' do
-    it 'derives development?, test? and non_production? from RACK_ENV', :aggregate_failures do
-      { 'development' => [true, false, true], 'test' => [false, true, true], 'production' => [false, false, false],
-        nil => [false, false, false] }.each do |env, (dev, test, non_prod)|
-        ClimateControl.modify('RACK_ENV' => env) do
-          expect([described_class.development?, described_class.test?, described_class.non_production?])
-            .to eq([dev, test, non_prod])
-        end
-      end
-    end
-  end
-
   describe '.validate_environment! (details)' do
     it 'leaves an existing secret key untouched and silent', :aggregate_failures do
       stub_validation_logging

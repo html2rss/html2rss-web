@@ -47,7 +47,7 @@ module Html2rss
       FRONTEND_DIST_PATH = 'frontend/dist'
       FRONTEND_DIST_INDEX_PATH = File.join(FRONTEND_DIST_PATH, 'index.html')
       FRONTEND_SOURCE_INDEX_PATH = 'frontend/index.html'
-      def self.development? = EnvironmentValidator.development?
+      def self.development? = RuntimeEnv.development?
 
       def development? = self.class.development?
       opts.merge!(check_dynamic_arity: false, check_arity: :warn)

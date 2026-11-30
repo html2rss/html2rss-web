@@ -14,7 +14,7 @@ module Html2rss
         def validate_environment!
           return if ENV['HTML2RSS_SECRET_KEY']
 
-          if non_production?
+          if RuntimeEnv.non_production?
             set_development_key
           else
             show_production_error
@@ -25,20 +25,10 @@ module Html2rss
         # Validate production security configuration
         # @return [void]
         def validate_production_security!
-          return if non_production?
+          return if RuntimeEnv.non_production?
 
           validate_secret_key!
           validate_account_configuration!
-        end
-
-        # @return [Boolean]
-        def development? = ENV['RACK_ENV'] == 'development'
-        # @return [Boolean]
-        def test? = ENV['RACK_ENV'] == 'test'
-
-        # @return [Boolean]
-        def non_production?
-          development? || test?
         end
 
         private
