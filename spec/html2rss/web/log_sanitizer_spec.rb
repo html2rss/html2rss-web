@@ -195,8 +195,7 @@ RSpec.describe Html2rss::Web::LogSanitizer do
   it 'applies key-based redaction to string and symbol keys of url and path fields', :aggregate_failures do
     result = described_class.sanitize_details(
       'url' => 'https://a.example', feed_url: 'https://b.example', 'feed_urls' => ['https://c.example'],
-      'endpoint' => '/api/v1/feeds/tok', path: '/api/v1/feeds/tok.xml',
-      urlish: 'https://d.example', my_url_x: 'https://e.example', mypath: '/api/v1/feeds/tok'
+      'endpoint' => '/api/v1/feeds/tok', path: '/api/v1/feeds/tok.xml'
     )
 
     expect(result['url']).to eq(expected_sanitized_url('a.example', 'https://a.example'))
@@ -204,9 +203,14 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     expect(result['feed_urls']).to eq([expected_sanitized_url('c.example', 'https://c.example')])
     expect(result['endpoint']).to eq('/api/v1/feeds/[REDACTED]')
     expect(result[:path]).to eq('/api/v1/feeds/[REDACTED].xml')
-    expect(result.values_at(:urlish, :my_url_x, :mypath)).to eq(
-      ['https://d.example', 'https://e.example', '/api/v1/feeds/tok']
+  end
+
+  it 'leaves look-alike url and path keys untouched' do
+    result = described_class.sanitize_details(
+      urlish: 'https://d.example', my_url_x: 'https://e.example', mypath: '/api/v1/feeds/tok'
     )
+
+    expect(result).to eq(urlish: 'https://d.example', my_url_x: 'https://e.example', mypath: '/api/v1/feeds/tok')
   end
 
   it 'keeps empty and nil url values and stringifies other url values', :aggregate_failures do

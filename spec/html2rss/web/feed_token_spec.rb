@@ -322,7 +322,7 @@ RSpec.describe Html2rss::Web::FeedToken do
 
       it 'closes every inflater it opens, including when the cap is exceeded', :aggregate_failures do
         inflaters = []
-        allow(Zlib::Inflate).to receive(:new).and_wrap_original { |original| original.call.tap { inflaters << it } }
+        allow(Zlib::Inflate).to(receive(:new).and_wrap_original { |original| original.call.tap { inflaters << it } })
 
         described_class.decode(described_class.encode(token))
         described_class.decode(wire_token('a' * described_class::MAX_INFLATED_BYTES))

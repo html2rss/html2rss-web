@@ -6,8 +6,8 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
   describe '.classify' do
     def with_cause(outer, cause)
       raise outer, cause: cause
-    rescue StandardError => e
-      e
+    rescue StandardError => error
+      error
     end
 
     it 'finds special gem errors anywhere in the cause chain', :aggregate_failures do
