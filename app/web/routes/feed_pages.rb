@@ -42,7 +42,7 @@ module Html2rss
 
           # @param router [Roda::RodaRequest]
           # @return [String]
-          def requested_feed_name(router) = router.path_info.to_s.delete_prefix('/')
+          def requested_feed_name(router) = router.path_info.delete_prefix('/')
         end
       end
     end
