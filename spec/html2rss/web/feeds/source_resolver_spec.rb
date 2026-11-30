@@ -101,7 +101,6 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
         allow(Html2rss::Web::UrlValidator).to receive(:url_allowed?)
           .with({ username: 'admin' }, 'https://example.com/private').and_return(true)
         allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true)
-        allow(Html2rss::RequestService).to receive(:strategy_names).and_return(%i[auto default faraday botasaurus])
         allow(Html2rss::Web::LocalConfig).to receive(:global)
           .and_return({ headers: { 'User-Agent' => 'html2rss-web' } })
       end
@@ -134,22 +133,6 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
 
         expect(resolved.generator_input).to include(channel: { url: 'https://example.com/private' }, auto_source: {})
         expect(resolved.generator_input[:strategy]).to eq(:auto)
-      end
-
-      it 'defaults blank configured strategy to auto at the generator boundary', :aggregate_failures do
-        allow(feed_token).to receive(:strategy).and_return(nil)
-        allow(Html2rss::Config).to receive(:default_strategy_name).and_return(nil)
-
-        resolved = described_class.call(feed_request)
-
-        expect(resolved.generator_input[:strategy]).to eq(:auto)
-      end
-
-      it 'treats a whitespace-only configured strategy as blank' do
-        allow(feed_token).to receive(:strategy).and_return(nil)
-        allow(Html2rss::Config).to receive(:default_strategy_name).and_return(" \t")
-
-        expect(described_class.call(feed_request).generator_input[:strategy]).to eq(:auto)
       end
 
       it 'accepts explicit auto strategy tokens', :aggregate_failures do
@@ -316,12 +299,11 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
         expect(Html2rss::Web::AccountManager).to have_received(:get_account_by_username).with('alice')
       end
 
-      it 'accepts the configured default strategy and trims token strategies', :aggregate_failures do
-        allow(Html2rss::Config).to receive(:default_strategy_name).and_return(:custom)
+      it 'trims token strategies' do
         allow(Html2rss::Web::FeedToken).to receive(:validate)
-          .and_return(feed_token.with(strategy: ' custom '))
+          .and_return(feed_token.with(strategy: ' faraday '))
 
-        expect(resolve.strategy).to eq(:custom)
+        expect(resolve.strategy).to eq(:faraday)
       end
     end
   end

@@ -9,7 +9,6 @@ module Html2rss
       # Resolves static and token-backed requests into shared generator inputs.
       module SourceResolver
         TOKEN_TTL_SECONDS = 300
-        SUPPORTED_STRATEGIES = Set.new(Html2rss::RequestService.strategy_names.map(&:to_s)).freeze
 
         class << self
           # @param feed_request [Html2rss::Web::Feeds::Contracts::Request]
@@ -132,9 +131,9 @@ module Html2rss
           # @return [String]
           def resolved_strategy(feed_token)
             strategy = feed_token.strategy.to_s.strip
-            return default_strategy_name if strategy.empty?
-            return strategy if strategy == default_strategy_name
-            raise BadRequestError, 'Unsupported strategy' unless SUPPORTED_STRATEGIES.include?(strategy)
+            default = Html2rss::Config.default_strategy_name.to_s
+            return default if strategy.empty? || strategy == default
+            raise BadRequestError, 'Unsupported strategy' unless Html2rss::RequestService.strategy_registered?(strategy)
 
             strategy
           end
@@ -148,14 +147,6 @@ module Html2rss
               auto_source: {},
               strategy: strategy.to_sym
             )
-          end
-
-          # @return [String]
-          def default_strategy_name
-            configured = Html2rss::Config.default_strategy_name.to_s
-            return configured if configured.match?(/\S/)
-
-            'auto'
           end
         end
       end
