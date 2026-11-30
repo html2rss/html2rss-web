@@ -23,7 +23,6 @@ module Html2rss
         def capture!
           @values = tracked_env_values.freeze
           scrub_sensitive_env!
-          nil
         end
 
         # @return [void]
@@ -35,7 +34,7 @@ module Html2rss
         # The placeholder is returned only when it is the configured value.
         #
         # @return [String, nil]
-        def health_check_token = fetch('HEALTH_CHECK_TOKEN', '').to_s.strip.then { it unless it.empty? }
+        def health_check_token = fetch('HEALTH_CHECK_TOKEN', '').strip.then { it unless it.empty? }
 
         # Credential for private +/api/v1/health+.
         # Blank and {HEALTH_CHECK_TOKEN_PLACEHOLDER} are rejected.
@@ -44,7 +43,7 @@ module Html2rss
         def private_probe_token = health_check_token.then { it unless it == HEALTH_CHECK_TOKEN_PLACEHOLDER }
 
         # @return [String]
-        def admin_access_token = access_token.to_s.strip.then { it.empty? ? ADMIN_ACCESS_TOKEN_PLACEHOLDER : it }
+        def admin_access_token = access_token.strip.then { it.empty? ? ADMIN_ACCESS_TOKEN_PLACEHOLDER : it }
 
         # @param token [Object]
         # @return [Boolean] whether the token is a shipped placeholder value.
@@ -53,7 +52,7 @@ module Html2rss
         end
 
         # @return [Boolean]
-        def sentry_enabled? = !sentry_dsn.to_s.strip.empty?
+        def sentry_enabled? = sentry_dsn.to_s.match?(/\S/)
 
         # @return [Boolean]
         def development? = rack_env == 'development'
@@ -97,7 +96,7 @@ module Html2rss
 
         # @return [Hash{String=>String}]
         def tracked_env_values
-          ENV.to_h.slice(*SENSITIVE_KEYS, *BOOT_METADATA_KEYS)
+          ENV.slice(*SENSITIVE_KEYS, *BOOT_METADATA_KEYS)
         end
 
         # @return [void]

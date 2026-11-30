@@ -13,6 +13,12 @@ RSpec.describe Html2rss::Web::RuntimeEnv do
       end
     end
 
+    it 'strips surrounding whitespace' do
+      ClimateControl.modify('HTML2RSS_ACCESS_TOKEN' => '  admin-token  ') do
+        expect(described_class.admin_access_token).to eq('admin-token')
+      end
+    end
+
     it 'falls back to the quickstart placeholder when the access token is blank' do
       ClimateControl.modify('HTML2RSS_ACCESS_TOKEN' => '   ') do
         expect(described_class.admin_access_token).to eq('CHANGE_ME_ADMIN_TOKEN')
@@ -23,6 +29,12 @@ RSpec.describe Html2rss::Web::RuntimeEnv do
   describe '.health_check_token' do
     it 'returns the configured health-check token when present' do
       ClimateControl.modify('HEALTH_CHECK_TOKEN' => 'health-token') do
+        expect(described_class.health_check_token).to eq('health-token')
+      end
+    end
+
+    it 'strips surrounding whitespace' do
+      ClimateControl.modify('HEALTH_CHECK_TOKEN' => '  health-token  ') do
         expect(described_class.health_check_token).to eq('health-token')
       end
     end
@@ -56,6 +68,37 @@ RSpec.describe Html2rss::Web::RuntimeEnv do
   end
 
   def with_env(overrides, &) = ClimateControl.modify(overrides, &)
+
+  describe '.placeholder_token?' do
+    it 'accepts only strings that start with the placeholder prefix', :aggregate_failures do
+      expect(described_class.placeholder_token?('CHANGE_ME_ADMIN_TOKEN')).to be(true)
+      expect(described_class.placeholder_token?('CHANGE_ME')).to be(true)
+      expect(described_class.placeholder_token?('real-CHANGE_ME')).to be(false)
+      expect(described_class.placeholder_token?('real-token')).to be(false)
+      expect(described_class.placeholder_token?(nil)).to be(false)
+      expect(described_class.placeholder_token?(:CHANGE_ME)).to be(false)
+      expect(described_class.placeholder_token?(Class.new(String).new('CHANGE_ME_X'))).to be(true)
+    end
+  end
+
+  describe '.reader' do
+    after { described_class.singleton_class.send(:remove_method, :probe) }
+
+    it 'defaults coerce to nil, returning the raw value' do
+      described_class.send(:reader, :probe, 'PROBE_VAR', '7')
+      with_env('PROBE_VAR' => nil) { expect(described_class.probe).to eq('7') }
+    end
+
+    it 'applies the coerce conversion to the value' do
+      described_class.send(:reader, :probe, 'PROBE_VAR', '7', coerce: :to_i)
+      with_env('PROBE_VAR' => nil) { expect(described_class.probe).to eq(7) }
+    end
+
+    it 'raises KeyError when no default is given and the variable is unset' do
+      described_class.send(:reader, :probe, 'PROBE_VAR')
+      with_env('PROBE_VAR' => nil) { expect { described_class.probe }.to raise_error(KeyError) }
+    end
+  end
 
   describe 'typed readers' do
     it 'reads the secret key and raises when it is missing', :aggregate_failures do
@@ -91,6 +134,10 @@ RSpec.describe Html2rss::Web::RuntimeEnv do
         expect(described_class.sentry_dsn).to be_nil
         expect(described_class.sentry_enabled?).to be(false)
       end
+    end
+
+    it 'treats a whitespace-padded DSN as enabled' do
+      with_env('SENTRY_DSN' => ' dsn ') { expect(described_class.sentry_enabled?).to be(true) }
     end
 
     it 'defaults build metadata', :aggregate_failures do
@@ -161,6 +208,12 @@ RSpec.describe Html2rss::Web::RuntimeEnv do
       end
     end
 
+    it 'freezes the captured values' do
+      with_env(env) { described_class.capture! }
+
+      expect(described_class.instance_variable_get(:@values)).to be_frozen
+    end
+
     it 'does not scrub ENV in the test environment', :aggregate_failures do
       with_env(env.merge('RACK_ENV' => 'test')) do
         described_class.capture!
@@ -180,6 +233,19 @@ RSpec.describe Html2rss::Web::RuntimeEnv do
     end
   end
 
+  describe '.scrub_sensitive_env!' do
+    it 'returns nil in test and production', :aggregate_failures do
+      with_env('RACK_ENV' => 'test', 'SENTRY_DSN' => 'd') do
+        expect(described_class.send(:scrub_sensitive_env!)).to be_nil
+        expect(ENV).to have_key('SENTRY_DSN')
+      end
+      with_env('RACK_ENV' => 'production', 'SENTRY_DSN' => 'd') do
+        expect(described_class.send(:scrub_sensitive_env!)).to be_nil
+        expect(ENV).not_to have_key('SENTRY_DSN')
+      end
+    end
+  end
+
   describe '.reset!' do
     it 'forgets captured values', :aggregate_failures do
       with_env('RACK_ENV' => 'production', 'HTML2RSS_SECRET_KEY' => 's') { described_class.capture! }
@@ -189,6 +255,12 @@ RSpec.describe Html2rss::Web::RuntimeEnv do
       with_env('HTML2RSS_SECRET_KEY' => nil) do
         expect { described_class.secret_key }.to raise_error(KeyError)
       end
+    end
+
+    it 'leaves a frozen empty store' do
+      described_class.reset!
+
+      expect(described_class.instance_variable_get(:@values)).to be_frozen
     end
   end
 end

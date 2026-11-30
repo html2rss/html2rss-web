@@ -12,7 +12,7 @@ module Html2rss
         # Validate required environment variables on startup
         # @return [void]
         def validate_environment!
-          return if ENV['HTML2RSS_SECRET_KEY']
+          return if ENV.key?('HTML2RSS_SECRET_KEY')
 
           if RuntimeEnv.non_production?
             set_development_key
@@ -40,7 +40,6 @@ module Html2rss
             'WARNING: Using default secret key for development/testing only!',
             'Set HTML2RSS_SECRET_KEY environment variable for production use.'
           )
-          nil
         end
 
         def show_production_error
@@ -64,8 +63,8 @@ module Html2rss
         end
 
         def validate_secret_key!
-          secret = ENV.fetch('HTML2RSS_SECRET_KEY', nil)
-          return unless secret == 'your-generated-secret-key-here' || secret.length < 32
+          secret = ENV.fetch('HTML2RSS_SECRET_KEY')
+          return unless secret.length < 32
 
           fail_boot!(
             'secret_key', 'Invalid or weak secret key',
@@ -81,7 +80,7 @@ module Html2rss
           validate_health_check_token!(accounts)
           validate_create_feed_token!(accounts)
           validate_placeholder_account_tokens!(accounts)
-          weak_tokens = accounts.select { |acc| acc[:token].length < 16 }
+          weak_tokens = accounts.select { |acc| acc.fetch(:token).length < 16 }
           return unless weak_tokens.any?
 
           handle_weak_account_tokens!(weak_tokens)
@@ -90,7 +89,7 @@ module Html2rss
         # @param accounts [Array<Hash{Symbol=>Object}>]
         # @return [void]
         def validate_account_token_shapes!(accounts)
-          malformed_accounts = accounts.reject { |acc| acc[:token].is_a?(String) && !acc[:token].empty? }
+          malformed_accounts = accounts.reject { |acc| acc.fetch(:token).then { it.is_a?(String) && !it.empty? } }
           return unless malformed_accounts.any?
 
           handle_malformed_account_tokens!(malformed_accounts)
@@ -115,7 +114,8 @@ module Html2rss
         def validate_placeholder_account_tokens!(accounts)
           return unless Flags.auto_source_enabled?
 
-          usernames = accounts.select { |acc| RuntimeEnv.placeholder_token?(acc[:token]) }.map { |acc| acc[:username] }
+          placeholders = accounts.select { |acc| RuntimeEnv.placeholder_token?(acc.fetch(:token)) }
+          usernames = placeholders.map { |acc| acc.fetch(:username) }
           return if usernames.empty?
 
           names = usernames.join(', ')
@@ -147,15 +147,15 @@ module Html2rss
         # @param accounts [Array<Hash{Symbol=>Object}>]
         # @return [Boolean]
         def placeholder_create_feed_token?(accounts)
-          accounts.any? { |account| account[:token] == RuntimeEnv::ADMIN_ACCESS_TOKEN_PLACEHOLDER }
+          accounts.any? { |account| account.fetch(:token) == RuntimeEnv::ADMIN_ACCESS_TOKEN_PLACEHOLDER }
         end
 
         # @param accounts [Array<Hash{Symbol=>Object}>]
         # @return [Boolean]
         def placeholder_health_check_token?(accounts)
           accounts.any? do |account|
-            account[:username] == 'health-check' &&
-              account[:token] == RuntimeEnv::HEALTH_CHECK_TOKEN_PLACEHOLDER
+            account.fetch(:username) == 'health-check' &&
+              account.fetch(:token) == RuntimeEnv::HEALTH_CHECK_TOKEN_PLACEHOLDER
           end
         end
 
@@ -177,7 +177,7 @@ module Html2rss
         # @param weak_tokens [Array<Hash{Symbol=>String}>]
         # @return [void]
         def handle_weak_account_tokens!(weak_tokens)
-          weak_usernames = weak_tokens.map { |acc| acc[:username] }.join(', ')
+          weak_usernames = weak_tokens.map { |acc| acc.fetch(:username) }.join(', ')
           fail_boot!(
             'account_tokens', "Weak tokens for users: #{weak_usernames}",
             'CRITICAL: Weak authentication tokens detected in production!',
