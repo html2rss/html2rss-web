@@ -512,4 +512,45 @@ RSpec.describe Html2rss::Web::FeedToken do
       expect(Html2rss::Web::RequestContext.current.strategy).to eq('faraday')
     end
   end
+
+  describe 'wire compatibility' do
+    # Minted by the pre-refactor Signer/Codec with secret "fixture-secret" at epoch 1_796_037_471 - 3_000_000_000.
+    let(:secret) { 'fixture-secret' }
+    let(:url) { 'https://example.com/feed' }
+    let(:expires_at) { 4_796_037_471 }
+    let(:fixtures) do
+      {
+        'some_strategy' => {
+          signature: '130146d5e7ca11e23a269a99316050d60997cda40863cad607a812bc72c2de8b',
+          encoded: 'eJwNiksOwyAMBe_idVQwEBy4TOUY9yMlSlSI1CrK3cvuzcw7YYd8wgEZeHmLwgBL36_W9pqN0S-v-6I32VbzUC09K-RAKVpPgXCA1t91W_Ve24ebPn9wDVC7RG8xxDIqCSOq8-xi4pQ8RjvaEm1KJIWDnaIX7kw8oZuFnLii0wzXHwXnLJw='
+        },
+        nil => {
+          signature: '54f3bd7a4884fae52b5bf170d6d61cfafa0d71c3c76cb0da81329f242e3715be',
+          encoded: 'eJwNyksKwzAMANG7aB3qv-X4NrIs0YJDA0mhEHL3eDfw5oId6gU_qEDjwwILjNnv89yPaoz8aduHvPi7GRXpkwVqxDXbgBHdvcAx9xQ1tI4US4lKknxLTR3annt2rKRkOzoOjJmb7VRc8Kv66CWgS03gfgCjnCcK'
+        }
+      }
+    end
+
+    it 'validates tokens minted before the refactor', :aggregate_failures do
+      fixtures.each_value do |fixture|
+        decoded = Html2rss::Web::FeedToken::Codec.decode(fixture[:encoded])
+
+        expect(decoded.signature).to eq(fixture[:signature])
+        expect(Html2rss::Web::FeedToken::Signer.validate_decoded(decoded, url, secret)).to eq(decoded)
+      end
+    end
+
+    it 'regenerates byte-identical signatures and wire tokens', :aggregate_failures do
+      allow(Time).to receive(:now).and_return(Time.at(expires_at - 3_000_000_000))
+
+      fixtures.each do |strategy, fixture|
+        token = Html2rss::Web::FeedToken::Signer.create(
+          username: 'alice', url:, secret_key: secret, strategy:, expires_in: 3_000_000_000
+        )
+
+        expect(token.signature).to eq(fixture[:signature])
+        expect(Html2rss::Web::FeedToken::Codec.encode(token)).to eq(fixture[:encoded])
+      end
+    end
+  end
 end
