@@ -8,6 +8,7 @@ RSpec.describe Html2rss::Web::Routes::ApiV1::HealthRoutes, type: :request do
   def app = Html2rss::Web::App.freeze.app
 
   let(:health) { Html2rss::Web::Api::V1::Health }
+  let(:handlers) { %i[show ready live] }
 
   before do
     allow(health).to receive_messages(show: { kind: 'show' }, ready: { kind: 'ready' }, live: { kind: 'live' })
@@ -25,7 +26,7 @@ RSpec.describe Html2rss::Web::Routes::ApiV1::HealthRoutes, type: :request do
       expect(last_response.headers['Content-Type']).to eq('application/json')
       expect(JSON.parse(last_response.body)).to eq('kind' => handler.to_s)
       expect(health).to have_received(handler).with(kind_of(Roda::RodaRequest)).once
-      (%i[show ready live] - [handler]).each { |other| expect(health).not_to have_received(other) }
+      (handlers - [handler]).each { |other| expect(health).not_to have_received(other) }
     end
 
     it "does not serve POST #{path}", :aggregate_failures do

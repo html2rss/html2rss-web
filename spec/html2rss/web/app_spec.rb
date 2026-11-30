@@ -271,13 +271,16 @@ RSpec.describe Html2rss::Web::App do
     let(:dist) { described_class::FRONTEND_DIST_INDEX_PATH }
     let(:source) { described_class::FRONTEND_SOURCE_INDEX_PATH }
 
+    def stub_file(path, exists:, content:)
+      allow(File).to receive(:exist?).with(path).and_return(exists)
+      allow(File).to receive(:read).with(path).and_return(content)
+    end
+
     def stub_index(dist_exists:, source_exists:, development:)
       allow(File).to receive(:exist?).and_call_original
-      allow(File).to receive(:exist?).with(dist).and_return(dist_exists)
-      allow(File).to receive(:exist?).with(source).and_return(source_exists)
       allow(File).to receive(:read).and_call_original
-      allow(File).to receive(:read).with(dist).and_return('<dist/>')
-      allow(File).to receive(:read).with(source).and_return('<source/>')
+      stub_file(dist, exists: dist_exists, content: '<dist/>')
+      stub_file(source, exists: source_exists, content: '<source/>')
       allow(Html2rss::Web::RuntimeEnv).to receive(:development?).and_return(development)
     end
 
