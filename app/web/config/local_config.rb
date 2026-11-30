@@ -110,8 +110,8 @@ module Html2rss
         def embedded_feed_config(normalized_name)
           return nil unless normalized_name.match?(EMBEDDED_FEED_NAME_PATTERN)
 
-          ConfigSnapshot.deep_dup(Configs.find_by_name(normalized_name))
-        rescue Configs::ConfigNotFound
+          ConfigSnapshot.deep_dup(::Html2rss::Configs.find_by_name(normalized_name))
+        rescue ::Html2rss::Configs::ConfigNotFound
           nil
         end
 
