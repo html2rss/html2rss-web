@@ -11,9 +11,11 @@ module Html2rss
           # @param identifier [String]
           # @return [String] serialized feed body.
           def call(request:, target_kind:, identifier:)
-            feed_request, resolved_source, result = resolve_request(request:, target_kind:, identifier:)
+            feed_request = Contracts::Request.from_rack_request(request, target_kind:, identifier:)
+            resolved_source = SourceResolver.call(feed_request)
+            result = Service.call(resolved_source)
             body = Renderer.render(result, response: request.response, request: request)
-            emit_result(target_kind:, identifier: feed_request.feed_name, resolved_source:, result:)
+            emit_result(resolved_source, result)
             body
           rescue StandardError => error
             emit_failure(target_kind:, identifier:, error:)
@@ -22,31 +24,14 @@ module Html2rss
 
           private
 
-          # @param request [Rack::Request]
-          # @param target_kind [Symbol]
-          # @param identifier [String]
-          # @return [Array<(Html2rss::Web::Feeds::Contracts::Request, Html2rss::Web::Feeds::Contracts::ResolvedSource, Html2rss::Web::Feeds::Contracts::RenderResult)>]
-          def resolve_request(request:, target_kind:, identifier:)
-            feed_request = Contracts::Request.from_rack_request(request, target_kind:, identifier:)
-            resolved_source = SourceResolver.call(feed_request)
-            result = Service.call(resolved_source)
-            [feed_request, resolved_source, result]
-          end
-
-          # @param target_kind [Symbol]
-          # @param identifier [String]
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @return [void]
-          def emit_result(target_kind:, identifier:, resolved_source:, result:)
+          def emit_result(resolved_source, result)
             Observability.emit(
               event_name: 'feed.render',
               outcome: result.status == :ok ? 'success' : 'failure',
-              details: render_details(
-                resolved_source, identifier, target_kind,
-                cache: result.cache_status.to_s,
-                **status_details(result)
-              ),
+              details: render_details(resolved_source, cache: result.cache_status.to_s, **status_details(result)),
               level: result.status == :ok ? :info : :warn
             )
           end
@@ -97,16 +82,11 @@ module Html2rss
           end
 
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @param identifier [String]
-          # @param target_kind [Symbol]
           # @param extras [Hash{Symbol=>Object}]
           # @return [Hash{Symbol=>Object}]
-          def render_details(resolved_source, identifier, target_kind, **extras)
-            details = { url: resolved_source.url, **extras }
-            strategy = resolved_source.strategy
-            details[:strategy] = strategy if strategy
-            details[:feed_name] = identifier if target_kind == :static
-            details
+          def render_details(resolved_source, **extras)
+            { url: resolved_source.url, **extras, strategy: resolved_source.strategy,
+              feed_name: resolved_source.feed_name }.compact
           end
 
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]

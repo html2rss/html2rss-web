@@ -38,9 +38,6 @@ RSpec.describe 'FeedResult pipeline integration' do
 
   before do
     Html2rss::Web::Feeds::Cache.clear!(reason: 'spec')
-    allow(Html2rss::Web::Feeds::ChannelTitle).to receive(:for)
-      .with(page_url)
-      .and_return('Integration Feed')
   end
 
   it 'runs Html2rss.feed_result through Service, Cache, and Renderer', :aggregate_failures do

@@ -66,7 +66,7 @@ module Html2rss
               site_title = result.payload&.site_title
               return site_title unless site_title.to_s.empty?
 
-              Feeds::ChannelTitle.for(url) || url
+              Url.for_channel(url).channel_titleized
             end
 
             # @param feed_token [String]

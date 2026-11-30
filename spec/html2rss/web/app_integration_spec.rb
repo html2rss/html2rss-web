@@ -304,10 +304,6 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
     end
 
     context 'with authenticated account' do # rubocop:disable RSpec/MultipleMemoizedHelpers
-      before do
-        allow(Html2rss::Web::Feeds::ChannelTitle).to receive(:for).and_return('Example Feed')
-      end
-
       it 'returns bad request when JSON payload is invalid' do
         post '/api/v1/feeds', '{ invalid', auth_headers
 

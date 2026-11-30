@@ -143,28 +143,16 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       expect(described_class.call(req)[:data][:feed][:name]).to eq('Site Title')
     end
 
-    it 'falls back to the channel title, then the url', :aggregate_failures do
+    it 'falls back to the url-derived channel title' do
       allow(payload).to receive(:site_title).and_return('')
-      allow(Html2rss::Web::Feeds::ChannelTitle).to receive(:for).and_return('Channel')
-      expect(described_class.call(request)[:data][:feed][:name]).to eq('Channel')
 
-      allow(Html2rss::Web::Feeds::ChannelTitle).to receive(:for).and_return(nil)
-      expect(described_class.call(request)[:data][:feed][:name]).to eq('https://example.com/news')
-    end
-
-    it 'looks up the channel title for the validated url' do
-      allow(payload).to receive(:site_title).and_return(nil)
-      allow(Html2rss::Web::Feeds::ChannelTitle).to receive(:for).and_return(nil)
-      described_class.call(request)
-
-      expect(Html2rss::Web::Feeds::ChannelTitle).to have_received(:for).with('https://example.com/news')
+      expect(described_class.call(request)[:data][:feed][:name]).to eq('example.com: News')
     end
 
     it 'handles results without a payload' do
       allow(result).to receive(:payload).and_return(nil)
-      allow(Html2rss::Web::Feeds::ChannelTitle).to receive(:for).and_return('Channel')
 
-      expect(described_class.call(request)[:data][:feed][:name]).to eq('Channel')
+      expect(described_class.call(request)[:data][:feed][:name]).to eq('example.com: News')
     end
   end
 
