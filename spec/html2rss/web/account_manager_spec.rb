@@ -32,6 +32,11 @@ RSpec.describe Html2rss::Web::AccountManager do
       expect(described_class.get_account(nil)).to be_nil
     end
 
+    it 'returns nil for non-String tokens', :aggregate_failures do
+      expect(described_class.get_account(7)).to be_nil
+      expect(described_class.get_account(%w[t1])).to be_nil
+    end
+
     it 'does not build a snapshot for nil tokens' do
       described_class.get_account(nil)
 

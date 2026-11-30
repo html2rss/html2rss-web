@@ -78,7 +78,7 @@ module Html2rss
 
         request = Rack::Request.new(env)
         path = Rack::Utils.clean_path_info(request.path_info)
-        retry_after = retry_after_for(request.ip) unless bypass?(path)
+        retry_after = retry_after_for(request.ip) unless BYPASS.match?(path)
 
         retry_after ? reject(env, request, path, retry_after) : @app.call(env)
       end
@@ -118,12 +118,6 @@ module Html2rss
       # @param path [String]
       # @return [Boolean]
       def feed_facing?(path) = path.start_with?('/api/v1/feeds/') || !path.start_with?('/api/v1/')
-
-      # Bypasses rate limiting for root, static assets, and health checks.
-      #
-      # @param path [String]
-      # @return [Boolean]
-      def bypass?(path) = BYPASS.match?(path)
 
       # Prunes inactive IP tracks when history grows too large.
       # Utilizes a time-based throttle to minimize CPU overhead.

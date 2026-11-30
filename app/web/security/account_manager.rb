@@ -39,9 +39,10 @@ module Html2rss
         # @param token [String, nil]
         # @return [Hash{Symbol=>Object}, nil]
         def get_account(token)
-          return nil unless token
-
-          snapshot.token_index[digest(token)]
+          case token
+          in String then snapshot.token_index[digest(token)]
+          else nil
+          end
         end
 
         # @return [Array<Hash{Symbol=>Object}>]
