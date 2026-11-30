@@ -16,6 +16,9 @@ module Html2rss
         # @param context [Context]
         # @return [Context]
         def set!(context)
+          # Fiber storage is inherited by child fibers/threads started during a request, on purpose:
+          # it correlates their logs with the request. No app code starts work that outlives a request;
+          # detached work would need its own context.
           Fiber[:request_context] = context
         end
 

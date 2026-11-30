@@ -25,6 +25,9 @@ module Html2rss
       end
     end
 
+    ##
+    # Token lifecycle: generation, validation, wire codec and signer. Reopened because constants and
+    # nested modules declared inside a `Data.define` block would leak to the enclosing namespace.
     class FeedToken
       DEFAULT_EXPIRY = 315_360_000
 
@@ -46,11 +49,12 @@ module Html2rss
         def validate(encoded)
           decoded = Codec.decode(encoded) or return
 
-          validated = Signer.validate_decoded(decoded, decoded.url, RuntimeEnv.secret_key)
+          url = decoded.url
+          validated = Signer.validate_decoded(decoded, url, RuntimeEnv.secret_key)
           if (strategy = validated&.strategy) && (context = RequestContext.current)
             RequestContext.set!(context.with(strategy:))
           end
-          SecurityLogger.log_token_usage(encoded, decoded.url, !validated.nil?)
+          SecurityLogger.log_token_usage(encoded, url, !validated.nil?)
           validated
         end
       end
@@ -93,8 +97,9 @@ module Html2rss
           # @param token [Html2rss::Web::FeedToken]
           # @return [Hash{Symbol=>Object}]
           def wire_document(token)
+            strategy = token.strategy
             payload = { u: token.username, l: token.url, e: token.expires_at }
-            payload[:t] = token.strategy if token.strategy
+            payload[:t] = strategy if strategy
             { p: payload, s: token.signature }
           end
 
@@ -163,11 +168,10 @@ module Html2rss
           # @param expires_in [Integer]
           # @return [Html2rss::Web::FeedToken, nil]
           def create(username:, url:, secret_key:, strategy: nil, expires_in: DEFAULT_EXPIRY)
-            return unless valid_inputs?(username, url, secret_key, strategy)
+            unsigned = FeedToken.new(username:, url:, expires_at: Time.now.to_i + expires_in, signature: nil, strategy:)
+            return unless valid_inputs?(unsigned, secret_key)
 
-            expires_at = Time.now.to_i + expires_in
-            signature = sign(secret_key, signature_payload(username, url, expires_at, strategy))
-            FeedToken.new(username:, url:, expires_at:, signature:, strategy:)
+            unsigned.with(signature: sign(unsigned, secret_key))
           end
 
           # Validates signature, URL binding, and expiry for an already-decoded token.
@@ -191,30 +195,25 @@ module Html2rss
           def valid_signature?(token, secret_key)
             return false unless valid_secret_key?(secret_key)
 
-            expected_signature = sign(secret_key, signature_payload(
-                                                    token.username, token.url, token.expires_at, token.strategy
-                                                  ))
-            signatures_match?(token.signature, expected_signature)
+            signatures_match?(token.signature, sign(token, secret_key))
           end
 
           private
 
-          # @param username [String]
-          # @param url [String]
-          # @param expires_at [Integer]
-          # @param strategy [String, nil]
+          # @param token [Html2rss::Web::FeedToken]
           # @return [Hash{Symbol=>Object}]
-          def signature_payload(username, url, expires_at, strategy)
-            payload = { username:, url:, expires_at: }
+          def signature_payload(token)
+            strategy = token.strategy
+            payload = { username: token.username, url: token.url, expires_at: token.expires_at }
             payload[:strategy] = strategy if strategy
             payload
           end
 
+          # @param token [Html2rss::Web::FeedToken]
           # @param secret_key [String]
-          # @param payload [Hash]
           # @return [String]
-          def sign(secret_key, payload)
-            OpenSSL::HMAC.hexdigest(HMAC_ALGORITHM, secret_key, JSON.generate(payload))
+          def sign(token, secret_key)
+            OpenSSL::HMAC.hexdigest(HMAC_ALGORITHM, secret_key, JSON.generate(signature_payload(token)))
           end
 
           # @param first [String, nil]
@@ -226,14 +225,12 @@ module Html2rss
             OpenSSL.secure_compare(first, second)
           end
 
-          # @param username [Object]
-          # @param url [Object]
+          # @param token [Html2rss::Web::FeedToken] unsigned token carrying the caller's inputs.
           # @param secret_key [Object]
-          # @param strategy [Object]
           # @return [Boolean]
-          def valid_inputs?(username, url, secret_key, strategy)
-            valid_username?(username) && UrlValidator.valid_url?(url) && valid_secret_key?(secret_key) &&
-              valid_strategy?(strategy)
+          def valid_inputs?(token, secret_key)
+            valid_username?(token.username) && UrlValidator.valid_url?(token.url) && valid_secret_key?(secret_key) &&
+              valid_strategy?(token.strategy)
           end
 
           # @param username [Object]
@@ -251,9 +248,11 @@ module Html2rss
           # @param strategy [Object]
           # @return [Boolean]
           def valid_strategy?(strategy)
-            return true if strategy.nil?
-
-            strategy.is_a?(String) && strategy.length <= 50 && strategy.match?(/\A[a-z0-9_]+\z/)
+            case strategy
+            in nil then true
+            in String then strategy.length <= 50 && strategy.match?(/\A[a-z0-9_]+\z/)
+            else false
+            end
           end
         end
       end

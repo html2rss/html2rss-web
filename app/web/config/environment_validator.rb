@@ -78,7 +78,6 @@ module Html2rss
           accounts = AccountManager.accounts
           validate_account_token_shapes!(accounts)
           validate_health_check_token!(accounts)
-          validate_create_feed_token!(accounts)
           validate_placeholder_account_tokens!(accounts)
           weak_tokens = accounts.select { |acc| acc.fetch(:token).length < 16 }
           return unless weak_tokens.any?
@@ -95,18 +94,6 @@ module Html2rss
           handle_malformed_account_tokens!(malformed_accounts)
         end
 
-        # @param accounts [Array<Hash{Symbol=>Object}>]
-        # @return [void]
-        def validate_create_feed_token!(accounts)
-          return unless invalid_placeholder_create_feed_token?(accounts)
-
-          fail_boot!(
-            'access_token', 'Placeholder create-feed token is not allowed when auto source is enabled',
-            'CRITICAL: Placeholder create-feed token detected in production!',
-            'Set HTML2RSS_ACCESS_TOKEN to a strong token before enabling automatic feed generation.'
-          )
-        end
-
         # Account tokens authorize only feed creation, which requires auto source.
         #
         # @param accounts [Array<Hash{Symbol=>Object}>]
@@ -115,15 +102,23 @@ module Html2rss
           return unless Flags.auto_source_enabled?
 
           placeholders = accounts.select { |acc| RuntimeEnv.placeholder_token?(acc.fetch(:token)) }
-          usernames = placeholders.map { |acc| acc.fetch(:username) }
-          return if usernames.empty?
+          return if placeholders.empty?
 
-          names = usernames.join(', ')
+          names = placeholders.map { |acc| acc.fetch(:username) }.join(', ')
           fail_boot!(
             'account_tokens', "Placeholder tokens for users: #{names}",
             'CRITICAL: Placeholder account tokens detected in production!',
-            "Set a real token or remove the account from production config. Affected users: #{names}"
+            "Set a real token or remove the account from production config. Affected users: #{names}",
+            *admin_token_hint(placeholders)
           )
+        end
+
+        # @param placeholders [Array<Hash{Symbol=>Object}>]
+        # @return [String, nil]
+        def admin_token_hint(placeholders)
+          return unless placeholders.any? { |acc| acc.fetch(:token) == RuntimeEnv::ADMIN_ACCESS_TOKEN_PLACEHOLDER }
+
+          'The admin account reads its token from HTML2RSS_ACCESS_TOKEN.'
         end
 
         # @param accounts [Array<Hash{Symbol=>Object}>]
@@ -136,18 +131,6 @@ module Html2rss
             'CRITICAL: Placeholder health-check token detected in production!',
             'Set a real token for the health-check account or remove the account from production config.'
           )
-        end
-
-        # @param accounts [Array<Hash{Symbol=>Object}>]
-        # @return [Boolean]
-        def invalid_placeholder_create_feed_token?(accounts)
-          Flags.auto_source_enabled? && placeholder_create_feed_token?(accounts)
-        end
-
-        # @param accounts [Array<Hash{Symbol=>Object}>]
-        # @return [Boolean]
-        def placeholder_create_feed_token?(accounts)
-          accounts.any? { |account| account.fetch(:token) == RuntimeEnv::ADMIN_ACCESS_TOKEN_PLACEHOLDER }
         end
 
         # @param accounts [Array<Hash{Symbol=>Object}>]

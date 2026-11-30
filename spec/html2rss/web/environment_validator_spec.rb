@@ -107,11 +107,10 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
         expect { described_class.validate_production_security! }.to raise_error(SystemExit)
       end
 
-      expect_config_validation('access_token',
-                               'Placeholder create-feed token is not allowed when auto source is enabled')
+      expect_config_validation('account_tokens', 'Placeholder tokens for users: admin')
     end
 
-    it 'prints the remedy for a placeholder create-feed token' do
+    it 'prints the admin token remedy for the admin placeholder token' do
       stub_placeholder_account_with_auto_source
       stub_validation_logging
 
@@ -119,7 +118,7 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
         expect { described_class.validate_production_security! }.to raise_error(SystemExit)
       end
       expect(Kernel).to have_received(:warn)
-        .with('Set HTML2RSS_ACCESS_TOKEN to a strong token before enabling automatic feed generation.')
+        .with('The admin account reads its token from HTML2RSS_ACCESS_TOKEN.')
     end
 
     it 'prints the remedy for a placeholder health-check token' do
@@ -178,10 +177,7 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
         expect { described_class.validate_production_security! }.to raise_error(SystemExit)
       end
 
-      expect_config_validation(
-        'access_token',
-        'Placeholder create-feed token is not allowed when auto source is enabled'
-      )
+      expect_config_validation('account_tokens', 'Placeholder tokens for users: admin')
     end
 
     it 'fails boot when a scoped account keeps the placeholder create-feed token in production' do
@@ -195,10 +191,7 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
         expect { described_class.validate_production_security! }.to raise_error(SystemExit)
       end
 
-      expect_config_validation(
-        'access_token',
-        'Placeholder create-feed token is not allowed when auto source is enabled'
-      )
+      expect_config_validation('account_tokens', 'Placeholder tokens for users: scoped-admin')
     end
 
     it 'fails boot with a clear validation error when an account token is malformed' do
@@ -357,6 +350,21 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
       expect(run_checked(accounts:, auto_source: false)).to be_nil
     end
 
+    it 'prints the admin token hint when the admin shares failure with other placeholders' do
+      accounts = [{ username: 'ci', token: 'CHANGE_ME_OTHER' }, { username: 'admin', token: 'CHANGE_ME_ADMIN_TOKEN' }]
+      run_checked(accounts:, auto_source: true)
+
+      expect(Kernel).to have_received(:warn).with('The admin account reads its token from HTML2RSS_ACCESS_TOKEN.')
+    end
+
+    it 'omits the admin token hint for other placeholder accounts', :aggregate_failures do
+      status = run_checked(accounts: [{ username: 'ci', token: 'CHANGE_ME_OTHER' }], auto_source: true)
+
+      expect(status).to eq(1)
+      expect(Kernel).not_to have_received(:warn).with('The admin account reads its token from HTML2RSS_ACCESS_TOKEN.')
+      expect(Kernel).not_to have_received(:warn).with(nil)
+    end
+
     it 'ignores the health-check placeholder for other usernames' do
       accounts = [{ username: 'other', token: 'CHANGE_ME_HEALTH_CHECK_TOKEN' }]
 
@@ -369,7 +377,8 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
 
     it 'prints guidance for placeholder tokens', :aggregate_failures do
       run_checked(accounts: [{ username: 'admin', token: 'CHANGE_ME_ADMIN_TOKEN' }], auto_source: true)
-      expect(Kernel).to have_received(:warn).with('CRITICAL: Placeholder create-feed token detected in production!')
+      expect(Kernel).to have_received(:warn).with('CRITICAL: Placeholder account tokens detected in production!')
+      expect(Kernel).to have_received(:warn).with('The admin account reads its token from HTML2RSS_ACCESS_TOKEN.')
 
       run_checked(accounts: [{ username: 'health-check', token: 'CHANGE_ME_HEALTH_CHECK_TOKEN' }])
       expect(Kernel).to have_received(:warn).with('CRITICAL: Placeholder health-check token detected in production!')
