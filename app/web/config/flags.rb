@@ -14,6 +14,10 @@ module Html2rss
       # @!attribute [r] validator
       #   @return [Proc, nil]
       Definition = Data.define(:env_key, :type, :default, :validator) do
+        # @param env_key [String]
+        # @param type [Symbol]
+        # @param default [Object, Proc]
+        # @param validator [Proc, nil]
         def initialize(env_key:, type:, default:, validator: nil) = super
       end
       DEFINITIONS = {
