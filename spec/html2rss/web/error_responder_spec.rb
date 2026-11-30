@@ -154,7 +154,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       existing_response = Rack::Response.new
       existing_response['Retry-After'] = '10'
       response, _body = respond_with(
-        error: Html2rss::Web::ServiceUnavailableError.new('service down'),
+        error: Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::SERVICE_UNAVAILABLE),
         path: '/api/v1/feeds',
         target: Html2rss::Web::RequestTarget::API,
         response: existing_response
@@ -167,7 +167,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       existing_response = Rack::Response.new
       existing_response['Retry-After'] = '10'
       response, _body = respond_with(
-        error: Html2rss::Web::GatewayTimeoutError.new('gateway down'),
+        error: Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::GATEWAY_TIMEOUT),
         path: '/api/v1/feeds',
         target: Html2rss::Web::RequestTarget::API,
         response: existing_response
@@ -225,8 +225,9 @@ RSpec.describe Html2rss::Web::ErrorResponder do
 
     it 'uses the timeout retry for 503 and 504', :aggregate_failures do
       allow(Html2rss::Web::Flags).to receive(:retry_after_timeout_seconds).and_return(9)
-      [Html2rss::Web::ServiceUnavailableError, Html2rss::Web::GatewayTimeoutError].each do |klass|
-        response, = respond_with(error: klass.new, path: '/x')
+      %i[SERVICE_UNAVAILABLE GATEWAY_TIMEOUT].each do |name|
+        decision = Html2rss::Web::ErrorClassifier.const_get(name)
+        response, = respond_with(error: Html2rss::Web::ErrorClassifier::DecidedError.new(decision), path: '/x')
         expect(response['Retry-After']).to eq('9')
       end
     end
