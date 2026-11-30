@@ -281,6 +281,21 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       expect(Html2rss::Web::Feeds::LastResults['example.com/articles'].state).to eq(:ok)
     end
 
+    it 'falls back to the raw url when it cannot be parsed', :aggregate_failures do
+      source = Html2rss::Web::Feeds::Contracts::ResolvedSource.new(**resolved_source.to_h, url: 'not a url')
+      allow(feed_result).to receive(:channel_title).and_return(nil)
+      allow(Html2rss).to receive(:feed_result).with(source.generator_input).and_return(feed_result)
+
+      expect(described_class.call(source).payload.site_title).to eq('not a url')
+    end
+
+    it 'derives the site title from the url when the feed has no channel title' do
+      allow(feed_result).to receive(:channel_title).and_return(nil)
+      allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input).and_return(feed_result)
+
+      expect(described_class.call(resolved_source).payload.site_title).to eq('example.com: Articles')
+    end
+
     it 'stringifies a non-string source url for the fallback site title', :aggregate_failures do
       url = Html2rss::Url.for_channel('https://example.com/articles')
       source = Html2rss::Web::Feeds::Contracts::ResolvedSource.new(**resolved_source.to_h, url:)
