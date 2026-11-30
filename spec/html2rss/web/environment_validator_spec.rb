@@ -162,13 +162,6 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
         end
       end
     end
-
-    it 'delegates auto_source_enabled? to the flag', :aggregate_failures do
-      allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true, false)
-
-      expect(described_class.auto_source_enabled?).to be(true)
-      expect(described_class.auto_source_enabled?).to be(false)
-    end
   end
 
   describe '.validate_environment! (details)' do

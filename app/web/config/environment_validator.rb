@@ -41,11 +41,6 @@ module Html2rss
           development? || test?
         end
 
-        # @return [Boolean]
-        def auto_source_enabled?
-          Flags.auto_source_enabled?
-        end
-
         private
 
         def set_development_key
@@ -128,7 +123,7 @@ module Html2rss
         # @param accounts [Array<Hash{Symbol=>Object}>]
         # @return [void]
         def validate_placeholder_account_tokens!(accounts)
-          return unless auto_source_enabled?
+          return unless Flags.auto_source_enabled?
 
           usernames = accounts.select { |acc| RuntimeEnv.placeholder_token?(acc[:token]) }.map { |acc| acc[:username] }
           return if usernames.empty?
@@ -156,7 +151,7 @@ module Html2rss
         # @param accounts [Array<Hash{Symbol=>Object}>]
         # @return [Boolean]
         def invalid_placeholder_create_feed_token?(accounts)
-          auto_source_enabled? && placeholder_create_feed_token?(accounts)
+          Flags.auto_source_enabled? && placeholder_create_feed_token?(accounts)
         end
 
         # @param accounts [Array<Hash{Symbol=>Object}>]
