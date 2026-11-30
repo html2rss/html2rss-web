@@ -56,7 +56,8 @@ module Html2rss
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @return [void]
           def apply_diagnostic_headers(response, result)
-            status_obj = result.payload&.feed&.status if result.payload&.feed.respond_to?(:status)
+            feed = result.payload&.feed
+            status_obj = feed.status if feed.respond_to?(:status)
             apply_strategy_header(response, status_obj)
 
             diagnostics = diagnostics_for(result, status_obj)
@@ -103,9 +104,9 @@ module Html2rss
           #
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @param format [Symbol] :rss or :json_feed
-          # @param request [Rack::Request, nil]
+          # @param request [Rack::Request]
           # @return [String] serialized feed or plain-text empty/error body
-          def call(result, format:, request: nil)
+          def call(result, format:, request:)
             case result.status
             when :ok
               render_success(result, format, request: request)
@@ -153,7 +154,7 @@ module Html2rss
           # @param cache_control [String, nil]
           # @return [void]
           def expires(response, seconds, cache_control: nil)
-            expires_now(response) and return if seconds <= 0
+            return expires_now(response) if seconds <= 0
 
             response['Expires'] = (Time.now + seconds).httpdate
             cache_value = "max-age=#{seconds}"
@@ -193,21 +194,14 @@ module Html2rss
 
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @param format [Symbol]
-          # @param request [Rack::Request, nil]
+          # @param request [Rack::Request]
           # @return [String]
-          def render_success(result, format, request: nil)
+          def render_success(result, format, request:)
             feed_result = result.payload.feed
             return feed_result.to_rss.to_s unless format == FormatNegotiation::JSON_FEED
 
-            JSON.generate(feed_result.to_json_feed(feed_url: canonical_feed_url(request)))
-          end
-
-          # @param request [Rack::Request, nil]
-          # @return [String, nil]
-          def canonical_feed_url(request)
-            return unless request
-
-            "#{request.base_url}#{FormatNegotiation.request_path(request)}"
+            feed_url = "#{request.base_url}#{FormatNegotiation.request_path(request)}"
+            JSON.generate(feed_result.to_json_feed(feed_url:))
           end
 
           # @param message [String]
