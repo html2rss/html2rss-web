@@ -21,7 +21,7 @@ module Html2rss
           name: :auto_source_enabled,
           env_key: 'AUTO_SOURCE_ENABLED',
           type: :boolean,
-          default: -> { development_or_test? },
+          default: -> { RuntimeEnv.non_production? },
           validator: nil
         ),
         config_catalog_enabled: Definition.new(
@@ -42,7 +42,7 @@ module Html2rss
           name: :rate_limit_enabled,
           env_key: 'RATE_LIMIT_ENABLED',
           type: :boolean,
-          default: -> { ENV.fetch('RACK_ENV', 'development') != 'test' },
+          default: -> { !RuntimeEnv.test? },
           validator: nil
         ),
         rate_limit_max_requests: Definition.new(
@@ -71,7 +71,6 @@ module Html2rss
         AUTO_SOURCE_ CONFIG_CATALOG_ FEEDS_CACHE_ RATE_LIMIT_ RETRY_AFTER_
       ].freeze
       KNOWN_ENV_KEYS = Set.new(DEFINITIONS.values.map(&:env_key)).freeze
-      DEV_OR_TEST_ENVS = Set['development', 'test'].freeze
 
       class << self
         # @return [Boolean]
@@ -189,15 +188,6 @@ module Html2rss
           return if unknown.empty?
 
           raise ArgumentError, "Unknown feature flags: #{unknown.sort.join(', ')}"
-        end
-
-        # An unset RACK_ENV is not development: {EnvironmentValidator} already treats it as
-        # production, so defaulting it here would open live-fetch surfaces on a deployment
-        # that merely forgot the variable.
-        #
-        # @return [Boolean]
-        def development_or_test?
-          DEV_OR_TEST_ENVS.include?(ENV.fetch('RACK_ENV', nil))
         end
       end
     end

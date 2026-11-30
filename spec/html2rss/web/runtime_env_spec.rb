@@ -104,9 +104,19 @@ RSpec.describe Html2rss::Web::RuntimeEnv do
       end
     end
 
-    it 'reads RACK_ENV from the environment, defaulting to development', :aggregate_failures do
-      with_env('RACK_ENV' => 'production') { expect(described_class.rack_env).to eq('production') }
-      with_env('RACK_ENV' => nil) { expect(described_class.rack_env).to eq('development') }
+    it 'reads RACK_ENV from the environment, defaulting to production', :aggregate_failures do
+      with_env('RACK_ENV' => 'development') { expect(described_class.rack_env).to eq('development') }
+      with_env('RACK_ENV' => nil) { expect(described_class.rack_env).to eq('production') }
+    end
+
+    it 'derives development?, test? and non_production? from RACK_ENV', :aggregate_failures do
+      { 'development' => [true, false, true], 'test' => [false, true, true], 'production' => [false, false, false],
+        nil => [false, false, false] }.each do |env, (dev, test, non_prod)|
+        with_env('RACK_ENV' => env) do
+          expect([described_class.development?, described_class.test?, described_class.non_production?])
+            .to eq([dev, test, non_prod])
+        end
+      end
     end
 
     it 'parses numeric settings with defaults', :aggregate_failures do

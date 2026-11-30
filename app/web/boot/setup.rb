@@ -32,7 +32,7 @@ module Html2rss
 
           # @return [void]
           def boot!
-            Boot.eager_load! unless EnvironmentValidator.development?
+            Boot.eager_load! unless RuntimeEnv.development?
             validate_environment!
             RuntimeEnv.capture!
             Sentry.configure!

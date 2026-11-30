@@ -31,12 +31,12 @@ RSpec.describe Html2rss::Web::Api::V1::Health do
       expect(Html2rss::Web::LocalConfig).to have_received(:load_snapshot)
     end
 
-    it 'reports the rack environment, defaulting to development', :aggregate_failures do
-      ClimateControl.modify('RACK_ENV' => 'production') do
-        expect(described_class.show(request_with(bearer)).dig(:data, :health, :environment)).to eq('production')
+    it 'reports the rack environment, defaulting to production', :aggregate_failures do
+      ClimateControl.modify('RACK_ENV' => 'development') do
+        expect(described_class.show(request_with(bearer)).dig(:data, :health, :environment)).to eq('development')
       end
       ClimateControl.modify('RACK_ENV' => nil) do
-        expect(described_class.show(request_with(bearer)).dig(:data, :health, :environment)).to eq('development')
+        expect(described_class.show(request_with(bearer)).dig(:data, :health, :environment)).to eq('production')
       end
     end
 
