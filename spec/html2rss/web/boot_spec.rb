@@ -8,6 +8,24 @@ RSpec.describe Html2rss::Web::Boot do
       expect(described_class.loader).to be_a(Zeitwerk::Loader)
       expect(described_class.loader).to equal(described_class.loader)
     end
+
+    context 'when no loader was built yet' do
+      let(:built) { instance_double(Zeitwerk::Loader) }
+      let!(:original) { described_class.instance_variable_get(:@loader) }
+
+      before do
+        described_class.instance_variable_set(:@loader, nil)
+        allow(described_class).to receive(:build_loader).and_return(built)
+      end
+
+      after { described_class.instance_variable_set(:@loader, original) }
+
+      it 'builds the loader once and memoizes it', :aggregate_failures do
+        expect(described_class.loader).to equal(built)
+        expect(described_class.loader).to equal(built)
+        expect(described_class).to have_received(:build_loader).once
+      end
+    end
   end
 
   describe '.setup!' do
@@ -29,6 +47,14 @@ RSpec.describe Html2rss::Web::Boot do
       expect(described_class.setup!).to equal(loader)
       expect(loader).to have_received(:setup)
       expect(loader).not_to have_received(:enable_reloading)
+    end
+
+    it 'loads the app version before setting up the loader' do
+      allow(described_class).to receive(:require_relative)
+
+      described_class.setup!
+
+      expect(described_class).to have_received(:require_relative).with('../../config/version')
     end
 
     it 'enables reloading when requested' do

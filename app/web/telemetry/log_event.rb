@@ -35,7 +35,7 @@ module Html2rss
         # @return [void]
         def warn_fallback(error, payload)
           sanitized = LogSanitizer.sanitize_details(payload)
-          Kernel.warn("Structured logging fallback: #{error.class}: #{error.message}")
+          Kernel.warn("Structured logging fallback: #{error.class}: #{error}")
           Kernel.warn("payload=#{sanitized}")
         end
       end

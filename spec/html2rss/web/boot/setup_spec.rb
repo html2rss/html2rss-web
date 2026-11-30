@@ -91,20 +91,27 @@ RSpec.describe Html2rss::Web::Boot::Setup do
     context 'with a captured boot log' do
       include_context 'with captured boot log'
 
-      it 'logs the exact boot failure payload and then the ready line payload', :aggregate_failures do
-        failure = Class.new(StandardError)
-        stub_const('BootBoom', failure)
-        allow(described_class).to receive(:boot!).and_raise(failure, 'oops')
-        expect { described_class.call! }.to raise_error(failure)
+      let(:troubleshooting) { 'https://html2rss.github.io/troubleshooting/troubleshooting/' }
+
+      it 'logs the exact boot failure payload', :aggregate_failures do
+        stub_const('BootBoom', Class.new(StandardError))
+        allow(described_class).to receive(:boot!).and_raise(BootBoom, 'oops')
+        expect { described_class.call! }.to raise_error(BootBoom)
+
+        expect(severities).to eq(%w[ERROR])
+        expect(lines).to eq(
+          [{ component: 'boot', event_name: 'app.boot_failed', docs_url: troubleshooting, error_class: 'BootBoom',
+             message: "html2rss-web failed to start (BootBoom). Troubleshooting: #{troubleshooting}" }]
+        )
+      end
+
+      it 'logs the exact ready line payload', :aggregate_failures do
         allow(described_class).to receive(:boot!)
         described_class.call!
 
-        troubleshooting = 'https://html2rss.github.io/troubleshooting/troubleshooting/'
-        expect(severities).to eq(%w[ERROR INFO])
+        expect(severities).to eq(%w[INFO])
         expect(lines).to eq(
-          [{ component: 'boot', event_name: 'app.boot_failed', docs_url: troubleshooting, error_class: 'BootBoom',
-             message: "html2rss-web failed to start (BootBoom). Troubleshooting: #{troubleshooting}" },
-           { component: 'boot', event_name: 'app.docs', docs_url: 'https://html2rss.github.io',
+          [{ component: 'boot', event_name: 'app.docs', docs_url: 'https://html2rss.github.io',
              message: 'html2rss-web is ready. Documentation and setup help: https://html2rss.github.io' }]
         )
       end
@@ -209,7 +216,9 @@ RSpec.describe Html2rss::Web::Boot::Setup do
   end
 
   describe '.configure_gem_defaults!' do
-    let(:gem_config) { Struct.new(:headers, :stylesheets, :logger_formatter).new({ 'X-Old' => '1' }, [{ href: '/old.css' }]) }
+    let(:gem_config) do
+      Struct.new(:headers, :stylesheets, :logger_formatter).new({ 'X-Old' => '1' }, [{ href: '/old.css' }])
+    end
     let(:formatter) { proc {} }
 
     before do
@@ -229,15 +238,15 @@ RSpec.describe Html2rss::Web::Boot::Setup do
     end
 
     [{}, { headers: nil, stylesheets: nil }].each do |global|
-    it "leaves headers and stylesheets untouched when global config is #{global}", :aggregate_failures do
-      allow(Html2rss::Web::LocalConfig).to receive(:global).and_return(global)
+      it "leaves headers and stylesheets untouched when global config is #{global}", :aggregate_failures do
+        allow(Html2rss::Web::LocalConfig).to receive(:global).and_return(global)
 
-      described_class.send(:configure_gem_defaults!)
+        described_class.send(:configure_gem_defaults!)
 
-      expect(gem_config.headers).to eq({ 'X-Old' => '1' })
-      expect(gem_config.stylesheets).to eq([{ href: '/old.css' }])
-      expect(gem_config.logger_formatter).to equal(formatter)
-    end
+        expect(gem_config.headers).to eq({ 'X-Old' => '1' })
+        expect(gem_config.stylesheets).to eq([{ href: '/old.css' }])
+        expect(gem_config.logger_formatter).to equal(formatter)
+      end
     end
   end
 

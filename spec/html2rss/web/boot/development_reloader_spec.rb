@@ -89,18 +89,12 @@ RSpec.describe Html2rss::Web::Boot::DevelopmentReloader do
   end
 
   describe '#current_mtime' do
-    it 'returns the newest mtime of existing watched files, skipping missing paths and directories', :aggregate_failures do
+    it 'returns the newest mtime of existing watched files, skipping missing paths and directories' do
       Dir.mktmpdir do |dir|
-        old = File.join(dir, 'old.rb')
-        new = File.join(dir, 'new.rb')
-        File.write(old, '')
-        File.write(new, '')
-        older = File.join(dir, 'older.rb')
-        File.write(older, '')
-        File.utime(Time.utc(2025, 1, 1), Time.utc(2025, 1, 1), older)
-        File.utime(Time.utc(2026, 1, 1), Time.utc(2026, 1, 1), old)
-        File.utime(Time.utc(2026, 2, 1), Time.utc(2026, 2, 1), new)
-        allow(instance).to receive(:watched_files).and_return([old, new, older, File.join(dir, 'missing.rb'), dir])
+        paths = { 'old.rb' => Time.utc(2026, 1, 1), 'new.rb' => Time.utc(2026, 2, 1),
+                  'older.rb' => Time.utc(2025, 1, 1) }
+        files = paths.map { |name, time| File.join(dir, name).tap { File.write(it, '') && File.utime(time, time, it) } }
+        allow(instance).to receive(:watched_files).and_return(files + [File.join(dir, 'missing.rb'), dir])
 
         expect(instance.send(:current_mtime)).to eq(Time.utc(2026, 2, 1))
       end

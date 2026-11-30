@@ -79,7 +79,8 @@ RSpec.describe Html2rss::Web::Boot::Sentry do
   end
 
   describe '.configure?' do
-    [[true, false, true], [true, true, false], [false, false, false], [false, true, false]].each do |enabled, ready, want|
+    [[true, false, true], [true, true, false], [false, false, false],
+     [false, true, false]].each do |enabled, ready, want|
       it "is #{want} when enabled=#{enabled} and initialized=#{ready}" do
         allow(Html2rss::Web::RuntimeEnv).to receive(:sentry_enabled?).and_return(enabled)
         allow(described_class).to receive(:sentry_initialized?).and_return(ready)

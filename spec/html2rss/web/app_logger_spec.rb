@@ -190,29 +190,16 @@ RSpec.describe Html2rss::Web::AppLogger do
 
   describe '.build_logger' do
     it 'turns on sync for the stdout device' do
-      device = Class.new do
-        attr_accessor :sync
+      allow($stdout).to receive(:sync=)
 
-        def write(*) = nil
-        def close = nil
-      end.new
-      original = $stdout
-      $stdout = device
       described_class.send(:build_logger)
 
-      expect(device.sync).to be(true)
-    ensure
-      $stdout = original
+      expect($stdout).to have_received(:sync=).with(true)
     end
 
     it 'writes JSON lines to the current $stdout' do
-      original = $stdout
-      $stdout = io
-      described_class.send(:build_logger).info('hi')
-
-      expect(JSON.parse(io.string)).to include('message' => 'hi', 'level' => 'INFO')
-    ensure
-      $stdout = original
+      expect { described_class.send(:build_logger).info('hi') }
+        .to output(a_string_including('"message":"hi"', '"level":"INFO"')).to_stdout
     end
   end
 
