@@ -12,7 +12,7 @@ module Html2rss
           # @param url [String, nil]
           # @return [String, nil]
           def for(url)
-            Html2rss::Url.for_channel(url).channel_titleized
+            Url.for_channel(url).channel_titleized
           rescue StandardError
             nil
           end

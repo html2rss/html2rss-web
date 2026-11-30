@@ -26,4 +26,28 @@ RSpec.describe Html2rss::Web::Feeds::LastResults do
     expect(described_class['feed.id']).to eq(last)
     expect(last.to_h).to eq(state: 'ok', code: nil, at: '2026-08-29T12:00:00Z')
   end
+
+  it 'defaults the clock to the current UTC time', :aggregate_failures do
+    now = Time.new(2026, 8, 29, 14, 0, 0, '+02:00')
+    allow(Time).to receive(:now).and_return(now)
+
+    last = described_class.record('feed.id', ok_result)
+
+    expect(last.at).to eq(now)
+    expect(last.at).to be_utc
+  end
+
+  it 'keys feeds by their string name', :aggregate_failures do
+    last = described_class.record(:sym_feed, ok_result)
+
+    expect(described_class['sym_feed']).to eq(last)
+    expect(described_class[:sym_feed]).to eq(last)
+  end
+
+  it 'forgets recorded results on clear! and returns nil', :aggregate_failures do
+    described_class.record('feed.id', ok_result)
+
+    expect(described_class.clear!).to be_nil
+    expect(described_class['feed.id']).to eq(Html2rss::Web::Feeds::LastResult.unknown)
+  end
 end
