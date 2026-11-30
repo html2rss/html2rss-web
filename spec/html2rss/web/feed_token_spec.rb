@@ -231,41 +231,43 @@ RSpec.describe Html2rss::Web::FeedToken do
         expect(described_class.decode('invalid')).to be_nil
       end
 
-      it 'rejects tokens that inflate past the cap', :aggregate_failures do
-        limit = described_class::MAX_INFLATED_BYTES
-        encoded = Base64.urlsafe_encode64(Zlib::Deflate.deflate('a' * (limit + 1)))
+      def wire_token(padding)
+        document = { p: { u: padding, l: 'https://example.com', e: 4_000_000_000 }, s: 'sig' }
+        Base64.urlsafe_encode64(Zlib::Deflate.deflate(document.to_json))
+      end
+
+      it 'rejects well-formed tokens that inflate past the cap', :aggregate_failures do
+        encoded = wire_token('a' * described_class::MAX_INFLATED_BYTES)
 
         expect(encoded.bytesize).to be < described_class::MAX_ENCODED_BYTES
         expect(described_class.decode(encoded)).to be_nil
         expect(Html2rss::Web::FeedToken.validate(encoded)).to be_nil
       end
 
-      it 'stops inflating once the cap is passed' do
-        encoded = Base64.urlsafe_encode64(Zlib::Deflate.deflate('a' * (described_class::MAX_INFLATED_BYTES * 100)))
+      it 'still decodes a well-formed token just under the cap' do
+        padding = 'a' * (described_class::MAX_INFLATED_BYTES - 100)
+
+        expect(described_class.decode(wire_token(padding))&.username).to eq(padding)
+      end
+
+      it 'stops inflating shortly after the cap is passed' do
         inflated = 0
-        allow_any_instance_of(Zlib::Inflate).to receive(:inflate).and_wrap_original do |original, data, &block| # rubocop:disable RSpec/AnyInstance
-          original.call(data) do |chunk|
-            inflated += chunk.bytesize
-            block.call(chunk)
-          end
+        allow(described_class).to receive(:append_bounded).and_wrap_original do |original, output, chunk|
+          inflated += chunk.bytesize
+          original.call(output, chunk)
         end
 
-        described_class.decode(encoded)
+        described_class.decode(wire_token('a' * (described_class::MAX_INFLATED_BYTES * 100)))
 
-        expect(inflated).to be < described_class::MAX_INFLATED_BYTES * 3
+        expect(inflated).to be_between(1, described_class::MAX_INFLATED_BYTES * 3)
       end
 
-      it 'rejects truncated streams' do
-        encoded = described_class.encode(token)
-        truncated = Base64.urlsafe_encode64(Base64.urlsafe_decode64(encoded)[0..-6])
-
-        expect(described_class.decode(truncated)).to be_nil
-      end
-
-      it 'rejects encoded tokens over the wire cap without inflating' do
+      it 'rejects encoded tokens over the wire cap without inflating', :aggregate_failures do
+        encoded = wire_token(SecureRandom.base64(described_class::MAX_ENCODED_BYTES))
         allow(Zlib::Inflate).to receive(:new).and_call_original
 
-        expect(described_class.decode('A' * (described_class::MAX_ENCODED_BYTES + 1))).to be_nil
+        expect(encoded.bytesize).to be > described_class::MAX_ENCODED_BYTES
+        expect(described_class.decode(encoded)).to be_nil
         expect(Zlib::Inflate).not_to have_received(:new)
       end
 

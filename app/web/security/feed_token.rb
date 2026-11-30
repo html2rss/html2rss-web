@@ -59,8 +59,9 @@ module Html2rss
       # zlib + URL-safe Base64 codec for feed-token wire payloads.
       module Codec
         # Largest inflated wire document accepted. Sized from the largest legitimate token: a URL of
-        # UrlValidator::MAX_URL_LENGTH characters (up to 4 UTF-8 bytes each), a 100-character username,
-        # a 50-character strategy, a 64-character signature and the JSON framing total about 8.6 KB.
+        # UrlValidator::MAX_URL_LENGTH characters (JSON escapes a control character as \u00XX, 6 bytes, the
+        # widest case), a 100-character username, a 50-character strategy, a 64-character signature and
+        # the JSON framing total about 13 KB.
         MAX_INFLATED_BYTES = 16_384
 
         # Largest encoded token accepted: base64 of MAX_INFLATED_BYTES plus deflate framing slack.
