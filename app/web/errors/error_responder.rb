@@ -44,7 +44,7 @@ module Html2rss
           case request.env[RequestTarget::ENV_KEY]
           in RequestTarget::FEED then false
           in RequestTarget::API then true
-          else request.path.to_s.start_with?(API_ROOT_PATH)
+          else request.path.start_with?(API_ROOT_PATH)
           end
         end
 
