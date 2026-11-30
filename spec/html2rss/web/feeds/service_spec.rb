@@ -205,6 +205,100 @@ RSpec.describe Html2rss::Web::Feeds::Service do
     )
   end
 
+  context 'when pinning result contracts' do
+    let(:feed_result) { instance_double(Html2rss::FeedResult, empty?: false, channel_title: nil) }
+
+    def stub_feed_result(&)
+      allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input, &)
+    end
+
+    it 'expires cached results after the source ttl', :aggregate_failures do
+      now = Time.now
+      allow(Time).to receive(:now).and_return(now)
+      stub_feed_result.and_return(feed_result)
+      described_class.call(resolved_source)
+      allow(Time).to receive(:now).and_return(now + 899)
+      described_class.call(resolved_source)
+
+      expect(Html2rss).to have_received(:feed_result).once
+
+      allow(Time).to receive(:now).and_return(now + 901)
+      described_class.call(resolved_source)
+
+      expect(Html2rss).to have_received(:feed_result).twice
+    end
+
+    it 'keeps the cache key and ttl on empty results', :aggregate_failures do
+      stub_feed_result.and_return(instance_double(Html2rss::FeedResult, empty?: true, channel_title: nil))
+
+      expect(result).to have_attributes(status: :empty, cache_key: 'feed_result:example-feed:abc123', ttl_seconds: 900)
+    end
+
+    it 'keeps the cache key, error class and diagnostics on failures', :aggregate_failures do
+      stub_feed_result.and_raise(ArgumentError, 'boom')
+
+      expect(result).to have_attributes(
+        status: :error, cache_key: 'feed_result:example-feed:abc123', error_class: 'ArgumentError',
+        error_message: 'boom', diagnostics: Html2rss::Web::ErrorClassifier::Diagnostics.empty, payload: nil,
+        empty_reason: nil
+      )
+    end
+
+    it 'renders client-error decisions as empty with payload, reason, error class and cache key', :aggregate_failures do
+      stub_feed_result.and_raise(Html2rss::RequestService::BlockedSurfaceDetected, 'blocked')
+
+      expect(result).to have_attributes(
+        status: :empty, empty_reason: 'blocked_surface', error_class: 'Html2rss::RequestService::BlockedSurfaceDetected',
+        cache_key: 'feed_result:example-feed:abc123', error_message: 'blocked'
+      )
+      expect(result.payload).to have_attributes(feed: nil, url: 'https://example.com/articles')
+    end
+
+    it 'treats decisions below status 500 as empty and 500 and above as errors', :aggregate_failures do
+      stub_feed_result.and_raise(StandardError, 'x')
+      [[499, :empty], [500, :error]].each do |status, expected|
+        Html2rss::Web::Feeds::Cache.clear!
+        decision = Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY.with(status:)
+        allow(Html2rss::Web::ErrorClassifier).to receive(:classify).and_return(decision)
+
+        expect(described_class.call(resolved_source).status).to eq(expected)
+      end
+    end
+
+    it 'does not record token sources even when directory params match', :aggregate_failures do
+      stub_feed_result.and_return(feed_result)
+      defaults = { 'id' => 'a' }
+      token = Html2rss::Web::Feeds::Contracts::ResolvedSource.new(
+        **resolved_source.to_h, source_kind: :token, directory_defaults: defaults, request_params: defaults
+      )
+      described_class.call(token)
+
+      expect(Html2rss::Web::Feeds::LastResults['example.com/articles']).to eq(Html2rss::Web::Feeds::LastResult.unknown)
+    end
+
+    it 'records static sources whose params match non-empty directory defaults' do
+      stub_feed_result.and_return(feed_result)
+      static = Html2rss::Web::Feeds::Contracts::ResolvedSource.new(
+        **resolved_source.to_h, directory_defaults: { 'id' => 'a' }, request_params: { 'id' => 'a' }
+      )
+      described_class.call(static)
+
+      expect(Html2rss::Web::Feeds::LastResults['example.com/articles'].state).to eq(:ok)
+    end
+
+    it 'stringifies a non-string source url for the fallback site title', :aggregate_failures do
+      url = Html2rss::Url.for_channel('https://example.com/articles')
+      source = Html2rss::Web::Feeds::Contracts::ResolvedSource.new(**resolved_source.to_h, url:)
+      allow(Html2rss::Web::Feeds::ChannelTitle).to receive(:for).with(url).and_return(nil)
+      allow(Html2rss).to receive(:feed_result).with(source.generator_input).and_return(feed_result)
+
+      title = described_class.call(source).payload.site_title
+
+      expect(title).to be_a(String)
+      expect(title).to eq(url.to_s)
+    end
+  end
+
   context 'when auto fallback exhausts without feed items' do
     let(:exhausted_attempts) do
       [

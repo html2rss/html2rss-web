@@ -23,17 +23,11 @@ module Html2rss
         class InFlight
           def initialize
             @notification = Async::Notification.new
-            @completed = false
-            @result = nil
-            @error = nil
           end
 
           # @return [Object]
           def wait
-            return @result if @completed && !@error
-            raise @error if @completed && @error
-
-            @notification.wait
+            @notification.wait unless @completed
             raise @error if @error
 
             @result
@@ -44,7 +38,7 @@ module Html2rss
           def success!(result)
             @result = result
             @completed = true
-            @notification.signal(result)
+            @notification.signal
           end
 
           # @param error [Exception]
@@ -52,7 +46,7 @@ module Html2rss
           def failure!(error)
             @error = error
             @completed = true
-            @notification.signal(error)
+            @notification.signal
           end
         end
         private_constant :InFlight
@@ -78,7 +72,9 @@ module Html2rss
           def fetch(key, ttl_seconds:, cacheable: true, &)
             entry = ENTRIES[key]
             return entry.result if fresh?(entry)
-            return IN_FLIGHT[key].wait if IN_FLIGHT.key?(key)
+
+            job = IN_FLIGHT[key]
+            return job.wait if job
 
             execute_fetch(key, ttl_seconds, cacheable, &)
           end
@@ -141,9 +137,7 @@ module Html2rss
           end
 
           def prune_excess(max)
-            excess = ENTRIES.size - (max * 0.9).to_i
-            return if excess <= 0
-
+            excess = [ENTRIES.size - (max * 9 / 10), 0].max
             entries_by_expiration.first(excess).each { |pair| ENTRIES.delete(pair.first) }
           end
 
@@ -163,13 +157,14 @@ module Html2rss
           # @param ttl_seconds [Integer]
           # @return [Integer]
           def normalize_ttl(ttl_seconds)
-            ttl_seconds.to_i.positive? ? ttl_seconds.to_i : DEFAULT_TTL_SECONDS
+            seconds = ttl_seconds.to_i
+            seconds.positive? ? seconds : DEFAULT_TTL_SECONDS
           end
 
           # @param key [String]
           # @return [String]
           def key_hash(key)
-            Digest::SHA256.hexdigest(key)[0..11]
+            Digest::SHA256.hexdigest(key)[0, 12]
           end
         end
       end

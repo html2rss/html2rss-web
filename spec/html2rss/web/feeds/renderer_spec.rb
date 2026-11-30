@@ -65,6 +65,17 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
     )
   end
 
+  def error_result(**attrs)
+    Html2rss::Web::Feeds::Contracts::RenderResult.new(
+      status: :error,
+      payload: nil,
+      ttl_seconds: 0,
+      cache_key: 'key',
+      decision: Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR,
+      **attrs
+    )
+  end
+
   def render_body(result, path:, accept: nil)
     request = rack_request(path: path, accept: accept)
     response = Rack::Response.new
@@ -180,6 +191,58 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
 
       expect(JSON.parse(body)['version']).to eq('https://jsonfeed.org/version/1.1')
     end
+
+    it 'labels JSON Feed responses with the JSON Feed content type' do
+      response = Rack::Response.new
+      described_class.render(ok_result, response:, request: rack_request(path: '/feed.json'))
+
+      expect(response['Content-Type']).to eq('application/feed+json')
+    end
+
+    it 'renders plain-text, accept-only varying envelopes for empty and error results', :aggregate_failures do
+      [empty_result, error_result].each do |result|
+        response = Rack::Response.new
+        described_class.render(result, response:, request:)
+
+        expect(response['Content-Type']).to eq('text/plain; charset=utf-8')
+        expect(response['Vary']).to eq('Accept')
+        expect(response['Link']).to be_nil
+      end
+    end
+
+    it 'renders the failure prefix and client message for error results', :aggregate_failures do
+      response = Rack::Response.new
+      body = described_class.render(error_result, response:, request:)
+
+      expect(body).to eq('Failed to generate feed: Internal Server Error')
+      expect(response.status).to eq(500)
+    end
+
+    it 'strips control characters and surrounding whitespace from empty-result bodies' do
+      decision = Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY.with(message: " bad\x00\x01 msg\x0B\x1F ")
+
+      expect(render_body(empty_result.with(decision:), path: '/feed.xml')).to eq('bad msg')
+    end
+
+    it 'omits diagnostic headers when no telemetry exists', :aggregate_failures do
+      [ok_result, empty_result, error_result].each do |result|
+        response = Rack::Response.new
+        described_class.render(result, response:, request:)
+
+        expect(response.headers.keys.grep(/X-Html2rss/)).to be_empty
+      end
+    end
+
+    it 'falls back to result diagnostics when the feed status lacks attempts', :aggregate_failures do
+      allow(mock_feed_result).to receive(:status).and_return(instance_double(Html2rss::Status, selected_strategy: nil))
+      diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.new(render_ms: 0, request_id: 'rid-1')
+      response = Rack::Response.new
+      described_class.render(ok_result.with(diagnostics:), response:, request:)
+
+      expect(response['X-Html2rss-Render-Ms']).to eq('0')
+      expect(response['X-Html2rss-Request-Id']).to eq('rid-1')
+      expect(response['X-Html2rss-Strategy']).to be_nil
+    end
   end
 
   describe '.render_error' do
@@ -192,6 +255,108 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
       expect(response['Content-Type']).to eq('text/plain; charset=utf-8')
       expect(response['Cache-Control']).to eq('private,max-age=0,no-cache,no-store,must-revalidate')
       expect(response['Expires']).to eq('0')
+    end
+
+    it 'strips control characters from the message' do
+      expect(described_class.render_error("\x00bad\x01 msg\x1F ", response:)).to eq('Failed to generate feed: bad msg')
+    end
+  end
+
+  describe '.vary (private)' do
+    let(:response) { Rack::Response.new }
+
+    it 'sets the fields when no Vary header exists' do
+      described_class.send(:vary, response, 'Accept', 'Host')
+
+      expect(response['Vary']).to eq('Accept, Host')
+    end
+
+    it 'merges with and deduplicates an existing Vary header', :aggregate_failures do
+      response['Vary'] = ' Origin ,Accept,, '
+      described_class.send(:vary, response, 'Accept', 'Host')
+
+      expect(response['Vary']).to eq('Origin, Accept, Host')
+    end
+  end
+
+  describe '.expires (private)' do
+    let(:response) { Rack::Response.new }
+    let(:now) { Time.utc(2026, 8, 29, 12) }
+
+    before { allow(Time).to receive(:now).and_return(now) }
+
+    it 'sets Expires and max-age relative to now', :aggregate_failures do
+      described_class.send(:expires, response, 1)
+
+      expect(response['Expires']).to eq((now + 1).httpdate)
+      expect(response['Cache-Control']).to eq('max-age=1')
+    end
+
+    it 'appends the cache-control directive when given' do
+      described_class.send(:expires, response, 300, cache_control: 'public')
+
+      expect(response['Cache-Control']).to eq('max-age=300,public')
+    end
+
+    it 'disables caching for zero or negative lifetimes', :aggregate_failures do
+      [0, -1].each do |seconds|
+        response = Rack::Response.new
+        described_class.send(:expires, response, seconds, cache_control: 'public')
+
+        expect(response['Expires']).to eq('0')
+        expect(response['Cache-Control']).to eq('private,max-age=0,no-cache,no-store,must-revalidate')
+      end
+    end
+  end
+
+  describe '.plain_response? (private)' do
+    it 'is true for empty and error results only', :aggregate_failures do
+      expect(described_class.send(:plain_response?, empty_result)).to be(true)
+      expect(described_class.send(:plain_response?, error_result)).to be(true)
+      expect(described_class.send(:plain_response?, ok_result)).to be(false)
+    end
+  end
+
+  describe '.set_header_if_present (private)' do
+    let(:response) { Rack::Response.new }
+
+    it 'writes stringified values, including zero', :aggregate_failures do
+      described_class.send(:set_header_if_present, response, 'X-A', 0)
+      described_class.send(:set_header_if_present, response, 'X-B', 'v')
+
+      expect(response['X-A']).to eq('0')
+      expect(response['X-B']).to eq('v')
+    end
+
+    it 'skips nil values' do
+      described_class.send(:set_header_if_present, response, 'X-A', nil)
+
+      expect(response.headers).not_to have_key('X-A')
+    end
+  end
+
+  describe '.apply_strategy_header (private)' do
+    let(:response) { Rack::Response.new }
+
+    it 'writes the selected strategy', :aggregate_failures do
+      status = instance_double(Html2rss::Status, selected_strategy: :faraday)
+      described_class.send(:apply_strategy_header, response, status)
+
+      expect(response['X-Html2rss-Strategy']).to eq('faraday')
+    end
+
+    it 'skips a missing status or strategy', :aggregate_failures do
+      described_class.send(:apply_strategy_header, response, nil)
+      described_class.send(:apply_strategy_header, response, instance_double(Html2rss::Status, selected_strategy: nil))
+
+      expect(response.headers).not_to have_key('X-Html2rss-Strategy')
+    end
+  end
+
+  describe '.plain_text_body (private)' do
+    it 'removes control characters except tab and newline, then trims', :aggregate_failures do
+      expect(described_class.send(:plain_text_body, " \x00a\x01b\x08\x0B\x0C\x0E\x1Fc\td\n ")).to eq("abc\td")
+      expect(described_class.send(:plain_text_body, nil)).to eq('')
     end
   end
   # rubocop:enable RSpec/ExampleLength

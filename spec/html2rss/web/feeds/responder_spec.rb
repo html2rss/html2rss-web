@@ -342,6 +342,131 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
     end
   end
 
+  context 'when the request fails before rendering' do
+    let(:attempts) { [{ strategy: :default, items_count: 0, error_class: 'Timeout::Error' }] }
+    let(:decided) do
+      Html2rss::Web::ErrorClassifier::DecidedError.new(
+        Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE,
+        diagnostics: Html2rss::Web::ErrorClassifier::Diagnostics.from_attempts(attempts)
+      )
+    end
+
+    before { allow(Html2rss::Web::Feeds::Service).to receive(:call).and_raise(decided) }
+
+    it 'emits the decision, error and diagnostics for static feeds', :aggregate_failures do
+      expect do
+        described_class.call(request: request_for(path: '/example', accept: '*/*'),
+                             target_kind: :static, identifier: 'example')
+      end.to raise_error(decided)
+
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(
+        event_name: 'feed.render', outcome: 'failure', level: :warn,
+        details: include(
+          error_code: 'BLOCKED_SURFACE', error_class: 'Html2rss::Web::ErrorClassifier::DecidedError',
+          error_message: decided.message, cacheable: true, strategy_attempts: attempts, feed_name: 'example'
+        )
+      )
+    end
+
+    it 'omits feed_name for token feeds', :aggregate_failures do
+      expect do
+        described_class.call(request: request_for(path: '/t', accept: '*/*'),
+                             target_kind: :token, identifier: 'not-a-valid-token')
+      end.to raise_error(StandardError)
+
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(
+        hash_including(outcome: 'failure', details: satisfy { |details|
+          details[:error_code] && !details.key?(:feed_name)
+        })
+      )
+    end
+  end
+
+  context 'with the empty_reason_for helper' do
+    def empty_with(reason)
+      result.with(status: :empty, decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY, empty_reason: reason)
+    end
+
+    it 'returns the reason' do
+      expect(described_class.send(:empty_reason_for, empty_with('feed_empty'))).to eq('feed_empty')
+    end
+
+    it 'rejects missing or blank reasons', :aggregate_failures do
+      [nil, ''].each do |reason|
+        expect { described_class.send(:empty_reason_for, empty_with(reason)) }
+          .to raise_error(ArgumentError, 'empty RenderResult requires empty_reason')
+      end
+    end
+  end
+
+  context 'with the failure_details helper' do
+    it 'drops nil values', :aggregate_failures do
+      details = described_class.send(
+        :failure_details,
+        error_code: 'X', error_class: nil, error_message: nil, cacheable: false,
+        diagnostics: Html2rss::Web::ErrorClassifier::Diagnostics.empty
+      )
+
+      expect(details).to eq(error_code: 'X', cacheable: false)
+    end
+  end
+
+  context 'with the failure_details_for helper' do
+    let(:failed) do
+      result.with(status: :error, decision: Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR,
+                  error_class: 'Foo::Bar', error_message: 'internal detail')
+    end
+
+    it 'projects the decision, error class and internal message', :aggregate_failures do
+      expect(described_class.send(:failure_details_for, failed)).to eq(
+        error_code: 'INTERNAL_SERVER_ERROR', error_class: 'Foo::Bar',
+        error_message: 'internal detail', cacheable: false
+      )
+    end
+
+    it 'falls back to the client message without an internal message' do
+      details = described_class.send(:failure_details_for, failed.with(error_message: nil, error_class: nil))
+
+      expect(details).to eq(error_code: 'INTERNAL_SERVER_ERROR', error_message: 'Internal Server Error',
+                            cacheable: false)
+    end
+  end
+
+  context 'with the feed_status_details helper' do
+    def with_feed(feed)
+      result.with(payload: Html2rss::Web::Feeds::Contracts::RenderPayload.new(feed:, site_title: 'x', url: 'u'))
+    end
+
+    it 'is empty without a payload, feed or feed status', :aggregate_failures do
+      expect(described_class.send(:feed_status_details, result)).to eq({})
+      expect(described_class.send(:feed_status_details, with_feed(nil))).to eq({})
+      expect(described_class.send(:feed_status_details, with_feed(Object.new))).to eq({})
+    end
+  end
+
+  context 'with the render_details helper' do
+    let(:source) do
+      Html2rss::Web::Feeds::Contracts::ResolvedSource.new(
+        source_kind: :static, cache_identity: 'c', generator_input: {}, ttl_seconds: 1,
+        url: 'https://example.com', strategy: nil, feed_name: nil, directory_defaults: {}, request_params: {}
+      )
+    end
+
+    it 'includes url and extras only for token feeds without a strategy' do
+      expect(described_class.send(:render_details, source, 'id', :token, cache: 'miss'))
+        .to eq(url: 'https://example.com', cache: 'miss')
+    end
+
+    it 'adds strategy and, for static feeds, the feed name', :aggregate_failures do
+      with_strategy = source.with(strategy: :default)
+
+      expect(described_class.send(:render_details, with_strategy, 'id', :static, cache: 'hit'))
+        .to eq(url: 'https://example.com', cache: 'hit', strategy: :default, feed_name: 'id')
+      expect(described_class.send(:render_details, with_strategy, 'id', :token))
+        .to eq(url: 'https://example.com', strategy: :default)
+    end
+  end
+
   private
 
   # @param path [String]

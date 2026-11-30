@@ -20,7 +20,7 @@ module Html2rss
           def match?(defaults, params)
             default_bag = normalize_bag(defaults)
             param_bag = normalize_bag(params)
-            param_bag.all? { |key, value| default_bag.key?(key) && default_bag[key] == value }
+            param_bag.all? { |key, value| default_bag[key] == value }
           end
 
           private
@@ -29,7 +29,7 @@ module Html2rss
           # @return [Hash{String => String}]
           def normalize_bag(bag)
             bag.to_h.each_with_object({}) do |(key, value), out|
-              out[key.to_s] = value.nil? ? '' : value.to_s
+              out[key.to_s] = value.to_s
             end
           end
         end

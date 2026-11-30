@@ -86,14 +86,10 @@ module Html2rss
           def failure_result(error, resolved_source, cache_key)
             decision = ErrorClassifier.classify(error)
             empty = decision.status < 500
-            render_result(
-              empty ? :empty : :error, resolved_source, cache_key,
-              decision:,
-              diagnostics: ErrorClassifier::Diagnostics.from_error(error),
-              error_message: error.message,
-              error_class: error.class.name,
-              **(empty ? { payload: payload_for(resolved_source), empty_reason: decision.empty_reason } : {})
-            )
+            fields = { decision:, error_message: error.message, error_class: error.class.name,
+                       diagnostics: ErrorClassifier::Diagnostics.from_error(error) }
+            fields = fields.merge(payload: payload_for(resolved_source), empty_reason: decision.empty_reason) if empty
+            render_result(empty ? :empty : :error, resolved_source, cache_key, **fields)
           end
 
           # @param status [Symbol]
@@ -121,7 +117,7 @@ module Html2rss
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           # @param feed_result [Html2rss::FeedResult, nil]
           # @return [String]
-          def site_title_for(resolved_source, feed_result: nil)
+          def site_title_for(resolved_source, feed_result:)
             channel_title = feed_result&.channel_title
             return channel_title unless channel_title.to_s.empty?
 

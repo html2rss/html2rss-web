@@ -26,9 +26,7 @@ module Html2rss
           # @param clock [Proc] injectible clock returning a {Time}
           # @return [Html2rss::Web::Feeds::LastResult]
           def record(feed_name, render_result, clock: -> { Time.now.utc })
-            last = LastResult.from_render_result(render_result, at: clock.call)
-            entries[feed_name.to_s] = last
-            last
+            entries[feed_name.to_s] = LastResult.from_render_result(render_result, at: clock.call)
           end
 
           ##
