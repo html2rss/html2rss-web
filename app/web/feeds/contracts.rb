@@ -64,7 +64,7 @@ module Html2rss
         # +diagnostics+ owns strategy attempts / transport telemetry.
         # +error_message+ is internal observability only.
         RenderResult = Data.define(:status, :payload, :ttl_seconds, :cache_key, :decision, :error_message,
-                                   :error_class, :empty_reason, :diagnostics, :cache_hit) do
+                                   :error_class, :empty_reason, :diagnostics, :cache_status) do
           # Optional fields default when absent; non-ok status requires +decision+.
           #
           # @param payload [RenderPayload, nil]
@@ -73,10 +73,10 @@ module Html2rss
           # @param error_class [String, nil]
           # @param empty_reason [String, nil]
           # @param diagnostics [ErrorClassifier::Diagnostics]
-          # @param cache_hit [Boolean]
+          # @param cache_status [Symbol] +:miss+ (default) or +:hit+
           # @raise [ArgumentError] when a non-ok result has no decision
           def initialize(payload: nil, decision: nil, error_message: nil, error_class: nil, empty_reason: nil, # rubocop:disable Metrics/ParameterLists
-                         diagnostics: ErrorClassifier::Diagnostics.empty, cache_hit: false, **)
+                         diagnostics: ErrorClassifier::Diagnostics.empty, cache_status: :miss, **)
             super
             raise ArgumentError, 'non-ok RenderResult requires decision' unless status == :ok || decision
           end
@@ -89,6 +89,11 @@ module Html2rss
 
           # @return [Boolean]
           def cacheable? = decision.nil? || decision.cacheable
+
+          # Gem scrape status of the rendered feed, when a feed is present.
+          #
+          # @return [Html2rss::Status, nil]
+          def scraper_status = payload&.feed&.status
         end
       end
     end

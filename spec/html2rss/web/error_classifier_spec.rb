@@ -12,9 +12,9 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
 
     it 'finds special gem errors anywhere in the cause chain', :aggregate_failures do
       {
-        Html2rss::RequestService::BlockedSurfaceDetected => described_class::BLOCKED_SURFACE,
-        Html2rss::RequestService::BotasaurusConnectionFailed => described_class::SCRAPER_UNAVAILABLE,
-        Html2rss::RequestService::PrivateNetworkDenied => described_class::PRIVATE_NETWORK_DENIED
+        Html2rss::RequestService::BlockedSurfaceDetected => described_class::Decisions::BLOCKED_SURFACE,
+        Html2rss::RequestService::BotasaurusConnectionFailed => described_class::Decisions::SCRAPER_UNAVAILABLE,
+        Html2rss::RequestService::PrivateNetworkDenied => described_class::Decisions::PRIVATE_NETWORK_DENIED
       }.each do |klass, decision|
         wrapped = with_cause(StandardError.new('wrapper'), klass.new('inner'))
 
@@ -27,18 +27,18 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       timed_out = Html2rss::RequestService::RequestTimedOut.new('t', timeout_phase: 'queue')
 
       expect(described_class.classify(with_cause(StandardError.new('w'), empty)))
-        .to eq(described_class::EXTRACTION_EMPTY_UNCACHEABLE)
+        .to eq(described_class::Decisions::EXTRACTION_EMPTY_UNCACHEABLE)
       expect(described_class.classify(with_cause(StandardError.new('w'), timed_out)))
-        .to eq(described_class::SERVICE_UNAVAILABLE)
+        .to eq(described_class::Decisions::SERVICE_UNAVAILABLE)
     end
 
     it 'marks shell surfaces uncacheable and other empty surfaces cacheable', :aggregate_failures do
       %i[app_shell high_entropy_surface].each do |category|
         error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: category)
-        expect(described_class.classify(error)).to eq(described_class::EXTRACTION_EMPTY_UNCACHEABLE)
+        expect(described_class.classify(error)).to eq(described_class::Decisions::EXTRACTION_EMPTY_UNCACHEABLE)
       end
       other = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :listing)
-      expect(described_class.classify(other)).to eq(described_class::EXTRACTION_EMPTY)
+      expect(described_class.classify(other)).to eq(described_class::Decisions::EXTRACTION_EMPTY)
     end
 
     it 'reports generic HttpErrors as network failures only with a transport error in the chain', :aggregate_failures do
@@ -65,16 +65,16 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
     end
 
     it 'returns a carried Decision without remapping' do
-      decided = described_class::DecidedError.new(described_class::BLOCKED_SURFACE)
+      decided = described_class::DecidedError.new(described_class::Decisions::BLOCKED_SURFACE)
 
-      expect(described_class.classify(decided)).to eq(described_class::BLOCKED_SURFACE)
+      expect(described_class.classify(decided)).to eq(described_class::Decisions::BLOCKED_SURFACE)
     end
 
     it 'carries diagnostics on DecidedError', :aggregate_failures do
       diagnostics = described_class::Diagnostics.from_attempts(
         [{ strategy: :default, items_count: 0, error_class: nil }]
       )
-      decided = described_class::DecidedError.new(described_class::BLOCKED_SURFACE, diagnostics:)
+      decided = described_class::DecidedError.new(described_class::Decisions::BLOCKED_SURFACE, diagnostics:)
 
       expect(decided.diagnostics).to eq(diagnostics)
       expect(described_class::Diagnostics.from_error(decided)).to eq(diagnostics)
@@ -82,32 +82,32 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
 
     it 'returns the extraction-empty decision for NoFeedItemsExtracted' do
       expect(described_class.classify(Html2rss::NoFeedItemsExtracted.new(attempts: []))).to eq(
-        described_class::EXTRACTION_EMPTY
+        described_class::Decisions::EXTRACTION_EMPTY
       )
     end
 
     it 'keeps listing NoFeedItemsExtracted cacheable EXTRACTION_EMPTY' do
       error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :listing)
 
-      expect(described_class.classify(error)).to eq(described_class::EXTRACTION_EMPTY)
+      expect(described_class.classify(error)).to eq(described_class::Decisions::EXTRACTION_EMPTY)
     end
 
     it 'maps blocked_surface NoFeedItemsExtracted to BLOCKED_SURFACE' do
       error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :blocked_surface)
 
-      expect(described_class.classify(error)).to eq(described_class::BLOCKED_SURFACE)
+      expect(described_class.classify(error)).to eq(described_class::Decisions::BLOCKED_SURFACE)
     end
 
     it 'maps app_shell NoFeedItemsExtracted to uncacheable EXTRACTION_EMPTY' do
       error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :app_shell)
 
-      expect(described_class.classify(error)).to eq(described_class::EXTRACTION_EMPTY_UNCACHEABLE)
+      expect(described_class.classify(error)).to eq(described_class::Decisions::EXTRACTION_EMPTY_UNCACHEABLE)
     end
 
     it 'maps high_entropy_surface NoFeedItemsExtracted to uncacheable EXTRACTION_EMPTY' do
       error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :high_entropy_surface)
 
-      expect(described_class.classify(error)).to eq(described_class::EXTRACTION_EMPTY_UNCACHEABLE)
+      expect(described_class.classify(error)).to eq(described_class::Decisions::EXTRACTION_EMPTY_UNCACHEABLE)
     end
 
     it 'detects NoFeedItemsExtracted through Exception#cause' do
@@ -117,7 +117,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       allow(outer).to receive(:cause).and_return(wrapped)
       allow(wrapped).to receive(:cause).and_return(root)
 
-      expect(described_class.classify(outer)).to eq(described_class::EXTRACTION_EMPTY)
+      expect(described_class.classify(outer)).to eq(described_class::Decisions::EXTRACTION_EMPTY)
     end
 
     it 'ignores attempts payload when mapping HTTP semantics' do
@@ -138,18 +138,18 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
     it 'returns the blocked-surface decision for BlockedSurfaceDetected' do
       error = Html2rss::RequestService::BlockedSurfaceDetected.new('challenge')
 
-      expect(described_class.classify(error)).to eq(described_class::BLOCKED_SURFACE)
+      expect(described_class.classify(error)).to eq(described_class::Decisions::BLOCKED_SURFACE)
     end
 
     it 'exposes blocked-surface cache policy and empty reason', :aggregate_failures do
-      expect(described_class::BLOCKED_SURFACE.cacheable).to be(true)
-      expect(described_class::BLOCKED_SURFACE.empty_reason).to eq('blocked_surface')
+      expect(described_class::Decisions::BLOCKED_SURFACE.cacheable).to be(true)
+      expect(described_class::Decisions::BLOCKED_SURFACE.empty_reason).to eq('blocked_surface')
     end
 
     it 'classifies ConnectionFailed as internal network error', :aggregate_failures,
        if: Html2rss::RequestService.const_defined?(:ConnectionFailed, false) do
       expect(described_class.classify(Html2rss::RequestService::ConnectionFailed.new('refused'))).to eq(
-        described_class::INTERNAL_NETWORK_ERROR
+        described_class::Decisions::INTERNAL_NETWORK_ERROR
       )
       expect(described_class.classify(Html2rss::RequestService::ConnectionFailed.new('refused'))).to have_attributes(
         status: 500, kind: 'network', cacheable: false
@@ -157,44 +157,44 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
     end
 
     it 'uses one human sentence for classified user decisions', :aggregate_failures do
-      expect(described_class::BLOCKED_SURFACE.message).to eq(
+      expect(described_class::Decisions::BLOCKED_SURFACE.message).to eq(
         'This site blocked automated access. Try another URL or site.'
       )
-      expect(described_class::SCRAPER_UNAVAILABLE.message).to eq('Feed fetching is temporarily unavailable.')
-      expect(described_class::SERVICE_UNAVAILABLE.message).to eq(
+      expect(described_class::Decisions::SCRAPER_UNAVAILABLE.message).to eq('Feed fetching is temporarily unavailable.')
+      expect(described_class::Decisions::SERVICE_UNAVAILABLE.message).to eq(
         'The server is too busy or the request timed out.'
       )
-      expect(described_class::GATEWAY_TIMEOUT.message).to eq('The target website took too long to respond.')
+      expect(described_class::Decisions::GATEWAY_TIMEOUT.message).to eq('The target website took too long to respond.')
     end
 
     it 'returns the scraper-unavailable decision for BotasaurusConnectionFailed' do
       error = Html2rss::RequestService::BotasaurusConnectionFailed.new('connection refused')
 
-      expect(described_class.classify(error)).to eq(described_class::SCRAPER_UNAVAILABLE)
+      expect(described_class.classify(error)).to eq(described_class::Decisions::SCRAPER_UNAVAILABLE)
     end
 
     it 'returns gateway timeout for RequestTimedOut (Botasaurus/HTTPX wall-clock)' do
       error = Html2rss::RequestService::RequestTimedOut.new('Botasaurus scrape timed out')
 
-      expect(described_class.classify(error)).to eq(described_class::GATEWAY_TIMEOUT)
+      expect(described_class.classify(error)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
     end
 
     it 'returns gateway timeout for RequestTimedOut with timeout_phase work' do
       error = Html2rss::RequestService::RequestTimedOut.new('work timed out', timeout_phase: 'work')
 
-      expect(described_class.classify(error)).to eq(described_class::GATEWAY_TIMEOUT)
+      expect(described_class.classify(error)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
     end
 
     it 'returns service unavailable for RequestTimedOut with timeout_phase queue' do
       error = Html2rss::RequestService::RequestTimedOut.new('queued too long', timeout_phase: 'queue')
 
-      expect(described_class.classify(error)).to eq(described_class::SERVICE_UNAVAILABLE)
+      expect(described_class.classify(error)).to eq(described_class::Decisions::SERVICE_UNAVAILABLE)
     end
 
     it 'returns service unavailable for RequestTimedOut with timeout_phase boot' do
       error = Html2rss::RequestService::RequestTimedOut.new('browser boot timed out', timeout_phase: 'boot')
 
-      expect(described_class.classify(error)).to eq(described_class::SERVICE_UNAVAILABLE)
+      expect(described_class.classify(error)).to eq(described_class::Decisions::SERVICE_UNAVAILABLE)
     end
 
     it 'detects RequestTimedOut through Exception#cause' do
@@ -202,7 +202,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       wrapped = StandardError.new('wrapped')
       allow(wrapped).to receive(:cause).and_return(root)
 
-      expect(described_class.classify(wrapped)).to eq(described_class::GATEWAY_TIMEOUT)
+      expect(described_class.classify(wrapped)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
     end
 
     it 'maps queue timeout_phase through Exception#cause to service unavailable' do
@@ -210,11 +210,11 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       wrapped = StandardError.new('wrapped')
       allow(wrapped).to receive(:cause).and_return(root)
 
-      expect(described_class.classify(wrapped)).to eq(described_class::SERVICE_UNAVAILABLE)
+      expect(described_class.classify(wrapped)).to eq(described_class::Decisions::SERVICE_UNAVAILABLE)
     end
 
     it 'returns internal server error decision for unrelated errors' do
-      expect(described_class.classify(StandardError.new('boom'))).to eq(described_class::INTERNAL_SERVER_ERROR)
+      expect(described_class.classify(StandardError.new('boom'))).to eq(described_class::Decisions::INTERNAL_SERVER_ERROR)
     end
 
     it 'classifies UnauthorizedError' do
@@ -269,17 +269,17 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
     end
 
     it 'classifies timeout errors correctly', :aggregate_failures do
-      expect(described_class.classify(Async::TimeoutError.new)).to eq(described_class::GATEWAY_TIMEOUT)
-      expect(described_class.classify(Net::OpenTimeout.new('timeout'))).to eq(described_class::GATEWAY_TIMEOUT)
+      expect(described_class.classify(Async::TimeoutError.new)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
+      expect(described_class.classify(Net::OpenTimeout.new('timeout'))).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
       expect(described_class.classify(HTTPX::TimeoutError.new(5, 'timeout'))).to eq(
-        described_class::GATEWAY_TIMEOUT
+        described_class::Decisions::GATEWAY_TIMEOUT
       )
     end
 
     it 'returns the forbidden decision for PrivateNetworkDenied' do
       error = Html2rss::RequestService::PrivateNetworkDenied.new('private network blocked')
 
-      expect(described_class.classify(error)).to eq(described_class::PRIVATE_NETWORK_DENIED)
+      expect(described_class.classify(error)).to eq(described_class::Decisions::PRIVATE_NETWORK_DENIED)
     end
 
     it 'classifies low-level network errors as internal server error with network kind' do
@@ -386,7 +386,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       carried = described_class::Diagnostics.from_attempts(
         [{ strategy: :botasaurus, items_count: 0, error_class: 'Timeout::Error' }]
       )
-      decided = described_class::DecidedError.new(described_class::EXTRACTION_EMPTY, diagnostics: carried)
+      decided = described_class::DecidedError.new(described_class::Decisions::EXTRACTION_EMPTY, diagnostics: carried)
 
       expect(described_class::Diagnostics.from_error(decided)).to eq(carried)
     end
@@ -504,15 +504,15 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
 
     it 'maps private network denial to a cacheable 403', :aggregate_failures do
       expect(decision(Html2rss::RequestService::PrivateNetworkDenied.new('x'))).to eq(
-        described_class::PRIVATE_NETWORK_DENIED
+        described_class::Decisions::PRIVATE_NETWORK_DENIED
       )
-      expect(described_class::PRIVATE_NETWORK_DENIED).to have_attributes(status: 403, cacheable: true)
+      expect(described_class::Decisions::PRIVATE_NETWORK_DENIED).to have_attributes(status: 403, cacheable: true)
     end
 
     it 'maps plain timeouts to GATEWAY_TIMEOUT', :aggregate_failures do
       [Timeout::Error.new, Errno::ETIMEDOUT.new, Async::TimeoutError.new,
        HTTPX::TimeoutError.new(1, 'x')].each do |error|
-        expect(decision(error)).to eq(described_class::GATEWAY_TIMEOUT)
+        expect(decision(error)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
       end
     end
 
@@ -527,28 +527,29 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
         error
       end
 
-      expect(decision(outer)).to eq(described_class::GATEWAY_TIMEOUT)
+      expect(decision(outer)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
     end
 
     it 'maps queue and boot request timeouts to SERVICE_UNAVAILABLE and others to GATEWAY_TIMEOUT',
        :aggregate_failures do
       %w[queue boot].each do |phase|
         error = Html2rss::RequestService::RequestTimedOut.new('t', timeout_phase: phase)
-        expect(decision(error)).to eq(described_class::SERVICE_UNAVAILABLE)
+        expect(decision(error)).to eq(described_class::Decisions::SERVICE_UNAVAILABLE)
       end
       other = Html2rss::RequestService::RequestTimedOut.new('t', timeout_phase: 'read')
-      expect(decision(other)).to eq(described_class::GATEWAY_TIMEOUT)
+      expect(decision(other)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
     end
 
     it 'classifies network failures as internal network errors', :aggregate_failures do
       [SocketError.new, EOFError.new, Errno::ECONNREFUSED.new, Errno::EHOSTUNREACH.new].each do |error|
-        expect(decision(error)).to eq(described_class::INTERNAL_NETWORK_ERROR)
+        expect(decision(error)).to eq(described_class::Decisions::INTERNAL_NETWORK_ERROR)
       end
     end
 
     it 'classifies unknown errors as internal server errors', :aggregate_failures do
-      expect(decision(StandardError.new('x'))).to eq(described_class::INTERNAL_SERVER_ERROR)
-      expect(described_class::INTERNAL_SERVER_ERROR).to have_attributes(status: 500, kind: 'server', cacheable: false)
+      expect(decision(StandardError.new('x'))).to eq(described_class::Decisions::INTERNAL_SERVER_ERROR)
+      expect(described_class::Decisions::INTERNAL_SERVER_ERROR).to have_attributes(status: 500, kind: 'server',
+                                                                                   cacheable: false)
     end
 
     it 'treats wrapped network errors as network failures' do
@@ -562,7 +563,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
         error
       end
 
-      expect(decision(wrapped)).to eq(described_class::INTERNAL_NETWORK_ERROR)
+      expect(decision(wrapped)).to eq(described_class::Decisions::INTERNAL_NETWORK_ERROR)
     end
   end
 
@@ -585,7 +586,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
         'BAD_REQUEST' => 'invalid_input', 'EXTRACTION_EMPTY' => 'content_extraction_empty'
       }
       mapping.each do |code, reason|
-        expect(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY.with(code:).empty_reason).to eq(reason)
+        expect(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.with(code:).empty_reason).to eq(reason)
       end
     end
   end
@@ -624,11 +625,11 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
 
     it 'prefers carried DecidedError diagnostics when non-empty', :aggregate_failures do
       carried = described_class.from_attempts([{ transport_meta: { request_id: 'carried' } }])
-      decided = Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE,
+      decided = Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE,
                                                                  diagnostics: carried)
 
       expect(described_class.from_error(decided)).to equal(carried)
-      empty = Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE)
+      empty = Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE)
       expect(described_class.from_error(empty)).to equal(described_class.empty)
     end
 
@@ -642,7 +643,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
   describe described_class::DecidedError do
     it 'carries the decision, diagnostics and decision message', :aggregate_failures do
       diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.from_attempts([{ transport_meta: { request_id: 'r' } }])
-      decision = Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE
+      decision = Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE
       error = described_class.new(decision, diagnostics:)
 
       expect(error.message).to eq(decision.message)

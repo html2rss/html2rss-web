@@ -28,7 +28,7 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
     miss, hit = read_same_key_twice
 
     expect(miss).to eq(result)
-    expect(hit).to eq(result.with(cache_hit: true))
+    expect(hit).to eq(result.with(cache_status: :hit))
   end
 
   it 'rebuilds after the cache is cleared' do
@@ -100,8 +100,8 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
       miss, = fetch_at(now)
       hit, = fetch_at(now)
 
-      expect(miss.cache_hit).to be(false)
-      expect(hit.cache_hit).to be(true)
+      expect(miss.cache_status).to eq(:miss)
+      expect(hit.cache_status).to eq(:hit)
     end
 
     it 'is fresh strictly before expires_at and stale at it', :aggregate_failures do
@@ -141,11 +141,15 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
   end
 
   describe '.fetch (cacheable)' do
-    it 'does not cache when cacheable is false', :aggregate_failures do
+    let(:uncacheable) do
+      result.with(status: :error, decision: Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR)
+    end
+
+    it 'does not cache results that are not cacheable', :aggregate_failures do
       2.times do
-        described_class.fetch('k', ttl_seconds: 60, cacheable: false) do
+        described_class.fetch('k', ttl_seconds: 60) do
           self.fetch_calls += 1
-          result
+          uncacheable
         end
       end
 
@@ -153,20 +157,8 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
       expect(described_class.const_get(:ENTRIES)).to be_empty
     end
 
-    it 'consults a cacheable proc with the result', :aggregate_failures do
-      seen = []
-      predicate = lambda do |value|
-        seen << value
-        false
-      end
-      described_class.fetch('k', ttl_seconds: 60, cacheable: predicate) { result }
-
-      expect(seen).to eq([result])
-      expect(described_class.const_get(:ENTRIES)).to be_empty
-    end
-
-    it 'caches when the proc returns true' do
-      described_class.fetch('k', ttl_seconds: 60, cacheable: ->(_r) { true }) { result }
+    it 'caches cacheable results' do
+      described_class.fetch('k', ttl_seconds: 60) { result }
 
       expect(described_class.const_get(:ENTRIES)).to have_key('k')
     end

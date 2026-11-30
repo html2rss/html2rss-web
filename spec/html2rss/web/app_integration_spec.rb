@@ -222,7 +222,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
 
       expect(last_response.status).to eq(422)
       expect(last_response.headers['Content-Type']).to eq('text/plain; charset=utf-8')
-      expect(last_response.body).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_MESSAGE)
+      expect(last_response.body).to eq(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message)
     end
 
     # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
@@ -254,7 +254,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
           ),
           ttl_seconds: 600,
           cache_key: 'feed_result:empty',
-          decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY,
+          decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY,
           empty_reason: 'feed_empty'
         )
       )
@@ -376,7 +376,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
       it 'returns corrective extraction-empty failure when extraction is empty', :aggregate_failures do
         stub_create_service_result(
           status: :empty,
-          decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY,
+          decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY,
           cache_key: 'feed_result:create-empty',
           empty_reason: 'content_extraction_empty'
         )
@@ -390,7 +390,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
       it 'preserves blocked-surface Decision on create fail-closed', :aggregate_failures do
         stub_create_service_result(
           status: :empty,
-          decision: Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE,
+          decision: Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE,
           cache_key: 'feed_result:create-blocked',
           empty_reason: 'content_extraction_empty'
         )
@@ -403,7 +403,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
       it 'does not leak internal error_message on create hard failure', :aggregate_failures do
         stub_create_service_result(
           status: :error,
-          decision: Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR,
+          decision: Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR,
           cache_key: 'feed_result:create-error',
           error_message: 'upstream secret details'
         )
@@ -425,8 +425,8 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
           expect(last_response.status).to eq(403)
           expect(json_body).to include(
             'error' => include(
-              'code' => Html2rss::Web::ErrorClassifier::PRIVATE_NETWORK_DENIED.code,
-              'message' => Html2rss::Web::ErrorClassifier::PRIVATE_NETWORK_DENIED.message
+              'code' => Html2rss::Web::ErrorClassifier::Decisions::PRIVATE_NETWORK_DENIED.code,
+              'message' => Html2rss::Web::ErrorClassifier::Decisions::PRIVATE_NETWORK_DENIED.message
             )
           )
         end
@@ -453,8 +453,8 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
   # @return [Hash{String=>Object}]
   def extraction_empty_error_fields
     {
-      'code' => Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_CODE,
-      'message' => Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_MESSAGE,
+      'code' => Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.code,
+      'message' => Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message,
       'kind' => 'input',
       'retryable' => false,
       'next_action' => 'correct_input',
@@ -475,8 +475,8 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
     expect(last_response.status).to eq(422)
     expect(json_body).to include(
       'error' => include(
-        'code' => Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE_CODE,
-        'message' => Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE_MESSAGE
+        'code' => Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE.code,
+        'message' => Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE.message
       )
     )
   end

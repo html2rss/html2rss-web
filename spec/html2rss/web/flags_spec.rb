@@ -95,9 +95,9 @@ RSpec.describe Html2rss::Web::Flags do
 
     it 'defines a ?-suffixed reader for boolean flags and a plain one otherwise', :aggregate_failures do
       described_class.send(:reader, :probe_flag,
-                           described_class::Definition.new(env_key: 'X', type: :boolean, default: true))
+                           described_class::Definition.new(env_key: 'X', type: :boolean, default: -> { true }))
       described_class.send(:reader, :probe_count,
-                           described_class::Definition.new(env_key: 'X', type: :integer, default: 3))
+                           described_class::Definition.new(env_key: 'X', type: :integer, default: -> { 3 }))
 
       expect(described_class.probe_flag?).to be(true)
       expect(described_class.probe_count).to eq(3)

@@ -22,7 +22,7 @@ module Html2rss
         # @return [String]
         def empty_reason
           case code
-          when ErrorClassifier::BLOCKED_SURFACE_CODE then 'blocked_surface'
+          when ErrorClassifier::Decisions::BLOCKED_SURFACE.code then 'blocked_surface'
           when 'FORBIDDEN' then 'forbidden'
           when 'BAD_REQUEST' then 'invalid_input'
           else 'content_extraction_empty'

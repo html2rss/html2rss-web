@@ -6,6 +6,7 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
   let(:mock_feed_result) do
     instance_double(
       Html2rss::FeedResult,
+      status: nil,
       to_rss: instance_double(RSS::Rss, to_s: '<rss-serialized/>')
     )
   end
@@ -59,7 +60,7 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
       payload: empty_payload,
       ttl_seconds: 300,
       cache_key: 'key',
-      decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY,
+      decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY,
       error_message: 'empty page',
       empty_reason: 'content_extraction_empty'
     )
@@ -71,7 +72,7 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
       payload: nil,
       ttl_seconds: 0,
       cache_key: 'key',
-      decision: Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR,
+      decision: Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR,
       **attrs
     )
   end
@@ -105,7 +106,7 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
     it 'renders the Decision message for empty results' do
       body = render_body(empty_result, path: '/api/v1/feeds/token.xml')
 
-      expect(body).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_MESSAGE)
+      expect(body).to eq(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message)
     end
 
     it 'sets status, content-type, link alternates, vary, and cache control on the response', :aggregate_failures do
@@ -133,7 +134,7 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
 
     it 'sets no-store when the Decision is not cacheable', :aggregate_failures do
       real_response = Rack::Response.new
-      uncacheable = empty_result.with(decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_UNCACHEABLE)
+      uncacheable = empty_result.with(decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY_UNCACHEABLE)
       described_class.render(uncacheable, response: real_response, request: request)
 
       expect(real_response.status).to eq(422)
@@ -219,7 +220,7 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
     end
 
     it 'strips control characters and surrounding whitespace from empty-result bodies' do
-      decision = Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY.with(message: " bad\x00\x01 msg\x0B\x1F ")
+      decision = Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.with(message: " bad\x00\x01 msg\x0B\x1F ")
 
       expect(render_body(empty_result.with(decision:), path: '/feed.xml')).to eq('bad msg')
     end
@@ -233,8 +234,8 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
       end
     end
 
-    it 'falls back to result diagnostics when the feed status lacks attempts', :aggregate_failures do
-      allow(mock_feed_result).to receive(:status).and_return(instance_double(Html2rss::Status, selected_strategy: nil))
+    it 'falls back to result diagnostics when the feed has no status', :aggregate_failures do
+      allow(mock_feed_result).to receive(:status).and_return(nil)
       diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.new(render_ms: 0, request_id: 'rid-1')
       response = Rack::Response.new
       described_class.render(ok_result.with(diagnostics:), response:, request:)

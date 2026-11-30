@@ -73,7 +73,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
     end
 
     it 'emits cache hit when the RenderResult is marked' do
-      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(result.with(cache_hit: true))
+      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(result.with(cache_status: :hit))
 
       write_response
 
@@ -123,7 +123,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
         payload: nil,
         ttl_seconds: 600,
         cache_key: 'feed_result:error',
-        decision: Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR,
+        decision: Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR,
         error_message: 'timeout',
         empty_reason: nil
       )
@@ -151,7 +151,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(
         Html2rss::Web::Feeds::Contracts::RenderResult.new(
           status: :error,
-          decision: Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR,
+          decision: Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR,
           ttl_seconds: 600,
           cache_key: 'feed_result:error-diag',
           error_message: 'timeout',
@@ -196,7 +196,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
         ),
         ttl_seconds: 600,
         cache_key: 'feed_result:empty',
-        decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY,
+        decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY,
         empty_reason: 'content_extraction_empty',
         diagnostics: Html2rss::Web::ErrorClassifier::Diagnostics.from_attempts(
           [
@@ -215,7 +215,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
       body = write_response
 
       expect(response_tuple(body)).to eq([422, 'text/plain; charset=utf-8', body])
-      expect(body).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_MESSAGE)
+      expect(body).to eq(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message)
     end
 
     it 'emits blocked surface empty with cacheable telemetry', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
@@ -228,7 +228,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
         ),
         ttl_seconds: 600,
         cache_key: 'feed_result:blocked',
-        decision: Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE,
+        decision: Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE,
         empty_reason: 'blocked_surface'
       )
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(blocked)
@@ -284,7 +284,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
         ),
         ttl_seconds: 600,
         cache_key: 'feed_result:feed-empty',
-        decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY,
+        decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY,
         error_message: nil,
         empty_reason: 'feed_empty'
       )
@@ -346,7 +346,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
     let(:attempts) { [{ strategy: :default, items_count: 0, error_class: 'Timeout::Error' }] }
     let(:decided) do
       Html2rss::Web::ErrorClassifier::DecidedError.new(
-        Html2rss::Web::ErrorClassifier::BLOCKED_SURFACE,
+        Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE,
         diagnostics: Html2rss::Web::ErrorClassifier::Diagnostics.from_attempts(attempts)
       )
     end
@@ -384,7 +384,8 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
 
   context 'with the empty_reason_for helper' do
     def empty_with(reason)
-      result.with(status: :empty, decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY, empty_reason: reason)
+      result.with(status: :empty, decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY,
+                  empty_reason: reason)
     end
 
     it 'returns the reason' do
@@ -413,7 +414,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
 
   context 'with the failure_details_for helper' do
     let(:failed) do
-      result.with(status: :error, decision: Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR,
+      result.with(status: :error, decision: Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR,
                   error_class: 'Foo::Bar', error_message: 'internal detail')
     end
 
@@ -437,10 +438,9 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
       result.with(payload: Html2rss::Web::Feeds::Contracts::RenderPayload.new(feed:, site_title: 'x', url: 'u'))
     end
 
-    it 'is empty without a payload, feed or feed status', :aggregate_failures do
+    it 'is empty without a payload or feed', :aggregate_failures do
       expect(described_class.send(:feed_status_details, result)).to eq({})
       expect(described_class.send(:feed_status_details, with_feed(nil))).to eq({})
-      expect(described_class.send(:feed_status_details, with_feed(Object.new))).to eq({})
     end
   end
 

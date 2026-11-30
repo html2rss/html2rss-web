@@ -12,11 +12,7 @@ module Html2rss
           def call(resolved_source)
             cache_key = "feed_result:#{resolved_source.cache_identity}"
 
-            Cache.fetch(
-              cache_key,
-              ttl_seconds: resolved_source.ttl_seconds,
-              cacheable: lambda(&:cacheable?)
-            ) do
+            Cache.fetch(cache_key, ttl_seconds: resolved_source.ttl_seconds) do
               build_result(resolved_source, cache_key)
             end
           end
@@ -70,7 +66,7 @@ module Html2rss
           def empty_feed_result(feed_result, resolved_source, cache_key)
             render_result(
               :empty, resolved_source, cache_key,
-              decision: ErrorClassifier::EXTRACTION_EMPTY,
+              decision: ErrorClassifier::Decisions::EXTRACTION_EMPTY,
               payload: payload_for(resolved_source, feed_result:),
               empty_reason: 'feed_empty'
             )

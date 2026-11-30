@@ -34,7 +34,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       status: :error,
       ttl_seconds: 600,
       cache_key: 'feed_result:error',
-      decision: Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR,
+      decision: Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR,
       error_message: 'upstream timeout'
     )
   end
@@ -61,7 +61,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       payload: empty_feed_payload,
       ttl_seconds: 600,
       cache_key:,
-      decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY,
+      decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY,
       error_message:,
       empty_reason:
     )
@@ -238,7 +238,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         'ftc.gov/press-releases',
         Html2rss::Web::Feeds::Contracts::RenderResult.new(
           status: :empty,
-          decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY,
+          decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY,
           payload: nil,
           ttl_seconds: 600,
           cache_key: 'feed_result:catalog-openapi-empty'
@@ -670,7 +670,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.status).to eq(422)
       expect(last_response.content_type).to include('text/plain')
       expect(last_response.headers['Cache-Control']).to include('max-age=600')
-      expect(last_response.body).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_MESSAGE)
+      expect(last_response.body).to eq(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message)
     end
 
     it 'returns 422 for empty extraction feeds in json feed representation', :aggregate_failures do
@@ -682,7 +682,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.status).to eq(422)
       expect(last_response.content_type).to eq('text/plain; charset=utf-8')
       expect(last_response.headers['Cache-Control']).to include('max-age=600')
-      expect(last_response.body).to eq(Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_MESSAGE)
+      expect(last_response.body).to eq(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message)
     end
 
     # rubocop:disable-next RSpec/ExampleLength
@@ -789,7 +789,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
           outcome: 'failure',
           details: hash_including(
             :error_message,
-            error_code: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY_CODE,
+            error_code: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.code,
             url: feed_url
           )
         )

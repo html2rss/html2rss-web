@@ -9,7 +9,7 @@ RSpec.describe Html2rss::Web::ErrorReporter do
   let(:env) { { 'rack.errors' => errors_io } }
   let(:request) { Rack::Request.new(env) }
   let(:error) { RuntimeError.new('boom') }
-  let(:internal) { Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR }
+  let(:internal) { Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR }
 
   before do
     allow(Html2rss::Web::Observability).to receive(:failure)
@@ -97,7 +97,7 @@ RSpec.describe Html2rss::Web::ErrorReporter do
     end
 
     it 'skips non-internal decisions' do
-      described_class.send(:capture_unexpected, error, Html2rss::Web::ErrorClassifier::GATEWAY_TIMEOUT)
+      described_class.send(:capture_unexpected, error, Html2rss::Web::ErrorClassifier::Decisions::GATEWAY_TIMEOUT)
 
       expect(Sentry).not_to have_received(:capture_exception)
     end
