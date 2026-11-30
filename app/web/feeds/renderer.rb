@@ -20,8 +20,12 @@ module Html2rss
           # @return [String] serialized feed representation
           def render(result, response:, request:)
             format = FormatNegotiation.format_for_request(request)
-            apply_response_envelope(response, result, format, request)
-            call(result, format: format, request: request)
+            response.status = result.http_status
+            response['Content-Type'] = response_content_type(result, format)
+            apply_cache_headers(response, result)
+            apply_vary_and_links(response, result, request)
+            apply_diagnostic_headers(response, result)
+            render_body(result, format, request)
           end
 
           # Renders an error body and configures the HTTP response headers and status.
@@ -38,19 +42,6 @@ module Html2rss
           end
 
           private
-
-          # @param response [Rack::Response]
-          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
-          # @param format [Symbol]
-          # @param request [Rack::Request]
-          # @return [void]
-          def apply_response_envelope(response, result, format, request)
-            response.status = result.http_status
-            response['Content-Type'] = response_content_type(result, format)
-            apply_cache_headers(response, result)
-            apply_vary_and_links(response, result, request)
-            apply_diagnostic_headers(response, result)
-          end
 
           # @param response [Rack::Response]
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
@@ -97,16 +88,16 @@ module Html2rss
             end
           end
 
-          # Renders a RenderResult into the requested format.
+          # Serializes a RenderResult into the requested format.
           #
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @param format [Symbol] :rss or :json_feed
           # @param request [Rack::Request]
           # @return [String] serialized feed or plain-text empty/error body
-          def call(result, format:, request:)
+          def render_body(result, format, request)
             case result.status
             when :ok
-              render_success(result, format, request: request)
+              render_success(result, format, request:)
             when :empty
               plain_text_body(result.client_message)
             else

@@ -424,13 +424,9 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       inner.attempts = attempts
       outer = Html2rss::Error.new('outer')
       outer.transport_meta = { request_id: 'req-outer' }
-      outer_with_cause = begin
-        raise outer, cause: inner
-      rescue Html2rss::Error => e
-        e
-      end
+      allow(outer).to receive(:cause).and_return(inner)
 
-      expect(described_class::Diagnostics.from_error(outer_with_cause)).to have_attributes(
+      expect(described_class::Diagnostics.from_error(outer)).to have_attributes(
         strategy_attempts: attempts, request_id: 'req-outer', timeout_phase: 'work'
       )
     end

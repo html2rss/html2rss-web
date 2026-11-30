@@ -9,13 +9,9 @@ module FeedRendererHelpers
   # @return [void]
   def stub_feed_renderer(rss_body: '<rss version="2.0"></rss>',
                          json_body: '{"version":"https://jsonfeed.org/version/1.1","items":[]}')
-    allow(Html2rss::Web::Feeds::Renderer).to receive(:render).and_wrap_original do |original, result, **kwargs|
-      response = kwargs.fetch(:response)
-      request = kwargs.fetch(:request)
-      next original.call(result, response: response, request: request) unless result.status == :ok
+    allow(Html2rss::Web::Feeds::Renderer).to receive(:render_body).and_wrap_original do |original, result, format, req|
+      next original.call(result, format, req) unless result.status == :ok
 
-      format = Html2rss::Web::Feeds::FormatNegotiation.format_for_request(request)
-      Html2rss::Web::Feeds::Renderer.send(:apply_response_envelope, response, result, format, request)
       format == Html2rss::Web::Feeds::FormatNegotiation::JSON_FEED ? json_body : rss_body
     end
   end
