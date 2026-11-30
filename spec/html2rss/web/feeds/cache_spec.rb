@@ -119,6 +119,10 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
       end
     end
 
+    it 'parses ttl strings leniently' do
+      expect(described_class.send(:normalize_ttl, '08')).to eq(8)
+    end
+
     it 'accepts numeric-string ttls' do
       fetch_at(now, ttl: '30')
 
@@ -226,6 +230,13 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
       )
     end
 
+    it 'drops pending in-flight jobs and returns nil without stubbed observability', :aggregate_failures do
+      described_class.const_get(:IN_FLIGHT)['pending'] = described_class.const_get(:InFlight).new
+
+      expect(described_class.clear!).to be_nil
+      expect(described_class.const_get(:IN_FLIGHT)).to be_empty
+    end
+
     it 'defaults the reason to manual' do
       allow(Html2rss::Web::Observability).to receive(:emit)
       described_class.clear!
@@ -272,6 +283,145 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
       expect(keys.size).to eq(10)
       expect(keys).not_to include('k0')
       expect(keys).to include('extra', 'k9')
+    end
+  end
+
+  describe 'Cache::InFlight#wait' do
+    let(:job) { described_class.const_get(:InFlight).new }
+
+    it 'blocks until another fiber completes the job with a result' do
+      value = Async do |task|
+        waiter = task.async { job.wait }
+        job.success!(:done)
+        waiter.wait
+      end.wait
+
+      expect(value).to eq(:done)
+    end
+
+    it 'blocks until another fiber fails the job, then raises the error' do
+      raised = Async do |task|
+        waiter = task.async do
+          job.wait
+        rescue ArgumentError => e
+          e.message
+        end
+        job.failure!(ArgumentError.new('boom'))
+        waiter.wait
+      end.wait
+
+      expect(raised).to eq('boom')
+    end
+
+    it 'returns immediately for completed jobs without a reactor', :aggregate_failures do
+      job.success!(nil)
+
+      expect(job.wait).to be_nil
+    end
+  end
+
+  describe 'private pruning helpers' do
+    let(:now) { Time.utc(2026, 8, 29, 12) }
+    let(:entries) { described_class.const_get(:ENTRIES) }
+
+    before do
+      allow(Time).to receive(:now).and_return(now)
+      allow(Html2rss::Web::Flags).to receive(:feeds_cache_max_size).and_return(10)
+    end
+
+    def put(key, expires_at)
+      entries[key] = described_class::Entry.new(result:, expires_at:)
+    end
+
+    def put_fresh(count)
+      count.times { |i| put("f#{i}", now + 100 + i) }
+    end
+
+    describe '.entries_by_expiration' do
+      it 'lists key/entry pairs ordered by soonest expiry', :aggregate_failures do
+        put('late', now + 30)
+        put('soon', now + 10)
+        put('mid', now + 20)
+
+        pairs = described_class.send(:entries_by_expiration)
+
+        expect(pairs.map(&:first)).to eq(%w[soon mid late])
+        expect(pairs.first.last).to be_a(described_class::Entry)
+      end
+    end
+
+    describe '.prune_expired' do
+      it 'deletes entries expiring at or before now and keeps later ones in place', :aggregate_failures do
+        put('past', now - 1)
+        put('exact', now)
+        put('future', now + 1)
+
+        described_class.send(:prune_expired)
+
+        expect(entries.keys).to eq(%w[future])
+      end
+    end
+
+    describe '.prune_excess' do
+      it 'evicts the soonest-expiring entries down to 90% of max', :aggregate_failures do
+        put_fresh(11)
+
+        described_class.send(:prune_excess, 11)
+
+        expect(entries.keys).to eq((2..10).map { "f#{it}" })
+      end
+
+      it 'evicts nothing at or below 90% of max', :aggregate_failures do
+        put_fresh(9)
+        described_class.send(:prune_excess, 10)
+
+        expect(entries.size).to eq(9)
+
+        entries.clear
+        put_fresh(5)
+        described_class.send(:prune_excess, 10)
+
+        expect(entries.size).to eq(5)
+      end
+    end
+
+    describe '.prune_if_needed' do
+      it 'leaves everything alone below the max size', :aggregate_failures do
+        put_fresh(8)
+        put('stale', now - 1)
+
+        described_class.send(:prune_if_needed)
+
+        expect(entries.size).to eq(9)
+      end
+
+      it 'only drops expired entries when that makes room', :aggregate_failures do
+        allow(Html2rss::Web::Flags).to receive(:feeds_cache_max_size).and_return(20)
+        put_fresh(19)
+        put('stale', now - 1)
+
+        described_class.send(:prune_if_needed)
+
+        expect(entries.size).to eq(19)
+        expect(entries).not_to have_key('stale')
+      end
+
+      it 'evicts down to 90% when still at max after dropping expired entries', :aggregate_failures do
+        put_fresh(10)
+
+        described_class.send(:prune_if_needed)
+
+        expect(entries.size).to eq(9)
+        expect(entries).not_to have_key('f0')
+      end
+
+      it 'also prunes when the cache already exceeds max', :aggregate_failures do
+        put_fresh(12)
+
+        described_class.send(:prune_if_needed)
+
+        expect(entries.size).to eq(9)
+      end
     end
   end
 
