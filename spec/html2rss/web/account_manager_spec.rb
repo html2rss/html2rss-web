@@ -99,6 +99,19 @@ RSpec.describe Html2rss::Web::AccountManager do
   end
 
   describe '.reload!' do
+    it 'returns nil regardless of the observability result' do
+      allow(Html2rss::Web::Observability).to receive(:success).and_return(:emitted)
+
+      expect(described_class.reload!).to be_nil
+    end
+
+    it 'indexes accounts that lack a token or username', :aggregate_failures do
+      allow(Html2rss::Web::LocalConfig).to receive(:global).and_return(tokenless)
+
+      expect(described_class.accounts.length).to eq(1)
+      expect(described_class.get_account_by_username('alice')).to be_nil
+    end
+
     it 'keeps the memoized snapshot until reloaded', :aggregate_failures do
       allow(Html2rss::Web::LocalConfig).to receive(:global).and_return(
         { auth: { accounts: [{ username: 'alice', token: 'token-1' }] } },
