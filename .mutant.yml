@@ -2,6 +2,13 @@
 usage: opensource
 integration:
   name: rspec
+  # Mutant indexes examples without rspec tag filters, so the :docker smoke specs
+  # (excluded via spec_helper outside RUN_DOCKER_SPECS) are dropped by path here.
+  arguments:
+    - --fail-fast
+    - --exclude-pattern
+    - spec/smoke/**/*_spec.rb
+    - spec
 requires:
   - ./spec/spec_helper
 includes:
