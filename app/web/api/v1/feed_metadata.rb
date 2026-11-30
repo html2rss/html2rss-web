@@ -31,7 +31,7 @@ module Html2rss
             # @param token [String]
             # @return [String]
             def stable_id(username, url, token)
-              Digest::SHA256.hexdigest("#{username}:#{url}:#{token}")[0..15]
+              Digest::SHA256.hexdigest("#{username}:#{url}:#{token}")[0, 16]
             end
 
             # @param feed_token [String]

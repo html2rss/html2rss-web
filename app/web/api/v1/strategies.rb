@@ -20,7 +20,7 @@ module Html2rss
             # @option return [Hash] :meta list metadata.
             # @option return [Integer] :total number of strategies.
             def index(_request)
-              available = PUBLIC_STRATEGIES.select { |name| Html2rss::RequestService.strategy_registered?(name) }
+              available = PUBLIC_STRATEGIES.select { |name| RequestService.strategy_registered?(name) }
               strategies = available.map do |name|
                 {
                   id: name.to_s,
@@ -29,14 +29,13 @@ module Html2rss
                 }
               end
 
-              Response.success(data: { strategies: strategies }, meta: { total: strategies.count })
+              Response.success(data: { strategies: strategies }, meta: { total: strategies.size })
             end
 
             private
 
             def display_name_for(name)
               case name.to_s
-              when 'default' then 'Default'
               when 'botasaurus' then 'Browser (Botasaurus)'
               else name.to_s.split('_').map(&:capitalize).join(' ')
               end

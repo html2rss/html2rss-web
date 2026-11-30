@@ -59,6 +59,22 @@ RSpec.describe Html2rss::Web::Api::V1::Health do
         .to raise_error(Html2rss::Web::UnauthorizedError, 'Health check authentication required')
     end
 
+    it 'authenticates the incoming request when the bearer token does not match', :aggregate_failures do
+      request = request_with('Bearer other-token')
+
+      expect { described_class.show(request) }.to raise_error(Html2rss::Web::UnauthorizedError)
+      expect(Html2rss::Web::Auth).to have_received(:authenticate).with(request)
+    end
+
+    it 'rejects accounts that lack a username or a token without raising KeyError', :aggregate_failures do
+      [{ token: probe_token }, { username: 'health-check' }].each do |account|
+        allow(Html2rss::Web::Auth).to receive(:authenticate).and_return(account)
+
+        expect { described_class.show(request_with('Bearer other-token')) }
+          .to raise_error(Html2rss::Web::UnauthorizedError)
+      end
+    end
+
     it 'rejects a health-check account whose token is not the probe token' do
       allow(Html2rss::Web::Auth).to receive(:authenticate).and_return({ username: 'health-check', token: 'nope' })
 

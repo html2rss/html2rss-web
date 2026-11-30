@@ -25,5 +25,12 @@ RSpec.describe Html2rss::Web::Api::V1::FeedMetadata do
     it 'builds stable feed metadata from creation attributes' do
       expect(described_class.build(account:, name:, url:, feed_token:).to_h).to eq(expected_hash)
     end
+
+    it 'tolerates accounts without a username or token', :aggregate_failures do
+      metadata = described_class.build(account: {}, name:, url:, feed_token:)
+
+      expect(metadata.username).to be_nil
+      expect(metadata.id).to eq(Digest::SHA256.hexdigest(":#{url}:")[0, 16])
+    end
   end
 end
