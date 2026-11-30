@@ -137,6 +137,16 @@ RSpec.describe Html2rss::Web::AppLogger do
       expect(described_class.send(:parsed_json, " \n{\"a\":{\"b\":1}}")).to eq(a: { b: 1 })
     end
 
+    ['', 'text', '[1]', ' [{"a":1}]'].each do |text|
+      it "does not attempt to parse #{text.inspect}" do
+        allow(JSON).to receive(:parse).and_call_original
+
+        described_class.send(:parsed_json, text)
+
+        expect(JSON).not_to have_received(:parse)
+      end
+    end
+
     ['', 'text', '[1]', '{bad', '{"a":1} trailing'].each do |text|
       it "is nil for #{text.inspect}" do
         expect(described_class.send(:parsed_json, text)).to be_nil

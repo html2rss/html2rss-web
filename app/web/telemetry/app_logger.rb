@@ -109,8 +109,10 @@ module Html2rss
         # @param message [String]
         # @return [Hash{Symbol=>Object}, nil]
         def parsed_json(message)
-          parsed = JSON.parse(message, symbolize_names: true)
-          parsed if parsed in Hash
+          # Cheap guard: plain-text log lines must not pay for a raised ParserError.
+          return unless message.lstrip.start_with?('{')
+
+          JSON.parse(message, symbolize_names: true)
         rescue JSON::ParserError
           nil
         end
