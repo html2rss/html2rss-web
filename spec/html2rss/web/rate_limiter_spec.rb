@@ -158,6 +158,12 @@ RSpec.describe Html2rss::Web::RateLimiter do
       expect(track.record_and_check_limit(111, 10, 1)).to eq([false, 0])
     end
 
+    it 'limits when the stored timestamps already exceed a lowered maximum' do
+      3.times { |i| track.record_and_check_limit(100 + i, 10, 5) }
+
+      expect(track.record_and_check_limit(103, 10, 2)).to eq([true, 7])
+    end
+
     it 'reports at least one second of retry_after' do
       track.record_and_check_limit(100, 10, 1)
 
@@ -258,6 +264,52 @@ RSpec.describe Html2rss::Web::RateLimiter do
 
       expect(Html2rss::Web::SecurityLogger).not_to have_received(:log_suspicious_activity)
       expect(history.size).to eq(1)
+    end
+
+    it 'forwards the original env to the app when under the limit' do
+      seen = []
+      limiter = described_class.new(lambda { |env|
+        seen << env
+        [200, {}, ['ok']]
+      })
+      env = Rack::MockRequest.env_for('/api/v1/feeds')
+      limiter.call(env)
+
+      expect(seen.first).to equal(env)
+    end
+
+    it 'prunes at 1001 entries and drops tracks whose timestamps all expired', :aggregate_failures do
+      history = middleware.instance_variable_get(:@history)
+      allow(Time).to receive(:now).and_return(Time.at(now))
+      stale = described_class::RequestTrack.new
+      stale.record_and_check_limit(now - 100, 10, 3)
+      history['stale'] = stale
+      1000.times { |i| history["ip-#{i}"] = described_class::RequestTrack.new }
+      request_builder.get('/api/v1/feeds')
+
+      expect(history.keys).not_to include('stale')
+      expect(history.size).to eq(1)
+    end
+
+    it 'starts the pruning throttle at zero', :aggregate_failures do
+      history = middleware.instance_variable_get(:@history)
+      1005.times { |i| history["ip-#{i}"] = described_class::RequestTrack.new }
+      allow(Time).to receive(:now).and_return(Time.at(10))
+      request_builder.get('/api/v1/feeds')
+      expect(history.size).to eq(1006)
+
+      allow(Time).to receive(:now).and_return(Time.at(11))
+      request_builder.get('/api/v1/feeds')
+      expect(history.size).to eq(1)
+    end
+
+    it 'only treats more than 20000 entries as overflow', :aggregate_failures do
+      history = middleware.instance_variable_get(:@history)
+      allow(Time).to receive(:now).and_return(Time.at(now))
+      20_000.times { |i| history["ip-#{i}"] = described_class::RequestTrack.new }
+      request_builder.get('/api/v1/feeds')
+
+      expect(middleware.instance_variable_get(:@last_pruned)).to eq(now)
     end
 
     it 'forwards the original env to the app when bypassing or disabled', :aggregate_failures do
