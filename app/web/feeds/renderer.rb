@@ -11,7 +11,7 @@ module Html2rss
       module Renderer # rubocop:disable Metrics/ModuleLength
         PLAIN_RESPONSE_STATUSES = Set[:empty, :error].freeze
 
-        class << self # rubocop:disable Metrics/ClassLength
+        class << self
           # Renders a RenderResult and configures the HTTP response headers and status.
           #
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
