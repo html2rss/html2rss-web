@@ -63,7 +63,7 @@ module Html2rss
       def feed_render_path?(path)
         return true if FEED_RENDER_PATH === path
 
-        !path.start_with?(ErrorResponder::API_ROOT_PATH) && Routes::FeedPages.feed_path?(path)
+        !RequestTarget.api_path?(path) && Routes::FeedPages.feed_path?(path)
       end
 
       # @param request [Rack::Request]

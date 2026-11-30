@@ -10,9 +10,6 @@ module Html2rss
     # Rack middleware providing IP-based rate limiting with fiber-native tracking,
     # automated pruning, and standardized 429 error formatting.
     class RateLimiter
-      # Root, static assets and health checks are never rate limited.
-      BYPASS = %r{\A(?:/|/assets/.*|/api/v1/health(?:/.*)?)\z}
-
       ##
       # Encapsulates timestamp tracking and rate limit logic for a single client IP.
       class RequestTrack
@@ -78,7 +75,7 @@ module Html2rss
 
         request = Rack::Request.new(env)
         path = Rack::Utils.clean_path_info(request.path_info)
-        retry_after = retry_after_for(request.ip) unless BYPASS.match?(path)
+        retry_after = retry_after_for(request.ip) unless RequestTarget.rate_limit_exempt?(path)
 
         retry_after ? reject(env, request, path, retry_after) : @app.call(env)
       end
@@ -117,7 +114,10 @@ module Html2rss
 
       # @param path [String]
       # @return [Boolean]
-      def feed_facing?(path) = path.start_with?('/api/v1/feeds/') || !path.start_with?('/api/v1/')
+      def feed_facing?(path)
+        api_root = "#{RequestTarget::API_ROOT_PATH}/"
+        path.start_with?("#{api_root}feeds/") || !path.start_with?(api_root)
+      end
 
       # Prunes inactive IP tracks when history grows too large.
       # Utilizes a time-based throttle to minimize CPU overhead.
