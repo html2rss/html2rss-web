@@ -17,6 +17,31 @@ RSpec.describe Html2rss::Web::ConfigSnapshot do
       expect { described_class.load(nil) }.to raise_error(ArgumentError)
     end
 
+    it 'accepts Hash subclasses for the root and feeds', :aggregate_failures do
+      hash_class = Class.new(Hash)
+      feeds = hash_class.new.merge!(news: { a: 1 })
+      snapshot = described_class.load(hash_class.new.merge!(feeds:))
+
+      expect(snapshot.feeds.keys).to eq([:news])
+    end
+
+    it 'treats a blank auth section as having no accounts', :aggregate_failures do
+      snapshot = described_class.load({ auth: nil })
+
+      expect(snapshot.accounts).to eq([])
+      expect(snapshot.global[:auth]).to eq({ accounts: [] })
+    end
+
+    it 'stringifies non-string usernames' do
+      account = described_class.load({ auth: { accounts: [{ username: 42, token: 'b' }] } }).accounts.first
+
+      expect(account.username).to eq('42')
+    end
+
+    it 'rejects an account entry that is nil' do
+      expect { described_class.load({ auth: { accounts: [nil] } }) }.to raise_error(KeyError)
+    end
+
     it 'builds frozen feeds keyed by symbol', :aggregate_failures do
       snapshot = described_class.load(yaml)
 

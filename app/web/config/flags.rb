@@ -4,9 +4,7 @@ module Html2rss
   module Web
     ##
     # Typed feature flag registry and runtime access.
-    module Flags # rubocop:disable Metrics/ModuleLength
-      # @!attribute [r] name
-      #   @return [Symbol]
+    module Flags
       # @!attribute [r] env_key
       #   @return [String]
       # @!attribute [r] type
@@ -15,56 +13,32 @@ module Html2rss
       #   @return [Object, Proc]
       # @!attribute [r] validator
       #   @return [Proc, nil]
-      Definition = Data.define(:name, :env_key, :type, :default, :validator)
+      Definition = Data.define(:env_key, :type, :default, :validator) do
+        # @param env_key [String]
+        # @param type [Symbol]
+        # @param default [Object, Proc]
+        # @param validator [Proc, nil]
+        def initialize(env_key:, type:, default:, validator: nil) = super
+      end
       DEFINITIONS = {
         auto_source_enabled: Definition.new(
-          name: :auto_source_enabled,
-          env_key: 'AUTO_SOURCE_ENABLED',
-          type: :boolean,
-          default: -> { RuntimeEnv.non_production? },
-          validator: nil
+          env_key: 'AUTO_SOURCE_ENABLED', type: :boolean, default: -> { RuntimeEnv.non_production? }
         ),
-        config_catalog_enabled: Definition.new(
-          name: :config_catalog_enabled,
-          env_key: 'CONFIG_CATALOG_ENABLED',
-          type: :boolean,
-          default: true,
-          validator: nil
-        ),
+        config_catalog_enabled: Definition.new(env_key: 'CONFIG_CATALOG_ENABLED', type: :boolean, default: true),
         feeds_cache_max_size: Definition.new(
-          name: :feeds_cache_max_size,
-          env_key: 'FEEDS_CACHE_MAX_SIZE',
-          type: :integer,
-          default: 500,
-          validator: ->(value) { value >= 1 }
+          env_key: 'FEEDS_CACHE_MAX_SIZE', type: :integer, default: 500, validator: ->(value) { value >= 1 }
         ),
         rate_limit_enabled: Definition.new(
-          name: :rate_limit_enabled,
-          env_key: 'RATE_LIMIT_ENABLED',
-          type: :boolean,
-          default: -> { !RuntimeEnv.test? },
-          validator: nil
+          env_key: 'RATE_LIMIT_ENABLED', type: :boolean, default: -> { !RuntimeEnv.test? }
         ),
         rate_limit_max_requests: Definition.new(
-          name: :rate_limit_max_requests,
-          env_key: 'RATE_LIMIT_MAX_REQUESTS',
-          type: :integer,
-          default: 60,
-          validator: ->(value) { value >= 1 }
+          env_key: 'RATE_LIMIT_MAX_REQUESTS', type: :integer, default: 60, validator: ->(value) { value >= 1 }
         ),
         rate_limit_window_seconds: Definition.new(
-          name: :rate_limit_window_seconds,
-          env_key: 'RATE_LIMIT_WINDOW_SECONDS',
-          type: :integer,
-          default: 60,
-          validator: ->(value) { value >= 1 }
+          env_key: 'RATE_LIMIT_WINDOW_SECONDS', type: :integer, default: 60, validator: ->(value) { value >= 1 }
         ),
         retry_after_timeout_seconds: Definition.new(
-          name: :retry_after_timeout_seconds,
-          env_key: 'RETRY_AFTER_TIMEOUT_SECONDS',
-          type: :integer,
-          default: 300,
-          validator: ->(value) { value >= 1 }
+          env_key: 'RETRY_AFTER_TIMEOUT_SECONDS', type: :integer, default: 300, validator: ->(value) { value >= 1 }
         )
       }.freeze
       MANAGED_ENV_PREFIXES = %w[
@@ -73,62 +47,29 @@ module Html2rss
       KNOWN_ENV_KEYS = Set.new(DEFINITIONS.values.map(&:env_key)).freeze
 
       class << self
-        # @return [Boolean]
-        def rate_limit_enabled?
-          fetch(:rate_limit_enabled)
-        end
-
-        # @return [Integer]
-        def rate_limit_max_requests
-          fetch(:rate_limit_max_requests)
-        end
-
-        # @return [Integer]
-        def rate_limit_window_seconds
-          fetch(:rate_limit_window_seconds)
-        end
-
-        # @return [Integer]
-        def retry_after_timeout_seconds
-          fetch(:retry_after_timeout_seconds)
-        end
-
-        # @return [Integer]
-        def feeds_cache_max_size
-          fetch(:feeds_cache_max_size)
-        end
-
-        # @return [Boolean]
-        def config_catalog_enabled?
-          fetch(:config_catalog_enabled)
-        end
-
-        # @return [Boolean]
-        def auto_source_enabled?
-          fetch(:auto_source_enabled)
-        end
-
         # Validates all known flags and managed env key prefixes.
         #
         # @return [void]
         def validate!
           validate_unknown_feature_keys!
-          DEFINITIONS.each_key { |name| fetch(name) }
+          DEFINITIONS.each_value { |definition| read(definition) }
           nil
         end
 
         private
 
+        # Defines the public reader for one flag; boolean flags get a +?+ suffix.
+        #
         # @param name [Symbol]
-        # @return [Object]
-        def fetch(name)
-          definition = DEFINITIONS.fetch(name) { raise ArgumentError, "Unknown flag '#{name}'" }
-          parse_definition(definition)
+        # @param definition [Definition]
+        # @return [Symbol]
+        def reader(name, definition)
+          define_singleton_method(definition.type == :boolean ? :"#{name}?" : name) { read(definition) }
         end
 
         # @param definition [Definition]
         # @return [Object]
-        def parse_definition(definition)
+        def read(definition)
           raw = ENV.fetch(definition.env_key, nil)
           value = raw.nil? ? resolve_default(definition.default) : parse_value(definition, raw)
           validate_value!(definition, value)
@@ -145,20 +86,7 @@ module Html2rss
         # @param raw [String]
         # @return [Object]
         def parse_value(definition, raw)
-          return parse_boolean(definition, raw) if definition.type == :boolean
-          return parse_integer(definition, raw) if definition.type == :integer
-
-          raise ArgumentError, "Unknown flag type '#{definition.type}' for '#{definition.name}'"
-        end
-
-        # @param _definition [Definition]
-        # @param raw [String]
-        # @return [Boolean]
-        def parse_boolean(_definition, raw) # rubocop:disable Naming/PredicateMethod -- parser, not a query API
-          case raw.to_s.strip.downcase
-          when 'true' then true
-          else false
-          end
+          definition.type == :boolean ? raw.strip.downcase == 'true' : parse_integer(definition, raw)
         end
 
         # @param definition [Definition]
@@ -190,6 +118,22 @@ module Html2rss
           raise ArgumentError, "Unknown feature flags: #{unknown.sort.join(', ')}"
         end
       end
+
+      # @!method auto_source_enabled?
+      #   @return [Boolean]
+      # @!method config_catalog_enabled?
+      #   @return [Boolean]
+      # @!method feeds_cache_max_size
+      #   @return [Integer]
+      # @!method rate_limit_enabled?
+      #   @return [Boolean]
+      # @!method rate_limit_max_requests
+      #   @return [Integer]
+      # @!method rate_limit_window_seconds
+      #   @return [Integer]
+      # @!method retry_after_timeout_seconds
+      #   @return [Integer]
+      DEFINITIONS.each { |name, definition| reader(name, definition) }
     end
   end
 end
