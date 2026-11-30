@@ -10,6 +10,9 @@ module Html2rss
     # Rack middleware providing IP-based rate limiting with fiber-native tracking,
     # automated pruning, and standardized 429 error formatting.
     class RateLimiter
+      # Root, static assets and health checks are never rate limited.
+      BYPASS = %r{\A(?:/|/assets/.*|/api/v1/health(?:/.*)?)\z}
+
       ##
       # Encapsulates timestamp tracking and rate limit logic for a single client IP.
       class RequestTrack
@@ -28,17 +31,10 @@ module Html2rss
         # @param max_requests [Integer]
         # @return [Array<(Boolean, Integer)>] limit exceeded flag and retry_after seconds.
         def record_and_check_limit(now, window_seconds, max_requests)
-          window_start = now - window_seconds
-          @timestamps.reject! { |t| t < window_start }
+          expire(now - window_seconds)
+          return admit(now) if @timestamps.size < max_requests
 
-          if @timestamps.size >= max_requests
-            oldest = @timestamps.first
-            retry_after = [1, oldest + window_seconds - now].max
-            [true, retry_after]
-          else
-            @timestamps << now
-            [false, 0]
-          end
+          [true, [1, @timestamps.first + window_seconds - now].max]
         end
 
         # Prunes expired timestamps and deletes the key from history if empty.
@@ -48,8 +44,23 @@ module Html2rss
         # @param key [String]
         # @return [void]
         def prune(window_start, history, key)
-          @timestamps.reject! { |t| t < window_start }
+          expire(window_start)
           history.delete(key) if @timestamps.empty?
+        end
+
+        private
+
+        # @param window_start [Integer]
+        # @return [void]
+        def expire(window_start)
+          @timestamps.reject! { it < window_start }
+        end
+
+        # @param now [Integer]
+        # @return [Array<(Boolean, Integer)>]
+        def admit(now)
+          @timestamps << now
+          [false, 0]
         end
       end
 
@@ -62,55 +73,57 @@ module Html2rss
 
       # @param env [Hash]
       # @return [Array<(Integer, Hash, #each)>]
-      # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength
       def call(env)
         return @app.call(env) unless Flags.rate_limit_enabled?
 
         request = Rack::Request.new(env)
         path = Rack::Utils.clean_path_info(request.path_info)
-        return @app.call(env) if bypass?(path)
+        retry_after = bypass?(path) ? nil : retry_after_for(request.ip)
 
-        prune_history_if_needed
-
-        client_key = request.ip
-        now = Time.now.to_i
-
-        track = (@history[client_key] ||= RequestTrack.new)
-        limit_exceeded, retry_after = track.record_and_check_limit(
-          now,
-          Flags.rate_limit_window_seconds,
-          Flags.rate_limit_max_requests
-        )
-
-        if limit_exceeded
-          SecurityLogger.log_rate_limit_exceeded(client_key, path, Flags.rate_limit_max_requests)
-
-          # Ensure feed endpoints get feed-formatted errors
-          if path.start_with?('/api/v1/feeds/') || !path.start_with?('/api/v1/')
-            env[RequestTarget::ENV_KEY] = RequestTarget::FEED
-          end
-
-          response = Rack::Response.new
-          response['Retry-After'] = retry_after.to_s
-          response.write(ErrorResponder.respond(request:, response:, error: TooManyRequestsError.new))
-          return response.finish
-        end
-
-        @app.call(env)
+        retry_after ? reject(env, request, path, retry_after) : @app.call(env)
       end
 
       private
+
+      # Records the request for the client and reports whether it must wait.
+      #
+      # @param client_key [String]
+      # @return [Integer, nil] seconds to wait when the limit is exceeded.
+      def retry_after_for(client_key)
+        prune_history_if_needed
+        track = (@history[client_key] ||= RequestTrack.new)
+        limited, retry_after = track.record_and_check_limit(
+          Time.now.to_i, Flags.rate_limit_window_seconds, Flags.rate_limit_max_requests
+        )
+        retry_after if limited
+      end
+
+      # Builds the 429 response, using the feed error format for feed-facing paths.
+      #
+      # @param env [Hash]
+      # @param request [Rack::Request]
+      # @param path [String]
+      # @param retry_after [Integer]
+      # @return [Array<(Integer, Hash, #each)>]
+      def reject(env, request, path, retry_after)
+        SecurityLogger.log_rate_limit_exceeded(request.ip, path, Flags.rate_limit_max_requests)
+        env[RequestTarget::ENV_KEY] = RequestTarget::FEED if feed_facing?(path)
+
+        response = Rack::Response.new
+        response['Retry-After'] = retry_after.to_s
+        response.write(ErrorResponder.respond(request:, response:, error: TooManyRequestsError.new))
+        response.finish
+      end
+
+      # @param path [String]
+      # @return [Boolean]
+      def feed_facing?(path) = path.start_with?('/api/v1/feeds/') || !path.start_with?('/api/v1/')
 
       # Bypasses rate limiting for root, static assets, and health checks.
       #
       # @param path [String]
       # @return [Boolean]
-      def bypass?(path)
-        path == '/' ||
-          path.start_with?('/assets/') ||
-          path == '/api/v1/health' ||
-          path.start_with?('/api/v1/health/')
-      end
+      def bypass?(path) = BYPASS.match?(path)
 
       # Prunes inactive IP tracks when history grows too large.
       # Utilizes a time-based throttle to minimize CPU overhead.
