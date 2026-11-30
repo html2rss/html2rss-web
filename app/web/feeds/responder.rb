@@ -13,7 +13,7 @@ module Html2rss
           def call(request:, target_kind:, identifier:)
             feed_request, resolved_source, result = resolve_request(request:, target_kind:, identifier:)
             body = Renderer.render(result, response: request.response, request: request)
-            emit_result(target_kind:, identifier: feed_request.feed_name || identifier, resolved_source:, result:)
+            emit_result(target_kind:, identifier: feed_request.feed_name, resolved_source:, result:)
             body
           rescue StandardError => error
             emit_failure(target_kind:, identifier:, error:)
