@@ -382,7 +382,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
     end
   end
 
-  context 'empty_reason_for helper' do
+  context 'with the empty_reason_for helper' do
     def empty_with(reason)
       result.with(status: :empty, decision: Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY, empty_reason: reason)
     end
@@ -399,7 +399,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
     end
   end
 
-  context 'failure_details helper' do
+  context 'with the failure_details helper' do
     it 'drops nil values', :aggregate_failures do
       details = described_class.send(
         :failure_details,
@@ -411,7 +411,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
     end
   end
 
-  context 'failure_details_for helper' do
+  context 'with the failure_details_for helper' do
     let(:failed) do
       result.with(status: :error, decision: Html2rss::Web::ErrorClassifier::INTERNAL_SERVER_ERROR,
                   error_class: 'Foo::Bar', error_message: 'internal detail')
@@ -432,7 +432,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
     end
   end
 
-  context 'feed_status_details helper' do
+  context 'with the feed_status_details helper' do
     def with_feed(feed)
       result.with(payload: Html2rss::Web::Feeds::Contracts::RenderPayload.new(feed:, site_title: 'x', url: 'u'))
     end
@@ -444,7 +444,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
     end
   end
 
-  context 'render_details helper' do
+  context 'with the render_details helper' do
     let(:source) do
       Html2rss::Web::Feeds::Contracts::ResolvedSource.new(
         source_kind: :static, cache_identity: 'c', generator_input: {}, ttl_seconds: 1,

@@ -303,8 +303,8 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
       raised = Async do |task|
         waiter = task.async do
           job.wait
-        rescue ArgumentError => e
-          e.message
+        rescue ArgumentError => error
+          error.message
         end
         job.failure!(ArgumentError.new('boom'))
         waiter.wait

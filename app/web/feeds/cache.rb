@@ -72,6 +72,7 @@ module Html2rss
           def fetch(key, ttl_seconds:, cacheable: true, &)
             entry = ENTRIES[key]
             return entry.result if fresh?(entry)
+
             job = IN_FLIGHT[key]
             return job.wait if job
 

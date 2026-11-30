@@ -339,7 +339,8 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
     let(:response) { Rack::Response.new }
 
     it 'writes the selected strategy', :aggregate_failures do
-      described_class.send(:apply_strategy_header, response, instance_double(Html2rss::Status, selected_strategy: :faraday))
+      status = instance_double(Html2rss::Status, selected_strategy: :faraday)
+      described_class.send(:apply_strategy_header, response, status)
 
       expect(response['X-Html2rss-Strategy']).to eq('faraday')
     end

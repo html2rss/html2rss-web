@@ -85,18 +85,11 @@ module Html2rss
           # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
           def failure_result(error, resolved_source, cache_key)
             decision = ErrorClassifier.classify(error)
-            fields = {
-              decision:,
-              diagnostics: ErrorClassifier::Diagnostics.from_error(error),
-              error_message: error.message,
-              error_class: error.class.name
-            }
-            return render_result(:error, resolved_source, cache_key, **fields) if decision.status >= 500
-
-            render_result(
-              :empty, resolved_source, cache_key,
-              payload: payload_for(resolved_source), empty_reason: decision.empty_reason, **fields
-            )
+            empty = decision.status < 500
+            fields = { decision:, error_message: error.message, error_class: error.class.name,
+                       diagnostics: ErrorClassifier::Diagnostics.from_error(error) }
+            fields = fields.merge(payload: payload_for(resolved_source), empty_reason: decision.empty_reason) if empty
+            render_result(empty ? :empty : :error, resolved_source, cache_key, **fields)
           end
 
           # @param status [Symbol]

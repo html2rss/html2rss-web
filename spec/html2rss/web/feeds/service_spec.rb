@@ -258,14 +258,14 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       stub_feed_result.and_raise(StandardError, 'x')
       [[499, :empty], [500, :error]].each do |status, expected|
         Html2rss::Web::Feeds::Cache.clear!
-        allow(Html2rss::Web::ErrorClassifier).to receive(:classify)
-          .and_return(Html2rss::Web::ErrorClassifier::Decision.of(status, 'X', 'msg'))
+        decision = Html2rss::Web::ErrorClassifier::EXTRACTION_EMPTY.with(status:)
+        allow(Html2rss::Web::ErrorClassifier).to receive(:classify).and_return(decision)
 
         expect(described_class.call(resolved_source).status).to eq(expected)
       end
     end
 
-    it 'records only static sources, using matching non-empty directory defaults', :aggregate_failures do
+    it 'does not record token sources even when directory params match', :aggregate_failures do
       stub_feed_result.and_return(feed_result)
       defaults = { 'id' => 'a' }
       token = Html2rss::Web::Feeds::Contracts::ResolvedSource.new(
@@ -274,11 +274,13 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       described_class.call(token)
 
       expect(Html2rss::Web::Feeds::LastResults['example.com/articles']).to eq(Html2rss::Web::Feeds::LastResult.unknown)
+    end
 
+    it 'records static sources whose params match non-empty directory defaults' do
+      stub_feed_result.and_return(feed_result)
       static = Html2rss::Web::Feeds::Contracts::ResolvedSource.new(
-        **resolved_source.to_h, directory_defaults: defaults, request_params: { 'id' => 'a' }
+        **resolved_source.to_h, directory_defaults: { 'id' => 'a' }, request_params: { 'id' => 'a' }
       )
-      Html2rss::Web::Feeds::Cache.clear!
       described_class.call(static)
 
       expect(Html2rss::Web::Feeds::LastResults['example.com/articles'].state).to eq(:ok)
