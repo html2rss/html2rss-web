@@ -43,5 +43,4 @@ end
 
 group :sentry do
   gem 'sentry-ruby'
-  gem 'stackprof'
 end
