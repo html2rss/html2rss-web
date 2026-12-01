@@ -55,8 +55,9 @@ function parseLastResult(value: unknown): LastResult | undefined {
 }
 
 function parseStarterIds(value: unknown): readonly string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+  return Array.isArray(value)
+    ? value.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+    : [];
 }
 
 function isFailingState(state: LastResultState): boolean {
@@ -84,9 +85,9 @@ function starterRank(entry: CatalogEntry): number {
 }
 
 /**
- * Maps a catalog API envelope to domain entries + meta.starters.
- * Fail-closed on catalog_version other than 2; invalid rows are dropped.
- */
+Maps a catalog API envelope to domain entries + meta.starters.
+Fail-closed on catalog_version other than 2; invalid rows are dropped.
+*/
 export function parseCatalog(payload: unknown): CatalogSnapshot {
   if (!isRecord(payload)) return { entries: [], starters: [] };
   const envelope = payload as CatalogEnvelope;
@@ -122,9 +123,9 @@ export function parseCatalog(payload: unknown): CatalogSnapshot {
 }
 
 /**
- * Maps server `meta.starters` to entries. Fallback ranks by last_result
- * (ok → unknown → failing) when starter ids are missing or unmatched.
- */
+Maps server `meta.starters` to entries. Fallback ranks by last_result
+(ok → unknown → failing) when starter ids are missing or unmatched.
+*/
 export function selectStarterFeeds(
   entries: readonly CatalogEntry[],
   starterIds: readonly string[] = []

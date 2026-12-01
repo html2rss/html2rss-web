@@ -13,14 +13,14 @@ const mockFeed = {
   updated_at: '2024-01-01T00:00:00Z',
 };
 
-async function stubFeedCreationFailure(message = 'Upstream failed') {
+async function stubFeedCreationFailure() {
   const { server, buildStructuredErrorResponse } = await import('./mocks/server');
   const { http, HttpResponse } = await import('msw');
   server.use(
     http.post('/api/v1/feeds', () =>
       HttpResponse.json(
         buildStructuredErrorResponse({
-          message,
+          message: 'Upstream failed',
           kind: 'server',
           retryable: true,
           next_action: 'retry',

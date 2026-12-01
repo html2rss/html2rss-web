@@ -28,9 +28,7 @@ export function clearFeedDraftState(): void {
 
 function normalizeFeedDraftState(state: FeedDraftState): FeedDraftState | undefined {
   const url = state.url.trim();
-  if (!url) return undefined;
-
-  return { url };
+  return url ? { url } : undefined;
 }
 
 function isFeedDraftState(value: unknown): value is FeedDraftState {

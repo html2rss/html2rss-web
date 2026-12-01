@@ -7,7 +7,9 @@ import type {
 } from '../api/contracts';
 import type { AppRoute } from '../routes/appRoute';
 
-/** Closed UI journey kinds owned by Feed Flow. */
+/**
+Closed UI journey kinds owned by Feed Flow.
+*/
 export type AppViewModel =
   | { kind: 'create' }
   | { kind: 'submitting' }
@@ -26,10 +28,10 @@ export type AppViewModel =
     };
 
 /**
- * Pure projection of journey kind from Feed Flow state.
- * Does not navigate — Feed Flow owns navigate + this projection together.
- * Auth → token_prompt is driven by route/tokenError after Feed Flow navigates.
- */
+Pure projection of journey kind from Feed Flow state.
+Does not navigate — Feed Flow owns navigate + this projection together.
+Auth → token_prompt is driven by route/tokenError after Feed Flow navigates.
+*/
 export function decideJourney({
   creationError,
   feedFieldErrors,
@@ -45,7 +47,7 @@ export function decideJourney({
   tokenError: string;
   result?: CreatedFeedResult;
 }): AppViewModel {
-  if (route.kind === 'result' && result && result.feed.feed_token === route.feedToken) {
+  if (result && route.kind === 'result' && result.feed.feed_token === route.feedToken) {
     return {
       kind: 'result',
       feed: result.feed,
@@ -55,7 +57,7 @@ export function decideJourney({
   }
 
   // Token prompt: URL adapter kind and/or in-field token error after Feed Flow navigates.
-  if (route.kind === 'token' || tokenError) {
+  if (tokenError || route.kind === 'token') {
     return { kind: 'token_prompt', tokenError, error: creationError };
   }
 

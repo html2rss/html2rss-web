@@ -25,7 +25,9 @@ export function isNormalizedHttpUrl(rawValue: string): boolean {
   }
 }
 
-/** Sole create-time URL expansion: normalize + http(s) gate. */
+/**
+Sole create-time URL expansion: normalize + http(s) gate.
+*/
 export type ExpandCreateUrlResult = { ok: string } | { error: 'empty' | 'invalid' };
 
 export function expandCreateUrl(raw: string): ExpandCreateUrlResult {

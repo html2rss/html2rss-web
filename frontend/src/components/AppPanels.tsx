@@ -212,13 +212,13 @@ function UrlEntrySection({
       return;
     }
 
-    if (event.key === 'Enter' && activeHitIndex !== undefined) {
-      const active = catalogHits[activeHitIndex];
-      if (!active) return;
+    if (activeHitIndex === undefined || event.key !== 'Enter') return;
 
-      event.preventDefault();
-      location.assign(catalogFeedHref(active));
-    }
+    const active = catalogHits[activeHitIndex];
+    if (!active) return;
+
+    event.preventDefault();
+    location.assign(catalogFeedHref(active));
   };
 
   return (
@@ -598,11 +598,9 @@ function normalizeLocalOriginUrl(value?: string): string | undefined {
     const current = new URL(location.origin);
     const isLocalHost = (host: string) => host === 'localhost' || host === '127.0.0.1';
 
-    if (isLocalHost(current.hostname) && isLocalHost(target.hostname) && target.port !== current.port) {
-      return `${current.origin}${target.pathname}${target.search}${target.hash}`;
-    }
-
-    return target.href;
+    return isLocalHost(current.hostname) && isLocalHost(target.hostname) && target.port !== current.port
+      ? `${current.origin}${target.pathname}${target.search}${target.hash}`
+      : target.href;
   } catch {
     return value;
   }

@@ -76,8 +76,8 @@ export function DominantField({
 }: DominantFieldProperties) {
   const handleKeyDown: NonNullable<InputProperties['onKeyDown']> = (event) => {
     onKeyDown?.(event);
-    if (event.defaultPrevented) return;
-    if (onAction || event.key !== 'Enter' || event.isComposing || event.repeat) return;
+    if (onAction || event.defaultPrevented || event.key !== 'Enter' || event.isComposing || event.repeat)
+      return;
 
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();

@@ -10,12 +10,12 @@ export function normalizeBoolean(value: unknown, fallback: boolean): boolean {
 }
 
 export function normalizePreviewItems(items: unknown[] | undefined): FeedPreviewItem[] {
-  if (!Array.isArray(items)) return [];
-
-  return items
-    .map((item) => normalizePreviewItem(item))
-    .filter((item): item is FeedPreviewItem => item !== undefined)
-    .slice(0, 5);
+  return Array.isArray(items)
+    ? items
+        .map((item) => normalizePreviewItem(item))
+        .filter((item): item is FeedPreviewItem => item !== undefined)
+        .slice(0, 5)
+    : [];
 }
 
 export function normalizePreviewItem(value: unknown): FeedPreviewItem | undefined {

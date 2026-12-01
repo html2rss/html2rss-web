@@ -11,7 +11,9 @@ import { normalizePreviewItems } from './feedParsers';
 
 export const PREVIEW_RETRY_DELAYS_MS = [260, 620, 1180, 1800] as const;
 export const PREVIEW_UNAVAILABLE_MESSAGE = COPY.previewUnavailable;
-/** Reject HTML error pages and other dumps; Decision#message bodies stay well under this. */
+/**
+Reject HTML error pages and other dumps; Decision#message bodies stay well under this.
+*/
 export const PREVIEW_ERROR_BODY_MAX_CHARS = 500;
 
 export interface PreviewLoadResult {
@@ -49,15 +51,17 @@ export async function wait(delayMs: number, signal?: AbortSignal): Promise<void>
       reject(new DOMException('Aborted', 'AbortError'));
     };
 
-    if (signal) {
-      if (signal.aborted) {
-        clearTimeout(timeoutHandle);
-        reject(new DOMException('Aborted', 'AbortError'));
-        return;
-      }
-
-      signal.addEventListener('abort', onAbort, { once: true });
+    if (!signal) {
+      return;
     }
+
+    if (signal.aborted) {
+      clearTimeout(timeoutHandle);
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+
+    signal.addEventListener('abort', onAbort, { once: true });
   });
 }
 
@@ -94,15 +98,16 @@ export async function resolvePreviewHttpWarningMessage(response: Response): Prom
   if (isHtmlishPreviewErrorBody(contentType, trimmed)) return PREVIEW_UNAVAILABLE_MESSAGE;
 
   const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
-  if (mediaType && mediaType !== 'text/plain') return PREVIEW_UNAVAILABLE_MESSAGE;
-
-  return trimmed;
+  return mediaType && mediaType !== 'text/plain' ? PREVIEW_UNAVAILABLE_MESSAGE : trimmed;
 }
 
 function isHtmlishPreviewErrorBody(contentType: string, trimmedBody: string): boolean {
   const type = contentType.toLowerCase();
-  if (type.includes('text/html') || type.includes('application/xhtml')) return true;
-  return /^\s*<(!DOCTYPE\s+html|html[\s>])/i.test(trimmedBody);
+  return (
+    type.includes('text/html') ||
+    type.includes('application/xhtml') ||
+    /^\s*<(!DOCTYPE\s+html|html[\s>])/i.test(trimmedBody)
+  );
 }
 
 export function buildCreatedFeedResult(feed: FeedRecord): CreatedFeedResult {

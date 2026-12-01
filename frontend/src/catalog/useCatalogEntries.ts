@@ -11,8 +11,8 @@ export type CatalogHookState = {
 const EMPTY: CatalogHookState = { entries: [], starters: [] };
 
 /**
- * Loads catalog entries and meta.starters when the instance catalog is enabled.
- */
+Loads catalog entries and meta.starters when the instance catalog is enabled.
+*/
 export function useCatalogEntries(metadata?: ApiMetadataRecord): CatalogHookState {
   const [snapshot, setSnapshot] = useState<CatalogHookState>(EMPTY);
   const catalog = metadata?.instance.catalog;

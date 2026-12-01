@@ -25,8 +25,9 @@ describe('useSession', () => {
   const mockFetchFor = (metadata: unknown, catalogResponse: Response = emptyCatalogResponse) => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/configs')) return catalogResponse.clone();
-      return Response.json({ success: true, data: metadata });
+      return url.includes('/configs')
+        ? catalogResponse.clone()
+        : Response.json({ success: true, data: metadata });
     });
   };
 

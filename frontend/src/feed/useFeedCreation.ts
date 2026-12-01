@@ -18,9 +18,9 @@ interface CreationState {
 }
 
 /**
- * Feed creation IO only. Callers must pass an already-expanded http(s) URL
- * from `expandCreateUrl` — this module does not re-normalize or validate emptiness.
- */
+Feed creation IO only. Callers must pass an already-expanded http(s) URL
+from `expandCreateUrl` — this module does not re-normalize or validate emptiness.
+*/
 export function useFeedCreation() {
   const requestIdReference = useRef(0);
   const previewAbortControllerReference = useRef<AbortController | undefined>(undefined);
