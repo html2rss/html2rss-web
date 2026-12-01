@@ -6,13 +6,15 @@ import { useAccessToken } from './accessToken';
 
 const DEFAULT_FEED_CREATION = { enabled: true, access_token_required: true };
 
-/** Closed gate outcome for attempting feed creation with an optional token. */
+/**
+Closed gate outcome for attempting feed creation with an optional token.
+*/
 export type MayCreateResult = 'proceed' | 'needToken' | 'disabled';
 
 /**
- * Deep Session: Access Token persistence + feed-creation gate from API metadata.
- * Does not own route transitions — App clears token and navigates on logout.
- */
+Deep Session: Access Token persistence + feed-creation gate from API metadata.
+Does not own route transitions — App clears token and navigates on logout.
+*/
 export function useSession() {
   const {
     token,
@@ -38,8 +40,7 @@ export function useSession() {
   const mayCreate = (accessToken?: string): MayCreateResult => {
     if (!feedCreation.enabled) return 'disabled';
     const candidate = (accessToken ?? token ?? '').trim();
-    if (feedCreation.access_token_required && !candidate) return 'needToken';
-    return 'proceed';
+    return !candidate && feedCreation.access_token_required ? 'needToken' : 'proceed';
   };
 
   return {

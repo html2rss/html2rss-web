@@ -200,7 +200,7 @@ export function fallbackErrorMessage(
   nextAction: FeedNextAction
 ): string {
   if (nextAction === 'wait') return COPY.serverStillProcessing;
-  if (isTransientStatus(status) || kind === 'network') return COPY.unableToReachServer;
+  if (kind === 'network' || isTransientStatus(status)) return COPY.unableToReachServer;
   return DEFAULT_KIND_MESSAGES[kind];
 }
 

@@ -1,4 +1,6 @@
-/** Sole UI copy owner for create / token / result journey states. */
+/**
+Sole UI copy owner for create / token / result journey states.
+*/
 export const COPY = {
   creating: 'Creating feed',
   previewChecking: 'Checking preview',
@@ -10,9 +12,13 @@ export const COPY = {
   tokenHint: 'Instance access token (HTML2RSS_ACCESS_TOKEN).',
   tokenPlaceholder: 'Paste HTML2RSS_ACCESS_TOKEN',
   tokenRejected: 'Access token was rejected. Paste a valid token to continue.',
-  /** Non-retryable / correct_input create failures (blocked, empty extract, …). */
+  /**
+  Non-retryable / correct_input create failures (blocked, empty extract, …).
+  */
   createFailedTitle: "Couldn't create feed",
-  /** Retryable create failures where Try again remains honest. */
+  /**
+  Retryable create failures where Try again remains honest.
+  */
   createFailedRetryTitle: "Couldn't create feed yet",
   tryAgain: 'Try again',
   checkAgain: 'Check again',
@@ -20,9 +26,13 @@ export const COPY = {
   copy: 'Copy',
   copied: 'Copied!',
   creationDisabled: 'Feed creation is disabled on this instance.',
-  /** Browse product name — SSOT with docs /feed-directory/ title. */
+  /**
+  Browse product name — SSOT with docs /feed-directory/ title.
+  */
   feedDirectory: 'Feed Directory',
-  /** Escape / utility CTA — verb + SSOT name; optional public catalog count. */
+  /**
+  Escape / utility CTA — verb + SSOT name; optional public catalog count.
+  */
   browseFeedDirectory: (count = 0) =>
     count > 0 ? `Browse Feed Directory (${count})` : 'Browse Feed Directory',
   feedDirectoryIntro: 'Start with a ready-made feed from this instance.',

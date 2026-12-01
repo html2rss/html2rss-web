@@ -5,28 +5,25 @@ const FIND_MIN_LENGTH = 2;
 const FIND_CAP = 5;
 
 /**
- * Lowercases hostname and strips one leading `www.`.
- */
+Lowercases hostname and strips one leading `www.`.
+*/
 function hostKey(hostname: string): string {
   const lower = hostname.toLowerCase();
   return lower.startsWith('www.') ? lower.slice(4) : lower;
 }
 
 /**
- * Strips trailing slash on non-root paths.
- */
+Strips trailing slash on non-root paths.
+*/
 function stripTrailingSlash(pathname: string): string {
-  if (pathname.length > 1 && pathname.endsWith('/')) {
-    return pathname.slice(0, -1);
-  }
-  return pathname;
+  return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 }
 
 /**
- * Host+path+search key for URL equivalence (scheme ignored, hash dropped).
- * Channel URLs may include Ruby-style placeholders (`%<id>s`); those are
- * replaced with `_` so `URL` can parse.
- */
+Host+path+search key for URL equivalence (scheme ignored, hash dropped).
+Channel URLs may include Ruby-style placeholders (`%<id>s`); those are
+replaced with `_` so `URL` can parse.
+*/
 function equivalenceKey(rawHref: string): string | undefined {
   const sanitized = rawHref.replaceAll(/%<[^>]+>/g, '_').replaceAll(/%\{[^}]+\}/g, '_');
   try {
@@ -42,8 +39,7 @@ function equivalenceKey(rawHref: string): string | undefined {
 
 function channelHostKey(channelUrl: string): string | undefined {
   const match = /^https?:\/\/([^/?#]+)/i.exec(channelUrl);
-  if (!match?.[1]) return undefined;
-  return hostKey(match[1]);
+  return match?.[1] ? hostKey(match[1]) : undefined;
 }
 
 function parseExpandedQuery(raw: string): URL | undefined {
@@ -76,13 +72,12 @@ function isFailing(entry: CatalogEntry): boolean {
 function compareFindHits(a: CatalogEntry, b: CatalogEntry): number {
   const failA = isFailing(a) ? 1 : 0;
   const failB = isFailing(b) ? 1 : 0;
-  if (failA !== failB) return failA - failB;
-  return a.id.localeCompare(b.id);
+  return failA === failB ? a.id.localeCompare(b.id) : failA - failB;
 }
 
 /**
- * Relative feed href with `parameters.defaults` applied as query params.
- */
+Relative feed href with `parameters.defaults` applied as query params.
+*/
 export function catalogFeedHref(entry: CatalogEntry): string {
   const parameters = new URLSearchParams(entry.parameterDefaults);
   const query = parameters.toString();
@@ -90,10 +85,10 @@ export function catalogFeedHref(entry: CatalogEntry): string {
 }
 
 /**
- * Finds catalog entries for a create-field query: URL equivalence hits first,
- * then case-insensitive substring text hits. Within each bucket, demotes
- * empty/error below ok/unknown. Deduped by `id`, capped at 5.
- */
+Finds catalog entries for a create-field query: URL equivalence hits first,
+then case-insensitive substring text hits. Within each bucket, demotes
+empty/error below ok/unknown. Deduped by `id`, capped at 5.
+*/
 export function findCatalogEntries(query: string, entries: readonly CatalogEntry[]): readonly CatalogEntry[] {
   const trimmed = query.trim();
   if (trimmed.length < FIND_MIN_LENGTH) return [];
@@ -102,7 +97,7 @@ export function findCatalogEntries(query: string, entries: readonly CatalogEntry
   const queryUrl = parseExpandedQuery(trimmed);
   const queryKey = queryUrl ? equivalenceKey(queryUrl.href) : undefined;
   const queryHost = queryUrl ? hostKey(queryUrl.hostname) : undefined;
-  const isBareHost = queryUrl ? isBareHostQuery(queryUrl) : false;
+  const isBareHost = queryUrl !== undefined && isBareHostQuery(queryUrl);
 
   const urlHits: CatalogEntry[] = [];
   const textHits: CatalogEntry[] = [];

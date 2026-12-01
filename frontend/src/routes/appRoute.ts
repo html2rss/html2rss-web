@@ -35,7 +35,7 @@ export function readAppRoute(locationLike: RouteLocationLike = getCurrentLocatio
   const pathname = normalizePathname(hashRoute.pathname);
   const prefillUrl = new URLSearchParams(hashRoute.search || locationLike.search).get('url') ?? undefined;
 
-  if (pathname === ROUTE_PATHS.create || pathname === '/') {
+  if (pathname === '/' || pathname === ROUTE_PATHS.create) {
     return prefillUrl ? { kind: 'create', prefillUrl } : { kind: 'create' };
   }
 
@@ -51,7 +51,9 @@ export function readAppRoute(locationLike: RouteLocationLike = getCurrentLocatio
   return prefillUrl ? { kind: 'create', prefillUrl } : { kind: 'create' };
 }
 
-/** Create-route prefix for bookmarklet / Shortcuts handoff: `<origin>/#/create?url=`. */
+/**
+Create-route prefix for bookmarklet / Shortcuts handoff: `<origin>/#/create?url=`.
+*/
 export function buildCreatePrefillPrefix(baseHref = getCurrentHref()): string {
   return `${buildAppRouteHref({ kind: 'create' }, baseHref)}?url=`;
 }
@@ -139,11 +141,7 @@ export function useAppRoute() {
 }
 
 function normalizePathname(pathname: string): string {
-  if (pathname.length > 1 && pathname.endsWith('/')) {
-    return pathname.slice(0, -1);
-  }
-
-  return pathname;
+  return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 }
 
 function parseHashRoute(hash: string): { pathname: string; search: string } {
@@ -151,7 +149,7 @@ function parseHashRoute(hash: string): { pathname: string; search: string } {
   const withoutHashbang = normalizedHash.startsWith('!') ? normalizedHash.slice(1) : normalizedHash;
   if (!withoutHashbang) return { pathname: '/', search: '' };
 
-  const [pathname = '/', search = ''] = withoutHashbang.split('?');
+  const [pathname = '/', search = ''] = withoutHashbang.split('?', 2);
   return {
     pathname: normalizePathname(pathname.startsWith('/') ? pathname : `/${pathname}`),
     search,
@@ -176,9 +174,5 @@ function getCurrentLocation(): RouteLocationLike {
 }
 
 function getCurrentHref(): string {
-  if (globalThis.window === undefined || !globalThis.location) {
-    return 'http://localhost/';
-  }
-
-  return location.href;
+  return globalThis.window === undefined || !globalThis.location ? 'http://localhost/' : location.href;
 }

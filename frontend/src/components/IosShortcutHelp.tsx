@@ -2,7 +2,9 @@ import { useRef, useState } from 'preact/hooks';
 import { COPY } from '../journey/copy';
 import { DominantField } from './DominantField';
 
-/** Body for the iOS Shortcut utility-help Notice: setup steps + DominantField Copy. */
+/**
+Body for the iOS Shortcut utility-help Notice: setup steps + DominantField Copy.
+*/
 export function IosShortcutHelp({ createPrefillPrefix }: { createPrefillPrefix: string }) {
   const [copied, setCopied] = useState(false);
   const copyResetReference = useRef<ReturnType<typeof globalThis.setTimeout> | undefined>(undefined);

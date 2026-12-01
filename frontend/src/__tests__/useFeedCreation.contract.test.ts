@@ -135,11 +135,9 @@ describe('useFeedCreation contract', () => {
   it('marks preview failure from the feed json response without status polling', async () => {
     const nativeFetch = fetch;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      if (String(input).endsWith('/api/v1/feeds/generated-token.json')) {
-        return Promise.resolve(new Response('No feed items', { status: 422 }));
-      }
-
-      return nativeFetch(input, init);
+      return String(input).endsWith('/api/v1/feeds/generated-token.json')
+        ? Promise.resolve(new Response('No feed items', { status: 422 }))
+        : nativeFetch(input, init);
     });
 
     server.use(

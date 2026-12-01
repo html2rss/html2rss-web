@@ -10,7 +10,9 @@ import type { MayCreateResult } from '../session';
 
 const EMPTY_FEED_ERRORS = { url: '', form: '' };
 
-/** Which supporting utility Notice is open; at most one at a time. */
+/**
+Which supporting utility Notice is open; at most one at a time.
+*/
 export type UtilityHelpKind = 'bookmarklet' | 'iosShortcut';
 
 interface RouteNavigationOptions {
@@ -30,8 +32,8 @@ export interface FeedFlowDependencies {
 }
 
 /**
- * Sole frontend journey owner: navigate transitions + closed UI kind via decideJourney.
- */
+Sole frontend journey owner: navigate transitions + closed UI kind via decideJourney.
+*/
 export function useFeedFlow({
   token,
   isLoading,
@@ -72,8 +74,7 @@ export function useFeedFlow({
     autoSubmitUrlReference.current = routePrefillUrl;
     hasAutoSubmittedReference.current = false;
     setFeedFormData((previous) => {
-      if (previous.url === routePrefillUrl) return previous;
-      return { ...previous, url: routePrefillUrl };
+      return previous.url === routePrefillUrl ? previous : { ...previous, url: routePrefillUrl };
     });
     saveFeedDraftState({ url: routePrefillUrl });
   }, [routePrefillUrl]);
@@ -173,9 +174,13 @@ export function useFeedFlow({
   // Auto-submit effect
   useEffect(() => {
     const autoSubmitUrl = autoSubmitUrlReference.current;
-    if (!autoSubmitUrl || hasAutoSubmittedReference.current) return;
-    if (isLoading) return;
-    if (feedFormData.url !== autoSubmitUrl) return;
+    if (
+      isLoading ||
+      !autoSubmitUrl ||
+      hasAutoSubmittedReference.current ||
+      feedFormData.url !== autoSubmitUrl
+    )
+      return;
 
     if (mayCreate(token) === 'needToken') {
       hasAutoSubmittedReference.current = true;

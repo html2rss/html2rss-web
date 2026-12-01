@@ -13,22 +13,22 @@ const mockFeed = {
   updated_at: '2024-01-01T00:00:00Z',
 };
 
-function createResponse(status = 201) {
+function createResponse() {
   return Response.json(
     { success: true, data: { feed: mockFeed } },
     {
-      status,
+      status: 201,
       headers: { 'Content-Type': 'application/json' },
     }
   );
 }
 
-function previewResponse(status = 200) {
+function previewResponse() {
   return Response.json(
     {
       items: [{ title: 'Preview item', content_text: 'Preview excerpt', date_published: '2024-01-02' }],
     },
-    { status, headers: { 'Content-Type': 'application/feed+json' } }
+    { status: 200, headers: { 'Content-Type': 'application/feed+json' } }
   );
 }
 

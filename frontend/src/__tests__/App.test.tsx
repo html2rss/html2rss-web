@@ -71,7 +71,9 @@ describe('App', () => {
   const mockClearCreationError = vi.fn();
   const mockClearResult = vi.fn();
   const mockRetryPreviewFetch = vi.fn();
-  /** Mirrors useFeedCreation: reject sets error; clearError clears it (App mock was static). */
+  /**
+  Mirrors useFeedCreation: reject sets error; clearError clears it (App mock was static).
+  */
   let creationHookError: FeedCreationError | undefined;
 
   beforeEach(() => {
