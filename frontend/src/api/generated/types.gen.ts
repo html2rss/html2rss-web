@@ -85,6 +85,7 @@ export type GetConfigCatalogResponses = {
                         blog?: string | null;
                         city?: string | null;
                         id?: string | null;
+                        orcid_id?: string | null;
                         r?: string | null;
                         region?: string | null;
                         section?: string | null;
@@ -99,6 +100,9 @@ export type GetConfigCatalogResponses = {
                             type: string;
                         } | null;
                         id?: {
+                            type: string;
+                        } | null;
+                        orcid_id?: {
                             type: string;
                         } | null;
                         r?: {
