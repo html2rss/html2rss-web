@@ -36,7 +36,7 @@
     "@testing-library/preact": "^3.2.6",
     "@typescript/native": "npm:typescript@^7.0.2",
     "baseline-browser-mapping": "^2.11.40",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-unicorn": "^69.0.0",
     "globals": "^17.14.0",
