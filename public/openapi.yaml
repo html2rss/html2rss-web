@@ -157,6 +157,9 @@ paths:
                                     id:
                                       nullable: true
                                       type: string
+                                    orcid_id:
+                                      nullable: true
+                                      type: string
                                     r:
                                       nullable: true
                                       type: string
@@ -192,6 +195,14 @@ paths:
                                       - type
                                       type: object
                                     id:
+                                      nullable: true
+                                      properties:
+                                        type:
+                                          type: string
+                                      required:
+                                      - type
+                                      type: object
+                                    orcid_id:
                                       nullable: true
                                       properties:
                                         type:
