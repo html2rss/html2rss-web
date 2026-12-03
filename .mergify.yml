@@ -6,8 +6,8 @@ queue_rules:
       - author=dependabot[bot]
       - check-success=docker-test (false)
       - check-success=docker-test (true)
-      - status-success=hadolint
-      - status-success=ruby
+      - check-success=hadolint
+      - check-success=ruby
       - base=main
     merge_method: squash
 
