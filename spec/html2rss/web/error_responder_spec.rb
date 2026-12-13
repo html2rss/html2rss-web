@@ -142,7 +142,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
 
     it 'maps network timeouts to 504 and injects Retry-After header', :aggregate_failures do
       response, _body = respond_with(
-        error: Net::OpenTimeout.new('timeout'),
+        error: Html2rss::RequestService::RequestTimedOut.new('timeout'),
         path: '/api/v1/feeds',
         target: Html2rss::Web::RequestTarget::API
       )

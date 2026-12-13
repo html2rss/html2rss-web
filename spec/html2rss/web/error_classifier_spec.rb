@@ -41,10 +41,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class.classify(other)).to eq(described_class::Decisions::EXTRACTION_EMPTY)
     end
 
-    it 'reports generic HttpErrors as network failures only with a transport error in the chain', :aggregate_failures do
-      network = with_cause(Html2rss::Web::HttpError.new, SocketError.new('dns'))
-
-      expect(described_class.classify(network).kind).to eq('network')
+    it 'reports generic HttpErrors as server failures' do
       expect(described_class.classify(Html2rss::Web::HttpError.new).kind).to eq('server')
     end
 
@@ -146,13 +143,12 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class::Decisions::BLOCKED_SURFACE.empty_reason).to eq('blocked_surface')
     end
 
-    it 'classifies ConnectionFailed as internal network error', :aggregate_failures,
-       if: Html2rss::RequestService.const_defined?(:ConnectionFailed, false) do
+    it 'classifies a target ConnectionFailed as an unreachable upstream', :aggregate_failures do
       expect(described_class.classify(Html2rss::RequestService::ConnectionFailed.new('refused'))).to eq(
-        described_class::Decisions::INTERNAL_NETWORK_ERROR
+        described_class::Decisions::UPSTREAM_UNREACHABLE
       )
-      expect(described_class.classify(Html2rss::RequestService::ConnectionFailed.new('refused'))).to have_attributes(
-        status: 500, kind: 'network', cacheable: false
+      expect(described_class::Decisions::UPSTREAM_UNREACHABLE).to have_attributes(
+        status: 502, kind: 'network', retryable: true, cacheable: false
       )
     end
 
@@ -268,12 +264,8 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       )
     end
 
-    it 'classifies timeout errors correctly', :aggregate_failures do
+    it 'classifies web-owned Async timeouts as gateway timeouts' do
       expect(described_class.classify(Async::TimeoutError.new)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
-      expect(described_class.classify(Net::OpenTimeout.new('timeout'))).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
-      expect(described_class.classify(HTTPX::TimeoutError.new(5, 'timeout'))).to eq(
-        described_class::Decisions::GATEWAY_TIMEOUT
-      )
     end
 
     it 'returns the forbidden decision for PrivateNetworkDenied' do
@@ -282,28 +274,10 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class.classify(error)).to eq(described_class::Decisions::PRIVATE_NETWORK_DENIED)
     end
 
-    it 'classifies low-level network errors as internal server error with network kind' do
-      expect(described_class.classify(Errno::ECONNREFUSED.new)).to have_attributes(
-        status: 500,
-        code: 'INTERNAL_SERVER_ERROR',
-        kind: 'network',
-        retryable: true
-      )
-    end
-
-    it 'classifies HTTPX network errors as internal server error with network kind', :aggregate_failures do
-      expect(described_class.classify(HTTPX::ConnectionError.new('conn reset'))).to have_attributes(
-        status: 500,
-        code: 'INTERNAL_SERVER_ERROR',
-        kind: 'network',
-        retryable: true
-      )
-      expect(described_class.classify(HTTPX::TLSError.new('tls error'))).to have_attributes(
-        status: 500,
-        code: 'INTERNAL_SERVER_ERROR',
-        kind: 'network',
-        retryable: true
-      )
+    it 'leaves raw transport errors core did not translate as internal errors', :aggregate_failures do
+      [Errno::ECONNREFUSED.new, HTTPX::ConnectionError.new('reset'), SocketError.new('dns')].each do |error|
+        expect(described_class.classify(error)).to eq(described_class::Decisions::INTERNAL_SERVER_ERROR)
+      end
     end
   end
 
@@ -507,6 +481,23 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
   describe '.classify (transport and validation)' do
     def decision(error) = described_class.classify(error)
 
+    let(:core_kind_table) do
+      rs = Html2rss::RequestService
+      {
+        Html2rss::Config::InvalidConfig => [400, 'BAD_REQUEST'], Html2rss::InvalidUrl => [400, 'BAD_REQUEST'],
+        rs::DeterministicHttpStatus => [502, 'UPSTREAM_ERROR'], rs::MalformedResponse => [502, 'UPSTREAM_ERROR'],
+        rs::BotasaurusServiceFailed => [502, 'UPSTREAM_ERROR'],
+        rs::ConnectionFailed => [502, 'UPSTREAM_UNREACHABLE'],
+        rs::BotasaurusConnectionFailed => [503, 'SCRAPER_UNAVAILABLE'],
+        rs::BotasaurusNotConfigured => [503, 'SCRAPER_UNCONFIGURED'],
+        rs::ResponseTooLarge => [422, 'FETCH_LIMIT_EXCEEDED'],
+        rs::RedirectLimitReached => [422, 'FETCH_LIMIT_EXCEEDED'],
+        rs::RequestBudgetExceeded => [422, 'FETCH_LIMIT_EXCEEDED'], rs::RequestTimedOut => [504, 'GATEWAY_TIMEOUT'],
+        rs::PrivateNetworkDenied => [403, 'FORBIDDEN'], rs::BlockedSurfaceDetected => [422, 'BLOCKED_SURFACE'],
+        rs::CrossOriginFollowUpDenied => [422, 'BLOCKED_SURFACE'], Html2rss::NoItemsError => [422, 'EXTRACTION_EMPTY']
+      }
+    end
+
     it 'maps invalid caller input from the gem to a 400 with the gem message', :aggregate_failures do
       expect(decision(Html2rss::InvalidOption.new('bad option'))).to have_attributes(
         status: 400, code: 'BAD_REQUEST', message: 'bad option', cacheable: false, kind: 'input'
@@ -522,18 +513,11 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class::Decisions::PRIVATE_NETWORK_DENIED).to have_attributes(status: 403, cacheable: true)
     end
 
-    it 'maps plain timeouts to GATEWAY_TIMEOUT', :aggregate_failures do
-      [Timeout::Error.new, Errno::ETIMEDOUT.new, Async::TimeoutError.new,
-       HTTPX::TimeoutError.new(1, 'x')].each do |error|
-        expect(decision(error)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
-      end
-    end
-
-    it 'finds timeouts through the cause chain' do
+    it 'finds a core timeout through the cause chain' do
       outer = begin
         begin
-          raise Timeout::Error, 'inner'
-        rescue Timeout::Error
+          raise Html2rss::RequestService::RequestTimedOut, 'inner'
+        rescue Html2rss::RequestService::RequestTimedOut
           raise StandardError, 'outer'
         end
       rescue StandardError => error
@@ -553,30 +537,39 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(decision(other)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
     end
 
-    it 'classifies network failures as internal network errors', :aggregate_failures do
-      [SocketError.new, EOFError.new, Errno::ECONNREFUSED.new, Errno::EHOSTUNREACH.new].each do |error|
-        expect(decision(error)).to eq(described_class::Decisions::INTERNAL_NETWORK_ERROR)
+    it 'maps every core error kind to one decision', :aggregate_failures do
+      core_kind_table.each do |klass, (status, code)|
+        expect(decision(klass.new('x'))).to have_attributes(status:, code:), klass.name
       end
+    end
+
+    it 'passes core config messages through as the 400 message' do
+      expect(decision(Html2rss::Config::InvalidConfig.new('selectors.items.selector [blank]')).message)
+        .to eq('selectors.items.selector [blank]')
+    end
+
+    it 'leaves kind :other core errors to the internal-error fallback' do
+      expect(decision(Html2rss::Error.new('x'))).to eq(described_class::Decisions::INTERNAL_SERVER_ERROR)
+    end
+
+    it 'decides by the outermost core error on the chain' do
+      outer = begin
+        begin
+          raise Html2rss::RequestService::RequestTimedOut, 'inner'
+        rescue Html2rss::RequestService::RequestTimedOut
+          raise Html2rss::NoItemsError, 'outer'
+        end
+      rescue Html2rss::Error => error
+        error
+      end
+
+      expect(decision(outer)).to eq(described_class::Decisions::EXTRACTION_EMPTY)
     end
 
     it 'classifies unknown errors as internal server errors', :aggregate_failures do
       expect(decision(StandardError.new('x'))).to eq(described_class::Decisions::INTERNAL_SERVER_ERROR)
       expect(described_class::Decisions::INTERNAL_SERVER_ERROR).to have_attributes(status: 500, kind: 'server',
                                                                                    cacheable: false)
-    end
-
-    it 'treats wrapped network errors as network failures' do
-      wrapped = begin
-        begin
-          raise SocketError, 'dns'
-        rescue SocketError
-          raise StandardError, 'wrapper'
-        end
-      rescue StandardError => error
-        error
-      end
-
-      expect(decision(wrapped)).to eq(described_class::Decisions::INTERNAL_NETWORK_ERROR)
     end
   end
 

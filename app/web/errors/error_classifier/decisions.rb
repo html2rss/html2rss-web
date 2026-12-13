@@ -41,7 +41,25 @@ module Html2rss
         INTERNAL_SERVER_ERROR = Decision.of(500, 'INTERNAL_SERVER_ERROR', 'Internal Server Error',
                                             kind: 'server', **RETRY_META)
 
-        INTERNAL_NETWORK_ERROR = INTERNAL_SERVER_ERROR.with(kind: 'network')
+        # The target site answered with a status or body that cannot become a feed (core kind +:upstream_status+).
+        UPSTREAM_ERROR = Decision.of(502, 'UPSTREAM_ERROR', 'The target website returned a response we cannot use.',
+                                     **INPUT_META)
+
+        # The target site could not be reached (core kind +:connection+).
+        UPSTREAM_UNREACHABLE = Decision.of(502, 'UPSTREAM_UNREACHABLE', 'The target website could not be reached.',
+                                           kind: 'network', **RETRY_META)
+
+        # The page exceeds a size, redirect or request budget (core kind +:budget+).
+        FETCH_LIMIT_EXCEEDED = Decision.of(
+          422, 'FETCH_LIMIT_EXCEEDED',
+          'This page exceeds the fetch limits for size, redirects or requests. Try a more specific URL.',
+          **INPUT_META
+        )
+
+        # The instance lacks a fetch dependency, such as the Botasaurus scraper (core kind +:environment+).
+        SCRAPER_UNCONFIGURED = Decision.of(503, 'SCRAPER_UNCONFIGURED',
+                                           'This instance is not configured to fetch this page.',
+                                           kind: 'server', retryable: false, next_action: 'none', retry_action: 'none')
 
         PRIVATE_NETWORK_DENIED = Decision.of(
           403, 'FORBIDDEN', 'Requests to private or loopback networks are forbidden.', cacheable: true, **INPUT_META

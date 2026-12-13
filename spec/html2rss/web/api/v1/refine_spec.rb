@@ -262,7 +262,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       next unless config[:live]
 
       it 'answers 504 when the page fetch times out' do
-        allow(Html2rss).to receive(self.class.metadata.dig(:refine, :live)).and_raise(Timeout::Error)
+        allow(Html2rss).to receive(self.class.metadata.dig(:refine, :live)).and_raise(Html2rss::RequestService::RequestTimedOut)
         refine_post(path, payload)
 
         expect(last_response.status).to eq(504)

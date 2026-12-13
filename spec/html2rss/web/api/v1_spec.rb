@@ -758,7 +758,8 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     it 'returns 504 when the gateway times out', :aggregate_failures do
       token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/timeout-504", strategy: 'default')
 
-      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_raise(Timeout::Error.new('gateway timeout'))
+      allow(Html2rss::Web::Feeds::Service).to receive(:call)
+        .and_raise(Html2rss::RequestService::RequestTimedOut.new('gateway timeout'))
 
       get "/api/v1/feeds/#{token}.xml"
 
