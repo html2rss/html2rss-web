@@ -22,8 +22,8 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       end
     end
 
-    it 'classifies a wrapped NoFeedItemsExtracted and a wrapped timeout from the chain', :aggregate_failures do
-      empty = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :app_shell)
+    it 'classifies a wrapped NoItemsError and a wrapped timeout from the chain', :aggregate_failures do
+      empty = Html2rss::NoItemsError.new(attempts: [], surface_category: :app_shell)
       timed_out = Html2rss::RequestService::RequestTimedOut.new('t', timeout_phase: 'queue')
 
       expect(described_class.classify(with_cause(StandardError.new('w'), empty)))
@@ -34,10 +34,10 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
 
     it 'marks shell surfaces uncacheable and other empty surfaces cacheable', :aggregate_failures do
       %i[app_shell high_entropy_surface].each do |category|
-        error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: category)
+        error = Html2rss::NoItemsError.new(attempts: [], surface_category: category)
         expect(described_class.classify(error)).to eq(described_class::Decisions::EXTRACTION_EMPTY_UNCACHEABLE)
       end
-      other = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :listing)
+      other = Html2rss::NoItemsError.new(attempts: [], surface_category: :listing)
       expect(described_class.classify(other)).to eq(described_class::Decisions::EXTRACTION_EMPTY)
     end
 
@@ -80,38 +80,38 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class::Diagnostics.from_error(decided)).to eq(diagnostics)
     end
 
-    it 'returns the extraction-empty decision for NoFeedItemsExtracted' do
-      expect(described_class.classify(Html2rss::NoFeedItemsExtracted.new(attempts: []))).to eq(
+    it 'returns the extraction-empty decision for NoItemsError' do
+      expect(described_class.classify(Html2rss::NoItemsError.new(attempts: []))).to eq(
         described_class::Decisions::EXTRACTION_EMPTY
       )
     end
 
-    it 'keeps listing NoFeedItemsExtracted cacheable EXTRACTION_EMPTY' do
-      error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :listing)
+    it 'keeps listing NoItemsError cacheable EXTRACTION_EMPTY' do
+      error = Html2rss::NoItemsError.new(attempts: [], surface_category: :listing)
 
       expect(described_class.classify(error)).to eq(described_class::Decisions::EXTRACTION_EMPTY)
     end
 
-    it 'maps blocked_surface NoFeedItemsExtracted to BLOCKED_SURFACE' do
-      error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :blocked_surface)
+    it 'maps blocked_surface NoItemsError to BLOCKED_SURFACE' do
+      error = Html2rss::NoItemsError.new(attempts: [], surface_category: :blocked_surface)
 
       expect(described_class.classify(error)).to eq(described_class::Decisions::BLOCKED_SURFACE)
     end
 
-    it 'maps app_shell NoFeedItemsExtracted to uncacheable EXTRACTION_EMPTY' do
-      error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :app_shell)
+    it 'maps app_shell NoItemsError to uncacheable EXTRACTION_EMPTY' do
+      error = Html2rss::NoItemsError.new(attempts: [], surface_category: :app_shell)
 
       expect(described_class.classify(error)).to eq(described_class::Decisions::EXTRACTION_EMPTY_UNCACHEABLE)
     end
 
-    it 'maps high_entropy_surface NoFeedItemsExtracted to uncacheable EXTRACTION_EMPTY' do
-      error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :high_entropy_surface)
+    it 'maps high_entropy_surface NoItemsError to uncacheable EXTRACTION_EMPTY' do
+      error = Html2rss::NoItemsError.new(attempts: [], surface_category: :high_entropy_surface)
 
       expect(described_class.classify(error)).to eq(described_class::Decisions::EXTRACTION_EMPTY_UNCACHEABLE)
     end
 
-    it 'detects NoFeedItemsExtracted through Exception#cause' do
-      root = Html2rss::NoFeedItemsExtracted.new(attempts: [])
+    it 'detects NoItemsError through Exception#cause' do
+      root = Html2rss::NoItemsError.new(attempts: [])
       wrapped = StandardError.new('wrapped')
       outer = StandardError.new('outer')
       allow(outer).to receive(:cause).and_return(wrapped)
@@ -121,7 +121,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
     end
 
     it 'ignores attempts payload when mapping HTTP semantics' do
-      error = Html2rss::NoFeedItemsExtracted.new(attempts: [{ strategy: :default, items_count: 0 }])
+      error = Html2rss::NoItemsError.new(attempts: [{ strategy: :default, items_count: 0 }])
 
       expect(described_class.classify(error)).to have_attributes(
         status: 422,
@@ -229,7 +229,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
 
     {
       Html2rss::InvalidOption => 'limit must be an Integer in 1..100, got 0',
-      Html2rss::Url::InvalidUrlError => 'URL must be absolute'
+      Html2rss::InvalidUrl => 'URL must be absolute'
     }.each do |error_class, message|
       it "passes the #{error_class} message through as a 400 client error", :aggregate_failures do
         expect(described_class.classify(error_class.new(message))).to have_attributes(
@@ -309,7 +309,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
 
   describe 'Diagnostics' do
     let(:diagnostic_error) do
-      Html2rss::NoFeedItemsExtracted.new(
+      Html2rss::NoItemsError.new(
         attempts: [
           {
             strategy: :default,
@@ -337,8 +337,8 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       )
     end
 
-    it 'copies surface_category from NoFeedItemsExtracted on the chain' do
-      error = Html2rss::NoFeedItemsExtracted.new(
+    it 'copies surface_category from NoItemsError on the chain' do
+      error = Html2rss::NoItemsError.new(
         attempts: [{ strategy: :default, items_count: 0 }],
         surface_category: :app_shell
       )
@@ -357,7 +357,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
     end
 
     it 'falls back to RequestTimedOut#timeout_phase when transport_meta omits it' do
-      error = Html2rss::NoFeedItemsExtracted.new(
+      error = Html2rss::NoItemsError.new(
         attempts: [{ strategy: :botasaurus, items_count: 0,
                      transport_meta: { 'request_id' => 'req-9', 'error_category' => 'timeout' } }]
       )
@@ -511,8 +511,8 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(decision(Html2rss::InvalidOption.new('bad option'))).to have_attributes(
         status: 400, code: 'BAD_REQUEST', message: 'bad option', cacheable: false, kind: 'input'
       )
-      expect(decision(Html2rss::Url::InvalidUrlError.new('bad url'))).to have_attributes(status: 400,
-                                                                                         message: 'bad url')
+      expect(decision(Html2rss::InvalidUrl.new('bad url'))).to have_attributes(status: 400,
+                                                                               message: 'bad url')
     end
 
     it 'maps private network denial to a cacheable 403', :aggregate_failures do
@@ -630,8 +630,8 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class.empty.to_h).to eq({})
     end
 
-    it 'digs the surface category from NoFeedItemsExtracted in the chain' do
-      error = Html2rss::NoFeedItemsExtracted.new(attempts: [], surface_category: :app_shell)
+    it 'digs the surface category from NoItemsError in the chain' do
+      error = Html2rss::NoItemsError.new(attempts: [], surface_category: :app_shell)
 
       expect(described_class.from_error(error).surface_category).to eq(:app_shell)
     end

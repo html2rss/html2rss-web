@@ -319,7 +319,7 @@ RSpec.describe Html2rss::Web::Feeds::Service do
 
     before do
       allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input).and_raise(
-        Html2rss::NoFeedItemsExtracted.new(attempts: exhausted_attempts)
+        Html2rss::NoItemsError.new(attempts: exhausted_attempts)
       )
     end
 
@@ -342,8 +342,8 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       expect(Html2rss).to have_received(:feed_result).once
     end
 
-    it 'maps NoFeedItemsExtracted nested in Exception#cause to empty extraction', :aggregate_failures do
-      root = Html2rss::NoFeedItemsExtracted.new(
+    it 'maps NoItemsError nested in Exception#cause to empty extraction', :aggregate_failures do
+      root = Html2rss::NoItemsError.new(
         attempts: [{ strategy: :default, items_count: 0, error_class: nil }]
       )
       wrapper = StandardError.new('strategy failed')
@@ -388,10 +388,10 @@ RSpec.describe Html2rss::Web::Feeds::Service do
     end
   end
 
-  context 'when NoFeedItemsExtracted reports an app_shell surface' do
+  context 'when NoItemsError reports an app_shell surface' do
     before do
       allow(Html2rss).to receive(:feed_result).with(resolved_source.generator_input).and_raise(
-        Html2rss::NoFeedItemsExtracted.new(
+        Html2rss::NoItemsError.new(
           attempts: [{ strategy: :default, items_count: 0, error_class: nil }],
           surface_category: :app_shell
         )

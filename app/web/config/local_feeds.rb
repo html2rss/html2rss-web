@@ -56,7 +56,7 @@ module Html2rss
         def validate!(config)
           feed = Html2rss::FeedsDirectory::Feed
           id = config.dig(:registry, :id).to_s
-          raise Html2rss::FeedsDirectory::InvalidIdError, 'registry.id is required' if id.empty?
+          raise Html2rss::FeedsDirectory::InvalidId, 'registry.id is required' if id.empty?
 
           feed.valid_id!(id)
           feed.validate!(config)
@@ -66,14 +66,14 @@ module Html2rss
         ##
         # @param text [String] a feed's YAML
         # @return [Hash{Symbol=>Object}]
-        # @raise [Html2rss::FeedsDirectory::InvalidFeedError] unless the text is a YAML mapping
+        # @raise [Html2rss::FeedsDirectory::InvalidFeed] unless the text is a YAML mapping
         def parse(text)
           config = YAML.safe_load(text, symbolize_names: true)
           return config if config.is_a?(Hash)
 
-          raise Html2rss::FeedsDirectory::InvalidFeedError, 'A feed config must be a YAML mapping.'
+          raise Html2rss::FeedsDirectory::InvalidFeed, 'A feed config must be a YAML mapping.'
         rescue Psych::Exception => error
-          raise Html2rss::FeedsDirectory::InvalidFeedError, "Feed config is not readable YAML: #{error.message}"
+          raise Html2rss::FeedsDirectory::InvalidFeed, "Feed config is not readable YAML: #{error.message}"
         end
 
         ##

@@ -28,9 +28,9 @@ module Html2rss
       ].freeze
 
       # Gem errors raised for invalid user-supplied values (config options, URLs).
-      CLIENT_VALIDATION_ERRORS = [::Html2rss::InvalidOption, ::Html2rss::Url::InvalidUrlError].freeze
+      CLIENT_VALIDATION_ERRORS = [::Html2rss::InvalidOption, ::Html2rss::InvalidUrl].freeze
 
-      # NoFeedItemsExtracted surfaces that stay Decisions::EXTRACTION_EMPTY but must not be cached.
+      # NoItemsError surfaces that stay Decisions::EXTRACTION_EMPTY but must not be cached.
       SHELL_EMPTY_CATEGORIES = Set[:app_shell, :high_entropy_surface].freeze
 
       class << self
@@ -78,7 +78,7 @@ module Html2rss
         # @return [Decision, nil]
         def classify_special_error(error)
           chain = error_chain(error)
-          if (no_items = chain.grep(NoFeedItemsExtracted).first)
+          if (no_items = chain.grep(NoItemsError).first)
             return empty_items_decision(no_items)
           end
           return Decisions::BLOCKED_SURFACE if chain.any?(RequestService::BlockedSurfaceDetected)
@@ -97,7 +97,7 @@ module Html2rss
           Decision.of(400, 'BAD_REQUEST', invalid.message, **Decisions::INPUT_META) if invalid
         end
 
-        # @param no_items [Html2rss::NoFeedItemsExtracted]
+        # @param no_items [Html2rss::NoItemsError]
         # @return [Decision]
         def empty_items_decision(no_items)
           case no_items.surface_category

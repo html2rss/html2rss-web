@@ -40,7 +40,7 @@ module Html2rss
         # @param force [Boolean] replace feeds that already exist
         # @return [Array<String>] the stored ids
         # @raise [ArgumentError] when an item is invalid
-        # @raise [Html2rss::FeedsDirectory::IdCollisionError] when an id exists and +force+ is false
+        # @raise [Html2rss::FeedsDirectory::IdCollision] when an id exists and +force+ is false
         # :reek:BooleanParameter
         def apply(items, force: false)
           importable = items.reject(&:skipped?)

@@ -64,7 +64,7 @@ module Html2rss
 
       # @param error [StandardError]
       # @return [Boolean]
-      def collision?(error) = error.is_a?(Html2rss::FeedsDirectory::IdCollisionError)
+      def collision?(error) = error.is_a?(Html2rss::FeedsDirectory::IdCollision)
 
       # @param out [IO]
       # @return [Integer]
