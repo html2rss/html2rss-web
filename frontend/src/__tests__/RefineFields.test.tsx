@@ -119,6 +119,13 @@ describe('ComboField', () => {
     });
   });
 
+  it('takes the first match for typed text on Enter, so a language name picks its tag', () => {
+    const { input, seen } = renderCombo();
+    fireEvent.input(input, { target: { value: 'german' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(seen.value).toBe('de');
+  });
+
   it('closes on Escape without changing the value, then reverts the typed text', () => {
     const { input, seen } = renderCombo();
     fireEvent.input(input, { target: { value: 'fr' } });

@@ -304,9 +304,10 @@ export function ChipField({ id, label, value, hint, onChange }: ChipFieldPropert
           aria-describedby={describedBy(id, hint, [])}
           onInput={(event) => normalize(joinWords(words) + event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && pending.trim()) {
+            if (event.key === 'Enter') {
+              // Enter adds a word; it never submits the form from here.
               event.preventDefault();
-              commit();
+              if (pending.trim()) commit();
             } else if (pending === '' && event.key === 'Backspace' && words.length > 0) {
               event.preventDefault();
               onChange(joinWords(words.slice(0, -1)));
@@ -390,14 +391,19 @@ export function ComboField({
     setError('');
     close();
   };
-  const commitTyped = () => {
-    if (query === undefined) return;
+  // The arrowed option wins, then an exact value or label, then the first match, then well-formed free text.
+  const commit = (arrowed?: ComboOption) => {
+    if (query === undefined) {
+      if (arrowed) choose(arrowed);
+      return;
+    }
     const text = query.trim();
     const lower = text.toLowerCase();
     const exact = options.find(
       (option) => option.value.toLowerCase() === lower || option.label.toLowerCase() === lower
     );
-    if (exact) choose(exact);
+    const picked = arrowed ?? exact ?? shown[0];
+    if (picked) choose(picked);
     else if (isValid(text)) choose({ value: text, label: text });
     else setError(invalidMessage);
   };
@@ -449,11 +455,10 @@ export function ComboField({
                 break;
               }
               case 'Enter': {
-                const option = isOpen && active >= 0 ? shown[active] : undefined;
-                if (!option && query === undefined) return;
+                const arrowed = isOpen && active >= 0 ? shown[active] : undefined;
+                if (!arrowed && query === undefined) return;
                 event.preventDefault();
-                if (option) choose(option);
-                else commitTyped();
+                commit(arrowed);
                 break;
               }
               case 'Escape': {
@@ -469,7 +474,7 @@ export function ComboField({
             }
           }}
           onBlur={() => {
-            commitTyped();
+            commit();
             close();
           }}
         />

@@ -723,7 +723,7 @@
   display: block;
 }
 
-@container refine-fields (width < 22.5rem) {
+@container refine-fields (width < 22rem) {
   .field-row {
     grid-template-columns: minmax(0, 1fr);
   }
