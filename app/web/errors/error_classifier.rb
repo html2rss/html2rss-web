@@ -18,11 +18,14 @@ module Html2rss
 
       # Core error kinds whose decision depends on the error; see {Html2rss::ErrorKind}.
       CORE_KIND_HANDLERS = {
-        empty: :empty_items_decision, blocked: :blocked_decision, timeout: :timeout_decision,
-        connection: :connection_decision, config: :input_decision, invalid_url: :input_decision
+        empty: :empty_items_decision, timeout: :timeout_decision, config: :input_decision, invalid_url: :input_decision
       }.freeze
       # Core error kinds with one fixed decision. Kind +:other+ has none and stays an internal error.
+      # Private-network denial is this instance's own policy, so it reads as a refusal, not a blocking
+      # site; the Botasaurus scraper is this instance's dependency, so its outage is not the target's.
       CORE_KIND_DECISIONS = {
+        blocked: Decisions::BLOCKED_SURFACE, private_network: Decisions::PRIVATE_NETWORK_DENIED,
+        connection: Decisions::UPSTREAM_UNREACHABLE, scraper_unavailable: Decisions::SCRAPER_UNAVAILABLE,
         upstream_status: Decisions::UPSTREAM_ERROR, budget: Decisions::FETCH_LIMIT_EXCEEDED,
         environment: Decisions::SCRAPER_UNCONFIGURED
       }.freeze
@@ -102,26 +105,10 @@ module Html2rss
           end
         end
 
-        # Private-network denial is the instance's own policy, so it reads as a refusal, not a blocking site.
-        #
-        # @param error [Html2rss::BlockedError]
-        # @return [Decision]
-        def blocked_decision(error)
-          error.is_a?(RequestService::PrivateNetworkDenied) ? Decisions::PRIVATE_NETWORK_DENIED : Decisions::BLOCKED_SURFACE
-        end
-
         # @param error [Html2rss::FetchError]
         # @return [Decision]
         def timeout_decision(error)
           QUEUE_OR_BOOT_PHASES.include?(error.timeout_phase) ? Decisions::SERVICE_UNAVAILABLE : Decisions::GATEWAY_TIMEOUT
-        end
-
-        # The Botasaurus scraper is this instance's dependency; any other connection failure is the target's.
-        #
-        # @param error [Html2rss::FetchError]
-        # @return [Decision]
-        def connection_decision(error)
-          error.is_a?(RequestService::BotasaurusConnectionFailed) ? Decisions::SCRAPER_UNAVAILABLE : Decisions::UPSTREAM_UNREACHABLE
         end
 
         # @param error [HttpError]
