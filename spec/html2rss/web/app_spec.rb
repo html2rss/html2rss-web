@@ -258,6 +258,15 @@ RSpec.describe Html2rss::Web::App do
       expect(last_response.content_type).not_to include('application/json')
     end
 
+    it 'keeps the JSON envelope for a deliberate internal server error', :aggregate_failures do
+      allow(Html2rss::Web::Api::V1::Strategies).to receive(:index)
+        .and_raise(Html2rss::Web::InternalServerError, 'Failed to create feed')
+      get '/api/v1/strategies'
+
+      expect(last_response.status).to eq(500)
+      expect(last_response.content_type).to include('application/json')
+    end
+
     it 'keeps the JSON envelope for a classified core error', :aggregate_failures do
       allow(Html2rss::Web::Api::V1::Strategies).to receive(:index)
         .and_raise(Html2rss::RequestService::RequestTimedOut, 'Request timed out')
