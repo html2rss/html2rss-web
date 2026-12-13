@@ -35,7 +35,7 @@ module Html2rss
         def classify(error)
           case error
           in DecidedError then error.decision
-          else classify_special_error(error) || classify_http_error(error) || classify_unhandled_error(error)
+          else classify_special_error(error) || classify_http_error(error) || Decisions::INTERNAL_SERVER_ERROR
           end
         end
 
@@ -123,10 +123,6 @@ module Html2rss
         def connection_decision(error)
           error.is_a?(RequestService::BotasaurusConnectionFailed) ? Decisions::SCRAPER_UNAVAILABLE : Decisions::UPSTREAM_UNREACHABLE
         end
-
-        # @param _error [Exception]
-        # @return [Decision]
-        def classify_unhandled_error(_error) = Decisions::INTERNAL_SERVER_ERROR
 
         # @param error [HttpError]
         # @param meta [Hash{Symbol=>Object}]

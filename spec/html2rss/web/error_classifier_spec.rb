@@ -268,6 +268,20 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class.classify(Async::TimeoutError.new)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
     end
 
+    it 'finds an Async timeout wrapped by an unrelated error' do
+      wrapped = begin
+        begin
+          raise Async::TimeoutError
+        rescue Async::TimeoutError
+          raise ArgumentError, 'wrapper'
+        end
+      rescue ArgumentError => error
+        error
+      end
+
+      expect(described_class.classify(wrapped)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
+    end
+
     it 'returns the forbidden decision for PrivateNetworkDenied' do
       error = Html2rss::RequestService::PrivateNetworkDenied.new('private network blocked')
 

@@ -340,6 +340,7 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
 
       it 'forbids options while refine is disabled', :aggregate_failures do
         allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+        body.delete(:strategy)
 
         expect { described_class.call(request) }
           .to raise_error(Html2rss::Web::ForbiddenError, 'Refine is disabled')
