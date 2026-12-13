@@ -243,6 +243,31 @@ RSpec.describe Html2rss::Web::App do
     end
   end
 
+  describe 'error handling in development' do
+    include Rack::Test::Methods
+
+    def app = described_class
+
+    before { allow(Html2rss::Web::RuntimeEnv).to receive(:development?).and_return(true) }
+
+    it 'shows the exception page for an error nothing classifies', :aggregate_failures do
+      allow(Html2rss::Web::Api::V1::Strategies).to receive(:index).and_raise(NoMethodError, 'bug')
+      get '/api/v1/strategies'
+
+      expect(last_response.status).to eq(500)
+      expect(last_response.content_type).not_to include('application/json')
+    end
+
+    it 'keeps the JSON envelope for a classified core error', :aggregate_failures do
+      allow(Html2rss::Web::Api::V1::Strategies).to receive(:index)
+        .and_raise(Html2rss::RequestService::RequestTimedOut, 'Request timed out')
+      get '/api/v1/strategies'
+
+      expect(last_response.status).to eq(504)
+      expect(JSON.parse(last_response.body).dig('error', 'code')).to eq('GATEWAY_TIMEOUT')
+    end
+  end
+
   describe '.development?' do
     subject { described_class.development? }
 
