@@ -22,7 +22,8 @@ export const COPY = {
   createFailedRetryTitle: "Couldn't create feed yet",
   tryAgain: 'Try again',
   checkAgain: 'Check again',
-  previewItemCount: (count: number) => `${count} items`,
+  previewItemCount: (shown: number, total = shown) =>
+    total > shown ? `${shown} of ${total} items` : `${shown} items`,
   copy: 'Copy',
   copied: 'Copied!',
   creationDisabled: 'Feed creation is disabled on this instance.',

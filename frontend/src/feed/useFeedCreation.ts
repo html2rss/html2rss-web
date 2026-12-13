@@ -124,6 +124,7 @@ async function hydrateFeedPreview(
         preview: {
           status: previewResult.status,
           items: previewResult.items,
+          totalItems: previewResult.totalItems,
           isLoading: false,
         },
         warnings: previewResult.warnings,

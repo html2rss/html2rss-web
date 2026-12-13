@@ -7,7 +7,7 @@ import type {
 } from '../api/contracts';
 import { COPY } from '../journey/copy';
 import { buildPreviewWarning } from './feedErrors';
-import { normalizePreviewItems } from './feedParsers';
+import { normalizeRenderableItems, PREVIEW_SAMPLE_SIZE } from './feedParsers';
 
 export const PREVIEW_RETRY_DELAYS_MS = [260, 620, 1180, 1800] as const;
 export const PREVIEW_UNAVAILABLE_MESSAGE = COPY.previewUnavailable;
@@ -18,6 +18,7 @@ export const PREVIEW_ERROR_BODY_MAX_CHARS = 500;
 
 export interface PreviewLoadResult {
   items: FeedPreviewItem[];
+  totalItems?: number;
   warnings: FeedPreviewWarning[];
   status: Extract<FeedPreviewStatus, 'preview_ready' | 'preview_failed'>;
 }
@@ -197,8 +198,10 @@ export async function loadPreviewItems(previewUrl: string, signal?: AbortSignal)
 
   try {
     const payload = (await response.json()) as JsonFeedResponse;
+    const renderable = normalizeRenderableItems(payload.items);
     return {
-      items: normalizePreviewItems(payload.items),
+      items: renderable.slice(0, PREVIEW_SAMPLE_SIZE),
+      totalItems: renderable.length,
       warnings: [],
       status: 'preview_ready',
     };

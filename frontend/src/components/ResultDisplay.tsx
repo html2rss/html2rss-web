@@ -111,7 +111,10 @@ export function ResultDisplay({ viewModel, onCreateAnother, onRetryPreview }: Re
       )}
 
       {!preview.isLoading && hasPreviewItems && (
-        <PreviewSection ariaLabel={COPY.previewRegion} eyebrow={COPY.previewItemCount(preview.items.length)}>
+        <PreviewSection
+          ariaLabel={COPY.previewRegion}
+          eyebrow={COPY.previewItemCount(preview.items.length, preview.totalItems)}
+        >
           <ul class="ui-item-list" role="list">
             {preview.items.map((item) => (
               <li key={`${item.title}-${item.publishedLabel || 'undated'}`} class="ui-item">

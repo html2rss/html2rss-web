@@ -49,6 +49,8 @@ export interface FeedPreviewWarning {
 export interface FeedPreviewState {
   status: FeedPreviewStatus;
   items: FeedPreviewItem[];
+  // Items the feed serves; `items` is only a sample.
+  totalItems?: number;
   isLoading: boolean;
 }
 
