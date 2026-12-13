@@ -8,8 +8,8 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
   let(:selectors) { { items: { selector: 'article' } } }
   let(:result) do
     instance_double(
-      Html2rss::Test::Result, item_count: 2, sample_items: [{ title: 'A' }],
-                              quality_report: instance_double(Html2rss::Test::QualityReport, to_h: { score: 1 }),
+      Html2rss::Curation::Test::Result, item_count: 2, sample_items: [{ title: 'A' }],
+                              quality_report: instance_double(Html2rss::Curation::Test::QualityReport, to_h: { score: 1 }),
                               rss: nil,
                               failure_kind: :empty_extraction,
                               validation_issues: [double(to_h: { code: 'x' })]
@@ -93,7 +93,7 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
   end
 
   it 'tolerates a result without report, kind or issues' do
-    bare = instance_double(Html2rss::Test::Result, item_count: 0, sample_items: [], quality_report: nil,
+    bare = instance_double(Html2rss::Curation::Test::Result, item_count: 0, sample_items: [], quality_report: nil,
                                                    rss: nil, failure_kind: nil, validation_issues: nil)
     allow(Html2rss).to receive(:test).and_return(bare)
 

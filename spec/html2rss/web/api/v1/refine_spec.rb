@@ -70,7 +70,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     tags: ['Refine'], security: [{ 'BearerAuth' => [] }]
   } do
     let(:result) do
-      Html2rss::Test::Result.new(
+      Html2rss::Curation::Test::Result.new(
         success: true, item_count: 2, sample_items: [{ title: 'A', url: 'https://example.com/a', published_at: nil }],
         channel_title: 'Example', channel_url: page_url, strategy_used: :faraday, duration_seconds: 0.1,
         validation_issues: nil, error_message: nil, failure_kind: nil, rss: '<rss/>',
@@ -116,7 +116,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
   } do
     let(:captured) do
       instance_double(
-        Html2rss::Capture::CaptureResult,
+        Html2rss::Curation::Capture::CaptureResult,
         candidates: { items: [{ selector: 'article', enhance: true, sample: 'Hello', extra: 1 }],
                       title: [{ selector: 'h2', sample: 'Hello' }] },
         segment_strategy: :dom, selected_strategy: :default, admission_drops: { 'short' => 1 }

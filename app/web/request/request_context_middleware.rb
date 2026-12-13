@@ -50,7 +50,7 @@ module Html2rss
         case [http_method, path]
         in ['GET', ^("#{API_ROOT}/configs")] then 'catalog'
         in ['POST', ^(RequestTarget::FEEDS_PATH)] then 'feed_create'
-        in ['POST', %r{\A#{API_ROOT}/refine/}] then 'refine'
+        in ['POST', %r{\A#{API_ROOT}/refine/}o] then 'refine'
         in ['GET', String] if feed_render_path?(path) then 'feed_render'
         else 'static'
         end

@@ -85,7 +85,9 @@ module Html2rss
 
         request = Rack::Request.new(env)
         path = Rack::Utils.clean_path_info(request.path_info)
-        retry_after = retry_after_for(request.ip, live_fetch_cost(request, path)) unless RequestTarget::RATE_LIMIT_EXEMPT.match?(path)
+        unless RequestTarget::RATE_LIMIT_EXEMPT.match?(path)
+          retry_after = retry_after_for(request.ip, live_fetch_cost(request, path))
+        end
 
         retry_after ? reject(env, request, path, retry_after) : @app.call(env)
       end

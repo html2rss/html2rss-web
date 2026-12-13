@@ -10,9 +10,9 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Suggest do
       title: [{ selector: 'h2', sample: 'Hi' }] }
   end
   let(:captured) do
-    instance_double(Html2rss::Capture::CaptureResult, candidates:, segment_strategy: :dom,
-                                                      selected_strategy: :botasaurus,
-                                                      admission_drops: { 'short' => 1 })
+    instance_double(Html2rss::Curation::Capture::CaptureResult, candidates:, segment_strategy: :dom,
+                                                                selected_strategy: :botasaurus,
+                                                                admission_drops: { 'short' => 1 })
   end
 
   before do

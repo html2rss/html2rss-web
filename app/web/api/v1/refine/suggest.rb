@@ -29,7 +29,7 @@ module Html2rss
 
               private
 
-              # @param captured [Html2rss::Capture::CaptureResult] the capture to publish
+              # @param captured [Html2rss::Curation::Capture::CaptureResult] the capture to publish
               # @return [Hash{Symbol=>Object}] public candidate buckets plus the strategy that fetched the page
               def fields(captured)
                 {

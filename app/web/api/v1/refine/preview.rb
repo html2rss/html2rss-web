@@ -9,7 +9,7 @@ module Html2rss
           # Live extraction preview for the config a signed token would serve.
           #
           # Builds config through {Feeds::GeneratorInput}, the same expansion serving uses.
-          # Selects {Html2rss::Test::Result} fields explicitly: +#to_h+ also carries the full RSS.
+          # Selects {Html2rss::Curation::Test::Result} fields explicitly: +#to_h+ also carries the full RSS.
           module Preview
             SAMPLE_LIMIT = 100
 
@@ -30,7 +30,7 @@ module Html2rss
 
               private
 
-              # @param result [Html2rss::Test::Result]
+              # @param result [Html2rss::Curation::Test::Result]
               # @return [Hash{Symbol=>Object}]
               def fields(result)
                 {
@@ -44,7 +44,7 @@ module Html2rss
 
               # The gem keeps three samples; the person comparing selectors wants to see the list, so read
               # up to {SAMPLE_LIMIT} items from the generated RSS and fall back to the gem's samples.
-              # @param result [Html2rss::Test::Result]
+              # @param result [Html2rss::Curation::Test::Result]
               # @return [Array<Hash{Symbol=>Object}>] title, url and ISO 8601 published_at per item
               def samples(result)
                 return result.sample_items unless result.rss

@@ -5,8 +5,9 @@ require 'spec_helper'
 RSpec.describe Html2rss::Web::Api::V1::RootMetadata do
   let(:router) { instance_double(Roda::RodaRequest, base_url: 'https://feeds.example.test') }
 
-  def metadata(auto_source:, catalog:)
-    allow(Html2rss::Web::Flags).to receive_messages(auto_source_enabled?: auto_source, config_catalog_enabled?: catalog)
+  def metadata(auto_source:, catalog:, refine: auto_source)
+    allow(Html2rss::Web::Flags).to receive_messages(auto_source_enabled?: auto_source, config_catalog_enabled?: catalog,
+                                                    refine_enabled?: refine)
     described_class.build(router)
   end
 
@@ -22,14 +23,16 @@ RSpec.describe Html2rss::Web::Api::V1::RootMetadata do
     it 'reports instance capabilities when everything is enabled' do
       expect(metadata(auto_source: true, catalog: true)[:instance]).to eq(
         feed_creation: { enabled: true, access_token_required: true },
-        catalog: { enabled: true, url: 'https://feeds.example.test/api/v1/configs' }
+        catalog: { enabled: true, url: 'https://feeds.example.test/api/v1/configs' },
+        refine: { enabled: true }
       )
     end
 
     it 'reports instance capabilities when everything is disabled' do
       expect(metadata(auto_source: false, catalog: false)[:instance]).to eq(
         feed_creation: { enabled: false, access_token_required: false },
-        catalog: { enabled: false, url: 'https://feeds.example.test/api/v1/configs' }
+        catalog: { enabled: false, url: 'https://feeds.example.test/api/v1/configs' },
+        refine: { enabled: false }
       )
     end
 

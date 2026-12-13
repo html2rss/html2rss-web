@@ -305,7 +305,7 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
         described_class.call(request)
 
         expect(Html2rss::Web::FeedToken).to have_received(:generate)
-          .with('alice', 'https://example.com/news', selectors:)
+          .with('alice', 'https://example.com/news', selectors:, options: nil)
       end
 
       it 'forbids selectors while refine is disabled', :aggregate_failures do
