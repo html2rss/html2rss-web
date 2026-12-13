@@ -103,5 +103,30 @@
       },
       "auto_source": {}
     }
+  },
+  {
+    "name": "strategy_less_as_create_feed_issues",
+    "token": "eJwdjdFuhCAQRf9lnk0FdFF463c0fYDxukuCaBTbTTf-e2Gf5mbmnjMv2si-6CRLLgYGNRRLfuS8HbZt8XTLFvHB69Im_B7lDLK9FKrv-1GIhrjiIWM5ajgQwXndq27PgWMVIj1cKmqb9xPX1dBaq3OIGfubwpPjOZXCV10jTgXPIb9hXlN2IZUefaY_hDvo-i4OLs6EWPHo0v105WCpSOqDH7KyjAo5CUBJVqMZjfNzL7m7aWWgZy-NB_TQKXHrzDw5yXoQyg-e3dgJPWvjJV3_pJhaqw==",
+    "generator_input": {
+      "strategy": "auto",
+      "filters": {
+        "exclude": [
+          {
+            "field": "title",
+            "contains": "Anzeige"
+          }
+        ]
+      },
+      "channel": {
+        "language": "de",
+        "url": "https://example.com/news"
+      },
+      "selectors": {
+        "items": {
+          "selector": "article",
+          "enhance": true
+        }
+      }
+    }
   }
 ]

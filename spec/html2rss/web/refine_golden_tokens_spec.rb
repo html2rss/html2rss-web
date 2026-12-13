@@ -9,6 +9,10 @@ require 'spec_helper'
 #
 # A failure after a gem bump means tokens already in readers' hands would break: add a
 # RefineSchema migration step. Do not re-mint or edit these fixtures to make the spec pass.
+#
+# `strategy_less_as_create_feed_issues` carries no `t`, like the tokens create_feed mints, so its
+# strategy comes from the gem's Config.default_strategy_name (:auto in html2rss 0.37). A change in
+# the gem's default strategy shows up here as well; decide whether issued feeds should follow it.
 RSpec.describe 'Refined golden feed tokens' do
   fixtures = JSON.parse(File.read(File.expand_path('../../fixtures/refine_tokens.json', __dir__)))
 
@@ -18,6 +22,10 @@ RSpec.describe 'Refined golden feed tokens' do
     allow(Html2rss::Web::AccountManager).to receive(:get_account_by_username)
       .with('alice').and_return({ username: 'alice', token: 'x', allowed_urls: ['*'] })
     allow(Html2rss::Web::LocalConfig).to receive(:global).and_return({})
+  end
+
+  it 'resolves strategy-less tokens through the pinned gem default' do
+    expect(Html2rss::Config.default_strategy_name).to eq(:auto)
   end
 
   fixtures.each do |fixture|
