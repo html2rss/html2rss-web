@@ -891,6 +891,20 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         expect(Html2rss::Web::FeedToken.validate(token).options).to eq(options)
       end
 
+      it 'signs a registered strategy into the minted token', :aggregate_failures, openapi: false do
+        post_with_refine('true', strategy: 'faraday')
+
+        expect(last_response.status).to eq(201)
+        token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
+        expect(Html2rss::Web::FeedToken.validate(token).strategy).to eq('faraday')
+      end
+
+      it 'rejects an unregistered strategy', openapi: false do
+        post_with_refine('true', strategy: 'nope')
+
+        expect(last_response.status).to eq(400)
+      end
+
       it 'forbids options while refine is disabled', openapi: false do
         post_with_refine('false', channel: { language: 'de' })
 

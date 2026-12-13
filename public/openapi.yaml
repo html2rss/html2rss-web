@@ -428,6 +428,10 @@ paths:
                   description: Optional refine selectors, validated against the html2rss
                     config schema.
                   type: object
+                strategy:
+                  description: Optional Refine fetch strategy; must be one GET /strategies
+                    lists.
+                  type: string
                 url:
                   type: string
               required:
@@ -1001,6 +1005,8 @@ paths:
                     config schema.
                   type: object
                 strategy:
+                  description: Optional Refine fetch strategy; must be one GET /strategies
+                    lists.
                   type: string
                 url:
                   type: string

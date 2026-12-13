@@ -197,6 +197,10 @@ export type CreateFeedData = {
         selectors?: {
             [key: string]: unknown;
         };
+        /**
+         * Optional Refine fetch strategy; must be one GET /strategies lists.
+         */
+        strategy?: string;
         url: string;
     };
     headers: {
@@ -498,6 +502,9 @@ export type PreviewRefineFeedData = {
         selectors?: {
             [key: string]: unknown;
         };
+        /**
+         * Optional Refine fetch strategy; must be one GET /strategies lists.
+         */
         strategy?: string;
         url: string;
     };

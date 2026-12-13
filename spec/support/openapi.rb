@@ -184,6 +184,8 @@ if ENV['OPENAPI']
                           'time_zone' => nullable.call(string).merge('description' => 'IANA time zone.') }
       }
     }.freeze
+    strategy_property = { 'type' => 'string',
+                          'description' => 'Optional Refine fetch strategy; must be one GET /strategies lists.' }
     sample_item = object.call({ 'title' => string, 'url' => nullable.call(string),
                                 'published_at' => nullable.call({ 'type' => 'string', 'format' => 'date-time' }) })
     quality_report = object.call({ 'warnings' => list.call(string),
@@ -203,7 +205,7 @@ if ENV['OPENAPI']
                           })
       },
       '/refine/preview' => {
-        request: object.call({ 'url' => string, 'selectors' => selectors_ref, 'strategy' => string,
+        request: object.call({ 'url' => string, 'selectors' => selectors_ref, 'strategy' => strategy_property,
                                **refine_option_properties }, required: %w[url]),
         data: object.call({
                             'item_count' => { 'type' => 'integer',
@@ -269,7 +271,7 @@ if ENV['OPENAPI']
             { 'type' => 'object', 'additionalProperties' => true,
               'description' => 'Optional refine selectors, validated against the html2rss config schema.' }
           )
-          body_properties&.merge!(refine_option_properties)
+          body_properties&.merge!(refine_option_properties, 'strategy' => strategy_property)
         end
 
         if normalized == '/' && verb == 'get'

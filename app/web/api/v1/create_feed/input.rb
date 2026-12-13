@@ -19,7 +19,8 @@ module Html2rss
                 selectors = validated_selectors(params['selectors'])
                 FeedMetadata::CreateParams.new(url: PageUrl.required(params['url'], account),
                                                name: params['name'].to_s.strip.then { it unless it.empty? },
-                                               selectors:, options: validated_options(params, selectors))
+                                               selectors:, options: validated_options(params, selectors),
+                                               strategy: validated_strategy(params['strategy']))
               end
 
               private
@@ -36,6 +37,14 @@ module Html2rss
                 raise ForbiddenError, 'Refine is disabled' if selectors && !Flags.refine_enabled?
 
                 selectors
+              end
+
+              # A fetch strategy chosen in Refine, under the same kill switch, only from core's registered list.
+              def validated_strategy(raw)
+                return if raw.to_s.strip.empty?
+                raise ForbiddenError, 'Refine is disabled' unless Flags.refine_enabled?
+
+                Feeds::GeneratorInput.strategy_name(raw)
               end
 
               # Refine options sit at the top level, config-shaped, under the same mint-and-render kill switch.
