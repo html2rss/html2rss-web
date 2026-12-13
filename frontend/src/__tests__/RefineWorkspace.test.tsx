@@ -311,6 +311,30 @@ describe('RefineWorkspace', () => {
     release();
   });
 
+  it('stays on the automatic feed when nothing is suggested, and leaves the page outline unrendered', async () => {
+    const previews = stub();
+    server.use(
+      http.post('/api/v1/refine/suggest_selectors', () =>
+        HttpResponse.json({
+          success: true,
+          data: {
+            candidates: { items: [], title: [], link: [], published: [] },
+            admission_drops: {},
+            dom_outline: [{ selector: 'article.teaser', count: 15, sample: 'Outline sample text' }],
+          },
+        })
+      )
+    );
+    renderWorkspace();
+
+    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
+    openPick();
+    expect(screen.getByText(COPY.refineNoSuggestions)).toBeInTheDocument();
+    expect(screen.queryByText(/Outline sample text|article\.teaser/)).not.toBeInTheDocument();
+    expect(previews[0]).toEqual({ url: URL_UNDER_REFINE });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('shows one card when suggestions and preview fail for the same reason', async () => {
     stub();
     server.use(
