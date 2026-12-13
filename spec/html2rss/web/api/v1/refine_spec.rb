@@ -122,6 +122,21 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       expect(Html2rss).not_to have_received(:test)
     end
 
+    {
+      Html2rss::RequestService::PrivateNetworkDenied => [403, 'FORBIDDEN'],
+      Html2rss::RequestService::BlockedSurfaceDetected => [422, 'BLOCKED_SURFACE'],
+      Html2rss::RequestService::RequestTimedOut => [504, 'GATEWAY_TIMEOUT']
+    }.each do |error_class, (status, code)|
+      it "answers a #{error_class.name.split('::').last} fetch failure like create does", :aggregate_failures do
+        allow(Html2rss).to receive(:test).and_return(result.with(success: false, failure_kind: :execution,
+                                                                 error: error_class.new('fetch failed')))
+        refine_post('preview', { url: page_url, selectors: })
+
+        expect(last_response.status).to eq(status)
+        expect(JSON.parse(last_response.body).dig('error', 'code')).to eq(code)
+      end
+    end
+
     it 'requires a URL', openapi: false do
       refine_post('preview', { selectors: })
 
@@ -216,7 +231,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
   {
     'validate' => { payload: { selectors: { items: { selector: 'a' } } },
                     openapi: { summary: 'Validate refine selectors', operation_id: 'validateRefineSelectors' } },
-    'preview' => { payload: { url: 'https://example.com/articles' }, live: :test,
+    'preview' => { payload: { url: 'https://example.com/articles' },
                    openapi: { summary: 'Preview an extraction', operation_id: 'previewRefineFeed' } },
     'suggest_selectors' => { payload: { url: 'https://example.com/articles' }, live: :capture,
                              openapi: { summary: 'Suggest selectors', operation_id: 'suggestRefineSelectors' } }
@@ -262,7 +277,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       next unless config[:live]
 
       it 'answers 504 when the page fetch times out' do
-        allow(Html2rss).to receive(self.class.metadata.dig(:refine, :live)).and_raise(Html2rss::RequestService::RequestTimedOut)
+        allow(Html2rss).to receive(:capture).and_raise(Html2rss::RequestService::RequestTimedOut)
         refine_post(path, payload)
 
         expect(last_response.status).to eq(504)

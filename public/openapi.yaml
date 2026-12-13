@@ -1212,6 +1212,41 @@ paths:
                 - error
                 type: object
           description: is forbidden while the refine is disabled
+        '422':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers a BlockedSurfaceDetected fetch failure like create
+            does
         '429':
           content:
             application/json:
@@ -1284,7 +1319,7 @@ paths:
                 - success
                 - error
                 type: object
-          description: answers 504 when the page fetch times out
+          description: answers a RequestTimedOut fetch failure like create does
           headers:
             Retry-After:
               description: The number of seconds to wait before retrying the request.

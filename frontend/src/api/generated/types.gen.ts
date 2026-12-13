@@ -556,6 +556,20 @@ export type PreviewRefineFeedErrors = {
         success: boolean;
     };
     /**
+     * answers a BlockedSurfaceDetected fetch failure like create does
+     */
+    422: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
      * is rate limited
      */
     429: {
@@ -570,7 +584,7 @@ export type PreviewRefineFeedErrors = {
         success: boolean;
     };
     /**
-     * answers 504 when the page fetch times out
+     * answers a RequestTimedOut fetch failure like create does
      */
     504: {
         error: {

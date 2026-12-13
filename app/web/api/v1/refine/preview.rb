@@ -22,17 +22,29 @@ module Html2rss
               # @raise [Html2rss::Web::UnauthorizedError] without a valid access token
               # @raise [Html2rss::Web::ForbiddenError] when Refine or auto-source is disabled, or the URL is not allowed
               # @raise [Html2rss::Web::BadRequestError] on a malformed body, URL, strategy, selectors or options
+              # @raise [Html2rss::Error] when the page could not be fetched, classified like suggest and create
               def call(request)
                 account = Access.ensure_live_fetch_allowed!(request)
                 body = JsonBody.object(request)
                 config = config_for(body, PageUrl.required(body['url'], account))
 
                 result = PageCache.within { Html2rss.test(config, min_items: 1, sample_limit: SAMPLE_LIMIT) }
+                raise result.error if fetch_failure?(result)
 
                 Response.success(response: request.response, data: fields(result))
               end
 
               private
+
+              # Core reports a failed fetch on the result instead of raising. Answer it with the same
+              # classified error as suggest and create; an empty extraction stays a preview outcome.
+              #
+              # @param result [Html2rss::Curation::Test::Result]
+              # @return [Boolean]
+              def fetch_failure?(result)
+                error = result.error
+                !error.nil? && error.kind != :empty
+              end
 
               # The config a token minted from the same body would serve: selectors and top-level options
               # pass the same gates as feed creation.

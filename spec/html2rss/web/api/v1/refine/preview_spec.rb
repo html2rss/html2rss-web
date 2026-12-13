@@ -14,7 +14,8 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
                 categories: [] }],
       quality_report: instance_double(Html2rss::Curation::Test::QualityReport, to_h: { score: 1 }),
       failure_kind: :empty_extraction,
-      validation_issues: [double(to_h: { code: 'x' })]
+      validation_issues: [double(to_h: { code: 'x' })],
+      error: nil
     )
   end
 
@@ -80,7 +81,7 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
   end
 
   it 'tolerates a result without report, kind or issues' do
-    bare = instance_double(Html2rss::Curation::Test::Result, item_count: 0, items: [], quality_report: nil,
+    bare = instance_double(Html2rss::Curation::Test::Result, item_count: 0, items: [], quality_report: nil, error: nil,
                                                              failure_kind: nil, validation_issues: nil)
     allow(Html2rss).to receive(:test).and_return(bare)
 
@@ -120,6 +121,19 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
     expect { described_class.call(refine_request({ url:, selectors:, auto_source: { cleanup: {} } })) }
       .to raise_error(Html2rss::Web::BadRequestError, 'auto_source options require automatic extraction')
     expect(Html2rss).not_to have_received(:test)
+  end
+
+  it 'raises the fetch error core reported on the result' do
+    timed_out = Html2rss::RequestService::RequestTimedOut.new('slow')
+    allow(result).to receive(:error).and_return(timed_out)
+
+    expect { described_class.call(refine_request({ url: })) }.to raise_error(timed_out)
+  end
+
+  it 'keeps an empty extraction a preview outcome' do
+    allow(result).to receive(:error).and_return(Html2rss::NoItemsError.new('none'))
+
+    expect(described_class.call(refine_request({ url: }))[:data][:item_count]).to eq(2)
   end
 
   it 'requires a URL' do
