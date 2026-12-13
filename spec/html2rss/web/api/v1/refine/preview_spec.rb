@@ -60,6 +60,11 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
     end
   end
 
+  it 'rejects a registered strategy GET /strategies does not publish' do
+    expect { described_class.call(refine_request({ url:, selectors:, strategy: 'faraday' })) }
+      .to raise_error(Html2rss::Web::BadRequestError, 'Unsupported strategy')
+  end
+
   it 'rejects an unknown strategy' do
     expect { described_class.call(refine_request({ url:, selectors:, strategy: 'nope' })) }
       .to raise_error(Html2rss::Web::BadRequestError)

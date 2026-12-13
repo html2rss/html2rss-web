@@ -209,7 +209,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       end
 
       it 'previews automatic extraction with options', :aggregate_failures do
-        refine_post('preview', { url: page_url, strategy: 'faraday',
+        refine_post('preview', { url: page_url, strategy: 'default',
                                  filters: { exclude: [{ field: 'title', contains: 'Sponsored' }] } })
 
         expect(last_response.status).to eq(200)
@@ -220,7 +220,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       end
 
       it 'outlines the page when the selectors match nothing', :aggregate_failures do
-        refine_post('preview', { url: page_url, strategy: 'faraday',
+        refine_post('preview', { url: page_url, strategy: 'default',
                                  selectors: { items: { selector: 'article.missing' } } })
 
         expect(last_response.status).to eq(200)
@@ -234,7 +234,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       let(:page_html) { '<html><body><main><p>Nothing to list here.</p></main></body></html>' }
 
       it 'explains the empty extraction', :aggregate_failures do
-        refine_post('preview', { url: page_url, strategy: 'faraday' })
+        refine_post('preview', { url: page_url, strategy: 'default' })
 
         expect(last_response.status).to eq(200)
         expect(data.fetch('failure')).to include('kind' => 'empty', 'code' => 'EXTRACTION_EMPTY')
