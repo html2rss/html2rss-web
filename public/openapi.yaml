@@ -191,10 +191,6 @@ paths:
                                       type:
                                       - string
                                       - 'null'
-                                    user_id:
-                                      type:
-                                      - string
-                                      - 'null'
                                   type: object
                                 schema:
                                   properties:
@@ -262,15 +258,6 @@ paths:
                                       - object
                                       - 'null'
                                     sort:
-                                      properties:
-                                        type:
-                                          type: string
-                                      required:
-                                      - type
-                                      type:
-                                      - object
-                                      - 'null'
-                                    user_id:
                                       properties:
                                         type:
                                           type: string

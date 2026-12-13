@@ -96,7 +96,6 @@ export type GetConfigCatalogResponses = {
                         region?: string | null;
                         section?: string | null;
                         sort?: string | null;
-                        user_id?: string | null;
                     };
                     schema: {
                         blog?: {
@@ -121,9 +120,6 @@ export type GetConfigCatalogResponses = {
                             type: string;
                         } | null;
                         sort?: {
-                            type: string;
-                        } | null;
-                        user_id?: {
                             type: string;
                         } | null;
                     };
