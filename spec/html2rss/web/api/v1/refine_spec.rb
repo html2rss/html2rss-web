@@ -71,7 +71,9 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
   } do
     let(:result) do
       Html2rss::Curation::Test::Result.new(
-        success: true, item_count: 2, sample_items: [{ title: 'A', url: 'https://example.com/a', published_at: nil }],
+        success: true, item_count: 2, sample_items: [],
+        items: [{ title: 'A', url: 'https://example.com/a', published_at: '2024-01-05T10:00:00+00:00',
+                  description: 'Teaser', image: nil, categories: [] }],
         channel_title: 'Example', channel_url: page_url, strategy_used: :faraday, duration_seconds: 0.1,
         validation_issues: nil, error_message: nil, failure_kind: nil, rss: '<rss/>',
         quality_report: nil, enhance_compare: nil, response_body: '<html/>'
@@ -85,15 +87,17 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
 
       expect(last_response.status).to eq(200)
       expect(Html2rss).to have_received(:test)
-        .with(hash_including(channel: { url: page_url }, selectors:), min_items: 1)
+        .with(hash_including(channel: { url: page_url }, selectors:), min_items: 1, sample_limit: 100)
       expect(data).to include('item_count' => 2, 'failure_kind' => nil)
+      expect(data['sample_items']).to eq([{ 'title' => 'A', 'url' => 'https://example.com/a',
+                                            'published_at' => '2024-01-05T10:00:00+00:00' }])
       expect(data).not_to have_key('rss')
     end
 
     it 'previews automatic extraction without selectors', :aggregate_failures, openapi: false do
       refine_post('preview', { url: page_url })
 
-      expect(Html2rss).to have_received(:test).with(hash_including(auto_source: {}), min_items: 1)
+      expect(Html2rss).to have_received(:test).with(hash_including(auto_source: {}), min_items: 1, sample_limit: 100)
     end
 
     it 'requires a URL', openapi: false do
