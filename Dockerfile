@@ -53,6 +53,8 @@ ENV BUNDLE_PATH=/usr/local/bundle \
 COPY frontend/package.json /tmp/package.json
 RUN corepack enable \
   && corepack prepare "$(node -p "require('/tmp/package.json').packageManager")" --activate \
+  # pnpm >=11 under Corepack fetches its native binary on first run; run it now so it lands in the image.
+  && pnpm --version \
   && rm /tmp/package.json
 
 ARG USER=dev
