@@ -45,7 +45,7 @@ export const COPY = {
   dockerInstall: 'Install from Docker Hub',
   bookmarkletTitle: 'Bookmarklet',
   bookmarkletHelp:
-    'Drag the Bookmarklet link from the footer to your bookmarks bar. On any page, click it to prefill the URL here.',
+    'Drag the Bookmarklet link from the top bar to your bookmarks bar. On any page, click it to prefill the URL here.',
   bookmarkletDragHint: 'Drag this bookmarklet to your bookmarks bar',
   iosShortcutTitle: 'iOS Shortcut',
   iosShortcutActionShareSheet: 'Receive URLs from Share Sheet',
