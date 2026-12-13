@@ -214,15 +214,23 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
   end
 
   {
-    'validate' => { selectors: { items: { selector: 'a' } } },
-    'preview' => { url: 'https://example.com/articles' },
-    'suggest_selectors' => { url: 'https://example.com/articles' }
-  }.each do |path, payload|
-    describe "POST /api/v1/refine/#{path} gating", openapi: false do
+    'validate' => { payload: { selectors: { items: { selector: 'a' } } },
+                    openapi: { summary: 'Validate refine selectors', operation_id: 'validateRefineSelectors' } },
+    'preview' => { payload: { url: 'https://example.com/articles' }, live: :test,
+                   openapi: { summary: 'Preview an extraction', operation_id: 'previewRefineFeed' } },
+    'suggest_selectors' => { payload: { url: 'https://example.com/articles' }, live: :capture,
+                             openapi: { summary: 'Suggest selectors', operation_id: 'suggestRefineSelectors' } }
+  }.each do |refine_path, config|
+    openapi = { **config.fetch(:openapi), tags: ['Refine'], security: [{ 'BearerAuth' => [] }] }
+    describe "POST /api/v1/refine/#{refine_path} errors", openapi:, refine: config.merge(path: refine_path) do
+      def path = self.class.metadata.dig(:refine, :path)
+      def payload = self.class.metadata.dig(:refine, :payload)
+
       it 'requires authentication' do
         refine_post(path, payload, token: nil)
 
         expect(last_response.status).to eq(401)
+        expect(JSON.parse(last_response.body).dig('error', 'message')).to eq('Authentication required')
       end
 
       it 'is forbidden while the refine is disabled' do
@@ -230,6 +238,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
         refine_post(path, payload)
 
         expect(last_response.status).to eq(403)
+        expect(JSON.parse(last_response.body).dig('error', 'message')).to eq('Refine is disabled')
       end
 
       it 'rejects a malformed body' do
@@ -238,6 +247,25 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
         ClimateControl.modify(refine_env) { post "/api/v1/refine/#{path}", '[1]' }
 
         expect(last_response.status).to eq(400)
+      end
+
+      it 'is rate limited', :aggregate_failures do
+        allow(Html2rss::Web::Flags).to receive_messages(rate_limit_enabled?: true, rate_limit_max_requests: 1,
+                                                        rate_limit_window_seconds: 60)
+        allow(Html2rss).to receive_messages(test: nil, capture: nil)
+        2.times { refine_post(path, payload, token: nil) }
+
+        expect(last_response.status).to eq(429)
+        expect(last_response.headers['Retry-After']).not_to be_nil
+      end
+
+      next unless config[:live]
+
+      it 'answers 504 when the page fetch times out' do
+        allow(Html2rss).to receive(self.class.metadata.dig(:refine, :live)).and_raise(Timeout::Error)
+        refine_post(path, payload)
+
+        expect(last_response.status).to eq(504)
       end
     end
   end

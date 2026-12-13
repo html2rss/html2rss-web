@@ -20,7 +20,12 @@ paths:
     get:
       description: API metadata
       operationId: getApiMetadata
-      parameters: []
+      parameters:
+      - in: header
+        name: Authorization
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           content:
@@ -65,6 +70,8 @@ paths:
                             - access_token_required
                             type: object
                           refine:
+                            description: Refine capability, present only for an authenticated
+                              caller.
                             properties:
                               enabled:
                                 type: boolean
@@ -73,7 +80,6 @@ paths:
                             type: object
                         required:
                         - feed_creation
-                        - refine
                         - catalog
                         type: object
                     required:
@@ -389,12 +395,14 @@ paths:
                     bound to url.
                   properties:
                     language:
-                      nullable: true
-                      type: string
+                      anyOf:
+                      - type: string
+                      - type: 'null'
                     time_zone:
+                      anyOf:
+                      - type: string
+                      - type: 'null'
                       description: IANA time zone.
-                      nullable: true
-                      type: string
                   type: object
                 filters:
                   additionalProperties: false
@@ -943,6 +951,55 @@ paths:
           application/json:
             schema:
               properties:
+                auto_source:
+                  additionalProperties: false
+                  description: Optional refine auto-source options; rejected together
+                    with selectors.
+                  properties:
+                    cleanup:
+                      additionalProperties: false
+                      properties:
+                        keep_sponsored:
+                          type: boolean
+                      type: object
+                  type: object
+                channel:
+                  additionalProperties: false
+                  description: Optional refine channel options; the channel URL stays
+                    bound to url.
+                  properties:
+                    language:
+                      anyOf:
+                      - type: string
+                      - type: 'null'
+                    time_zone:
+                      anyOf:
+                      - type: string
+                      - type: 'null'
+                      description: IANA time zone.
+                  type: object
+                filters:
+                  additionalProperties: false
+                  description: Optional refine item filters.
+                  properties:
+                    exclude:
+                      items:
+                        additionalProperties: false
+                        properties:
+                          contains:
+                            minLength: 1
+                            type: string
+                          field:
+                            enum:
+                            - title
+                            - url
+                            type: string
+                        required:
+                        - field
+                        - contains
+                        type: object
+                      type: array
+                  type: object
                 selectors:
                   additionalProperties: true
                   description: Selectors document, validated against the html2rss
@@ -954,8 +1011,6 @@ paths:
                   type: string
               required:
               - url
-              - selectors
-              - strategy
               type: object
       responses:
         '200':
@@ -974,16 +1029,50 @@ paths:
                           - quality
                         - type: 'null'
                       item_count:
+                        description: Full number of extracted items.
                         type: integer
                       quality_report:
                         anyOf:
-                        - additionalProperties: true
+                        - properties:
+                            defer_reason:
+                              type: string
+                            metrics:
+                              additionalProperties: true
+                              type: object
+                            native_feed:
+                              additionalProperties: true
+                              type: object
+                            warnings:
+                              items:
+                                type: string
+                              type: array
+                          required:
+                          - warnings
+                          - metrics
                           type: object
                         - type: 'null'
                       sample_items:
+                        description: Extracted items, truncated at 100; item_count
+                          is the full count.
                         items:
-                          additionalProperties: true
+                          properties:
+                            published_at:
+                              anyOf:
+                              - format: date-time
+                                type: string
+                              - type: 'null'
+                            title:
+                              type: string
+                            url:
+                              anyOf:
+                              - type: string
+                              - type: 'null'
+                          required:
+                          - title
+                          - url
+                          - published_at
                           type: object
+                        maxItems: 100
                         type: array
                       validation_issues:
                         anyOf:
@@ -1021,6 +1110,186 @@ paths:
                 type: object
           description: previews with the expansion serving uses, without leaking the
             RSS
+        '400':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: rejects a malformed body
+        '401':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: requires authentication
+        '403':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is forbidden while the refine is disabled
+        '429':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is rate limited
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+        '504':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers 504 when the page fetch times out
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
       security:
       - BearerAuth: []
       summary: Preview an extraction
@@ -1141,6 +1410,186 @@ paths:
                 - data
                 type: object
           description: returns ranked buckets, empty when the gem found none
+        '400':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: rejects a malformed body
+        '401':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: requires authentication
+        '403':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is forbidden while the refine is disabled
+        '429':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is rate limited
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+        '504':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers 504 when the page fetch times out
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
       security:
       - BearerAuth: []
       summary: Suggest selectors
@@ -1229,6 +1678,147 @@ paths:
                 - data
                 type: object
           description: returns a successful report and exportable YAML
+        '400':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: rejects a malformed body
+        '401':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: requires authentication
+        '403':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is forbidden while the refine is disabled
+        '429':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is rate limited
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
       security:
       - BearerAuth: []
       summary: Validate refine selectors

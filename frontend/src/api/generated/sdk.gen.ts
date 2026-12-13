@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, type Options as Options2, type RequestResult, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { CreateFeedData, CreateFeedErrors, CreateFeedResponses, GetApiMetadataData, GetApiMetadataResponses, GetConfigCatalogData, GetConfigCatalogErrors, GetConfigCatalogResponses, GetHealthStatusData, GetHealthStatusErrors, GetHealthStatusResponses, GetLivenessProbeData, GetLivenessProbeResponses, GetReadinessProbeData, GetReadinessProbeResponses, ListStrategiesData, ListStrategiesResponses, OptionsConfigCatalogData, OptionsConfigCatalogResponses, PreviewRefineFeedData, PreviewRefineFeedResponses, RenderFeedByTokenData, RenderFeedByTokenErrors, RenderFeedByTokenResponses, SuggestRefineSelectorsData, SuggestRefineSelectorsResponses, ValidateRefineSelectorsData, ValidateRefineSelectorsResponses } from './types.gen';
+import type { CreateFeedData, CreateFeedErrors, CreateFeedResponses, GetApiMetadataData, GetApiMetadataResponses, GetConfigCatalogData, GetConfigCatalogErrors, GetConfigCatalogResponses, GetHealthStatusData, GetHealthStatusErrors, GetHealthStatusResponses, GetLivenessProbeData, GetLivenessProbeResponses, GetReadinessProbeData, GetReadinessProbeResponses, ListStrategiesData, ListStrategiesResponses, OptionsConfigCatalogData, OptionsConfigCatalogResponses, PreviewRefineFeedData, PreviewRefineFeedErrors, PreviewRefineFeedResponses, RenderFeedByTokenData, RenderFeedByTokenErrors, RenderFeedByTokenResponses, SuggestRefineSelectorsData, SuggestRefineSelectorsErrors, SuggestRefineSelectorsResponses, ValidateRefineSelectorsData, ValidateRefineSelectorsErrors, ValidateRefineSelectorsResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -23,7 +23,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  *
  * API metadata
  */
-export const getApiMetadata = <ThrowOnError extends boolean = false>(options?: Options<GetApiMetadataData, ThrowOnError>): RequestResult<GetApiMetadataResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetApiMetadataResponses, unknown, ThrowOnError>({ url: '/', ...options });
+export const getApiMetadata = <ThrowOnError extends boolean = false>(options: Options<GetApiMetadataData, ThrowOnError>): RequestResult<GetApiMetadataResponses, unknown, ThrowOnError> => (options.client ?? client).get<GetApiMetadataResponses, unknown, ThrowOnError>({ url: '/', ...options });
 
 /**
  * Config catalog
@@ -99,7 +99,7 @@ export const getReadinessProbe = <ThrowOnError extends boolean = false>(options?
  *
  * Preview an extraction
  */
-export const previewRefineFeed = <ThrowOnError extends boolean = false>(options: Options<PreviewRefineFeedData, ThrowOnError>): RequestResult<PreviewRefineFeedResponses, unknown, ThrowOnError> => (options.client ?? client).post<PreviewRefineFeedResponses, unknown, ThrowOnError>({
+export const previewRefineFeed = <ThrowOnError extends boolean = false>(options: Options<PreviewRefineFeedData, ThrowOnError>): RequestResult<PreviewRefineFeedResponses, PreviewRefineFeedErrors, ThrowOnError> => (options.client ?? client).post<PreviewRefineFeedResponses, PreviewRefineFeedErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/refine/preview',
     ...options,
@@ -114,7 +114,7 @@ export const previewRefineFeed = <ThrowOnError extends boolean = false>(options:
  *
  * Suggest selectors
  */
-export const suggestRefineSelectors = <ThrowOnError extends boolean = false>(options: Options<SuggestRefineSelectorsData, ThrowOnError>): RequestResult<SuggestRefineSelectorsResponses, unknown, ThrowOnError> => (options.client ?? client).post<SuggestRefineSelectorsResponses, unknown, ThrowOnError>({
+export const suggestRefineSelectors = <ThrowOnError extends boolean = false>(options: Options<SuggestRefineSelectorsData, ThrowOnError>): RequestResult<SuggestRefineSelectorsResponses, SuggestRefineSelectorsErrors, ThrowOnError> => (options.client ?? client).post<SuggestRefineSelectorsResponses, SuggestRefineSelectorsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/refine/suggest_selectors',
     ...options,
@@ -129,7 +129,7 @@ export const suggestRefineSelectors = <ThrowOnError extends boolean = false>(opt
  *
  * Validate refine selectors
  */
-export const validateRefineSelectors = <ThrowOnError extends boolean = false>(options: Options<ValidateRefineSelectorsData, ThrowOnError>): RequestResult<ValidateRefineSelectorsResponses, unknown, ThrowOnError> => (options.client ?? client).post<ValidateRefineSelectorsResponses, unknown, ThrowOnError>({
+export const validateRefineSelectors = <ThrowOnError extends boolean = false>(options: Options<ValidateRefineSelectorsData, ThrowOnError>): RequestResult<ValidateRefineSelectorsResponses, ValidateRefineSelectorsErrors, ThrowOnError> => (options.client ?? client).post<ValidateRefineSelectorsResponses, ValidateRefineSelectorsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/refine/validate',
     ...options,

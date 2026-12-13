@@ -153,6 +153,44 @@ if ENV['OPENAPI']
                           'expected' => {}, 'actual' => {} }, required: %w[path code message])
     selectors_ref = { 'type' => 'object', 'additionalProperties' => true,
                       'description' => 'Selectors document, validated against the html2rss config schema.' }
+    # Top-level refine options shared by feed creation and preview, see RefineOptionsDocument.
+    refine_option_properties = {
+      'filters' => {
+        'type' => 'object', 'additionalProperties' => false,
+        'description' => 'Optional refine item filters.',
+        'properties' => {
+          'exclude' => {
+            'type' => 'array',
+            'items' => {
+              'type' => 'object', 'additionalProperties' => false, 'required' => %w[field contains],
+              'properties' => { 'field' => { 'type' => 'string', 'enum' => %w[title url] },
+                                'contains' => { 'type' => 'string', 'minLength' => 1 } }
+            }
+          }
+        }
+      },
+      'auto_source' => {
+        'type' => 'object', 'additionalProperties' => false,
+        'description' => 'Optional refine auto-source options; rejected together with selectors.',
+        'properties' => {
+          'cleanup' => { 'type' => 'object', 'additionalProperties' => false,
+                         'properties' => { 'keep_sponsored' => { 'type' => 'boolean' } } }
+        }
+      },
+      'channel' => {
+        'type' => 'object', 'additionalProperties' => false,
+        'description' => 'Optional refine channel options; the channel URL stays bound to url.',
+        'properties' => { 'language' => nullable.call(string),
+                          'time_zone' => nullable.call(string).merge('description' => 'IANA time zone.') }
+      }
+    }.freeze
+    sample_item = object.call({ 'title' => string, 'url' => nullable.call(string),
+                                'published_at' => nullable.call({ 'type' => 'string', 'format' => 'date-time' }) })
+    quality_report = object.call({ 'warnings' => list.call(string),
+                                   'metrics' => { 'type' => 'object', 'additionalProperties' => true },
+                                   'native_feed' => { 'type' => 'object', 'additionalProperties' => true },
+                                   'defer_reason' => string },
+                                 required: %w[warnings metrics])
     candidate_buckets = %w[items title link published].to_h { |bucket| [bucket, list.call(selector_entry)] }
     refine_contracts = {
       '/refine/validate' => {
@@ -165,11 +203,16 @@ if ENV['OPENAPI']
                           })
       },
       '/refine/preview' => {
-        request: object.call({ 'url' => string, 'selectors' => selectors_ref, 'strategy' => string }),
+        request: object.call({ 'url' => string, 'selectors' => selectors_ref, 'strategy' => string,
+                               **refine_option_properties }, required: %w[url]),
         data: object.call({
-                            'item_count' => { 'type' => 'integer' },
-                            'sample_items' => list.call({ 'type' => 'object', 'additionalProperties' => true }),
-                            'quality_report' => nullable.call({ 'type' => 'object', 'additionalProperties' => true }),
+                            'item_count' => { 'type' => 'integer',
+                                              'description' => 'Full number of extracted items.' },
+                            'sample_items' => list.call(sample_item).merge(
+                              'maxItems' => 100,
+                              'description' => 'Extracted items, truncated at 100; item_count is the full count.'
+                            ),
+                            'quality_report' => nullable.call(quality_report),
                             'failure_kind' => nullable.call({ 'enum' => %w[schema execution min_items quality] }),
                             'validation_issues' => nullable.call(list.call(issue))
                           })
@@ -226,37 +269,17 @@ if ENV['OPENAPI']
             { 'type' => 'object', 'additionalProperties' => true,
               'description' => 'Optional refine selectors, validated against the html2rss config schema.' }
           )
-          body_properties&.merge!(
-            'filters' => {
-              'type' => 'object', 'additionalProperties' => false,
-              'description' => 'Optional refine item filters.',
-              'properties' => {
-                'exclude' => {
-                  'type' => 'array',
-                  'items' => {
-                    'type' => 'object', 'additionalProperties' => false, 'required' => %w[field contains],
-                    'properties' => { 'field' => { 'type' => 'string', 'enum' => %w[title url] },
-                                      'contains' => { 'type' => 'string', 'minLength' => 1 } }
-                  }
-                }
-              }
-            },
-            'auto_source' => {
-              'type' => 'object', 'additionalProperties' => false,
-              'description' => 'Optional refine auto-source options; rejected together with selectors.',
-              'properties' => {
-                'cleanup' => { 'type' => 'object', 'additionalProperties' => false,
-                               'properties' => { 'keep_sponsored' => { 'type' => 'boolean' } } }
-              }
-            },
-            'channel' => {
-              'type' => 'object', 'additionalProperties' => false,
-              'description' => 'Optional refine channel options; the channel URL stays bound to url.',
-              'properties' => { 'language' => { 'type' => 'string', 'nullable' => true },
-                                'time_zone' => { 'type' => 'string', 'nullable' => true,
-                                                 'description' => 'IANA time zone.' } }
-            }
-          )
+          body_properties&.merge!(refine_option_properties)
+        end
+
+        if normalized == '/' && verb == 'get'
+          # Guests never see refine, so the recorded guest examples drop it; it is optional, never required.
+          normalized_paths[normalized][verb]
+            .dig('responses', '200', 'content', 'application/json', 'schema', 'properties', 'data', 'properties',
+                 'instance', 'properties')
+            &.store('refine', object.call({ 'enabled' => { 'type' => 'boolean' } }).merge(
+                                'description' => 'Refine capability, present only for an authenticated caller.'
+                              ))
         end
 
         # Recorded examples overfit these to one sample (null failure kinds, single-key selectors).

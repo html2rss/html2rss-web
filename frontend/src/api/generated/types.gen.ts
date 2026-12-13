@@ -6,6 +6,9 @@ export type ClientOptions = {
 
 export type GetApiMetadataData = {
     body?: never;
+    headers: {
+        Authorization: string;
+    };
     path?: never;
     query?: never;
     url: '/';
@@ -31,7 +34,10 @@ export type GetApiMetadataResponses = {
                     access_token_required: boolean;
                     enabled: boolean;
                 };
-                refine: {
+                /**
+                 * Refine capability, present only for an authenticated caller.
+                 */
+                refine?: {
                     enabled: boolean;
                 };
             };
@@ -172,11 +178,11 @@ export type CreateFeedData = {
          * Optional refine channel options; the channel URL stays bound to url.
          */
         channel?: {
-            language?: string;
+            language?: string | null;
             /**
              * IANA time zone.
              */
-            time_zone?: string;
+            time_zone?: string | null;
         };
         /**
          * Optional refine item filters.
@@ -463,12 +469,39 @@ export type GetReadinessProbeResponse = GetReadinessProbeResponses[keyof GetRead
 export type PreviewRefineFeedData = {
     body?: {
         /**
+         * Optional refine auto-source options; rejected together with selectors.
+         */
+        auto_source?: {
+            cleanup?: {
+                keep_sponsored?: boolean;
+            };
+        };
+        /**
+         * Optional refine channel options; the channel URL stays bound to url.
+         */
+        channel?: {
+            language?: string | null;
+            /**
+             * IANA time zone.
+             */
+            time_zone?: string | null;
+        };
+        /**
+         * Optional refine item filters.
+         */
+        filters?: {
+            exclude?: Array<{
+                contains: string;
+                field: 'title' | 'url';
+            }>;
+        };
+        /**
          * Selectors document, validated against the html2rss config schema.
          */
-        selectors: {
+        selectors?: {
             [key: string]: unknown;
         };
-        strategy: string;
+        strategy?: string;
         url: string;
     };
     headers: {
@@ -479,6 +512,81 @@ export type PreviewRefineFeedData = {
     url: '/refine/preview';
 };
 
+export type PreviewRefineFeedErrors = {
+    /**
+     * rejects a malformed body
+     */
+    400: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * requires authentication
+     */
+    401: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is forbidden while the refine is disabled
+     */
+    403: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is rate limited
+     */
+    429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers 504 when the page fetch times out
+     */
+    504: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+};
+
+export type PreviewRefineFeedError = PreviewRefineFeedErrors[keyof PreviewRefineFeedErrors];
+
 export type PreviewRefineFeedResponses = {
     /**
      * previews with the expansion serving uses, without leaking the RSS
@@ -486,12 +594,27 @@ export type PreviewRefineFeedResponses = {
     200: {
         data: {
             failure_kind: 'schema' | 'execution' | 'min_items' | 'quality' | null;
+            /**
+             * Full number of extracted items.
+             */
             item_count: number;
             quality_report: {
-                [key: string]: unknown;
+                defer_reason?: string;
+                metrics: {
+                    [key: string]: unknown;
+                };
+                native_feed?: {
+                    [key: string]: unknown;
+                };
+                warnings: Array<string>;
             } | null;
+            /**
+             * Extracted items, truncated at 100; item_count is the full count.
+             */
             sample_items: Array<{
-                [key: string]: unknown;
+                published_at: string | null;
+                title: string;
+                url: string | null;
             }>;
             validation_issues: Array<{
                 actual?: unknown;
@@ -519,6 +642,81 @@ export type SuggestRefineSelectorsData = {
     query?: never;
     url: '/refine/suggest_selectors';
 };
+
+export type SuggestRefineSelectorsErrors = {
+    /**
+     * rejects a malformed body
+     */
+    400: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * requires authentication
+     */
+    401: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is forbidden while the refine is disabled
+     */
+    403: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is rate limited
+     */
+    429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers 504 when the page fetch times out
+     */
+    504: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+};
+
+export type SuggestRefineSelectorsError = SuggestRefineSelectorsErrors[keyof SuggestRefineSelectorsErrors];
 
 export type SuggestRefineSelectorsResponses = {
     /**
@@ -577,6 +775,67 @@ export type ValidateRefineSelectorsData = {
     query?: never;
     url: '/refine/validate';
 };
+
+export type ValidateRefineSelectorsErrors = {
+    /**
+     * rejects a malformed body
+     */
+    400: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * requires authentication
+     */
+    401: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is forbidden while the refine is disabled
+     */
+    403: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is rate limited
+     */
+    429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+};
+
+export type ValidateRefineSelectorsError = ValidateRefineSelectorsErrors[keyof ValidateRefineSelectorsErrors];
 
 export type ValidateRefineSelectorsResponses = {
     /**
