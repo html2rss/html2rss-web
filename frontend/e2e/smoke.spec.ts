@@ -230,6 +230,50 @@ test.describe('frontend smoke', () => {
     await expect(page.locator('.result-recovery')).toHaveCount(0);
   });
 
+  test('creates once from a bookmarklet link, and Back returns to the form without creating again', async ({
+    page,
+  }) => {
+    const page_url = 'https://example.com/articles';
+    let posts = 0;
+    await page.route(/\/api\/v1$/, (route) =>
+      route.fulfill(
+        json({
+          success: true,
+          data: {
+            api: {
+              name: 'html2rss-web API',
+              description: '',
+              openapi_url: 'https://example.test/openapi.yaml',
+            },
+            instance: {
+              feed_creation: { enabled: true, access_token_required: true },
+              catalog: { enabled: true, url: '/api/v1/configs' },
+            },
+          },
+        })
+      )
+    );
+    await page.route(/\/api\/v1\/feeds$/, (route) => {
+      posts += 1;
+      return route.fulfill(json(feed('bookmarklet-token'), 201));
+    });
+    await page.route(/\/api\/v1\/feeds\/bookmarklet-token\.json$/, (route) =>
+      route.fulfill(json({ items: [{ title: 'Bookmarked item', url: `${page_url}/1` }] }))
+    );
+    await page.addInitScript(() => localStorage.setItem('html2rss_access_token', 'token-123'));
+
+    await page.goto('/');
+    await page.goto(`/#/create?url=${encodeURIComponent(page_url)}`);
+    await expect(page.getByText(COPY.feedReady)).toBeVisible();
+    expect(posts).toBe(1);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/#\/create$/);
+    await expect(page.getByLabel(COPY.urlLabel)).toHaveValue(page_url);
+    await page.waitForTimeout(500);
+    expect(posts).toBe(1);
+  });
+
   test('refines the automatic feed into a new feed, with the same frame and focus handling', async ({
     page,
   }) => {

@@ -5,7 +5,7 @@ import { clearFeedDraftState, loadFeedDraftState, saveFeedDraftState } from '../
 import { expandCreateUrl } from '../utils/url';
 import type { FeedCreationError } from '../api/contracts';
 import { COPY } from '../journey/copy';
-import type { AppRoute } from '../routes/appRoute';
+import { consumeRoutePrefill, type AppRoute } from '../routes/appRoute';
 import type { MayCreateResult } from '../session';
 import type { RefineFeedOptions } from '../refine';
 
@@ -181,6 +181,9 @@ export function useFeedFlow({
     )
       return;
 
+    // The create link has done its one job; Back must not land on an entry that submits it again. The token
+    // step keeps its `?url=` (it is the page the person is on) and is replaced by the result when it creates.
+    if (route.kind === 'create') consumeRoutePrefill();
     if (mayCreate(token) === 'needToken') {
       hasAutoSubmittedReference.current = true;
       const expanded = expandCreateUrl(autoSubmitUrl);

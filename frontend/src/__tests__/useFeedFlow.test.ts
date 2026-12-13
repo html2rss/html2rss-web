@@ -32,6 +32,11 @@ async function stubFeedCreationFailure() {
   );
 }
 
+const countFeedPosts = (fetchMock: SpyInstance) =>
+  fetchMock.mock.calls.filter(([input]) =>
+    String(input instanceof Request ? input.url : input).endsWith('/feeds')
+  ).length;
+
 describe('useFeedFlow', () => {
   let fetchMock: SpyInstance;
   const mockNavigate = vi.fn();
@@ -112,6 +117,60 @@ describe('useFeedFlow', () => {
 
     expect(fetchMock).toHaveBeenCalled();
     expect(mockNavigate).toHaveBeenCalledWith({ kind: 'result', feedToken: 'feed-token-1' });
+  });
+
+  it('replaces the token step with the result when the create runs from the token route', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ success: true, data: { feed: mockFeed } }));
+    const { result } = renderHook(() =>
+      useFeedFlow(feedFlowProperties({ route: { kind: 'token' }, token: 'tok' }))
+    );
+    act(() => result.current.onFeedFieldChange('url', 'https://example.com/new-articles'));
+    await act(async () => {
+      await result.current.onFeedSubmit({ preventDefault: vi.fn() } as any);
+    });
+    expect(mockNavigate).toHaveBeenCalledWith(
+      { kind: 'result', feedToken: 'feed-token-1' },
+      { replace: true }
+    );
+  });
+
+  describe('bookmarklet entry', () => {
+    const PAGE = 'https://example.com/articles';
+
+    beforeEach(() => history.replaceState({}, '', `/#/create?url=${encodeURIComponent(PAGE)}`));
+    afterEach(() => history.replaceState({}, '', '/'));
+
+    for (const [label, token, mayCreate] of [
+      ['with a token', 'tok', () => 'proceed'],
+      ['without a token', undefined, () => 'needToken'],
+    ] as const) {
+      it(`auto-submits once and consumes the prefill so Back does not create again (${label})`, async () => {
+        fetchMock.mockResolvedValue(Response.json({ success: true, data: { feed: mockFeed } }));
+        const properties = (route: FeedFlowDependencies['route']) =>
+          feedFlowProperties({ route, token, mayCreate: mayCreate as FeedFlowDependencies['mayCreate'] });
+        const { result, rerender } = renderHook(
+          (properties: FeedFlowDependencies) => useFeedFlow(properties),
+          {
+            initialProps: properties({ kind: 'create', prefillUrl: PAGE }),
+          }
+        );
+
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+        expect(location.hash).toBe('#/create');
+        const posts = countFeedPosts(fetchMock);
+        expect(posts).toBe(token ? 1 : 0);
+
+        // Back lands on the consumed entry: a bare create that keeps the URL in the field.
+        const { readAppRoute } = await import('../routes/appRoute');
+        expect(readAppRoute()).toEqual({ kind: 'create' });
+        rerender(properties(readAppRoute()));
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(countFeedPosts(fetchMock)).toBe(posts);
+        expect(result.current.feedFormData.url).toBe(PAGE);
+      });
+    }
   });
 
   it('redirects to token route when token is required but missing', async () => {
