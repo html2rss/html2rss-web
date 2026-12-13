@@ -290,12 +290,12 @@ export function useFeedFlow({
     result,
   });
 
-  // Supporting Notices yield to the token dialog / non-create frames.
+  // Supporting Notices yield when the frame turns into the token dialog or another non-create frame.
+  // Keyed on the frame only: help opened from the top bar inside such a frame stays open.
   useEffect(() => {
-    if (!utilityHelp) return;
     if (route.kind === 'create' && viewModel.kind === 'create') return;
     setUtilityHelp(undefined);
-  }, [route.kind, utilityHelp, viewModel.kind]);
+  }, [route.kind, viewModel.kind]);
 
   return {
     viewModel,

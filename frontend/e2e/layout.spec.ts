@@ -448,5 +448,30 @@ for (const viewport of VIEWPORTS) {
       await expect(close).toHaveCount(0);
       await expect(toggle).toBeFocused();
     });
+
+    test('top-bar help stays open outside the create frame', async ({ page }) => {
+      await mockApi(page);
+      const nav = page.getByRole('navigation', { name: COPY.utilities });
+      const toggle = nav.getByRole('button', { name: COPY.menu });
+      const openHelp = async (name: string) => {
+        if (viewport.width < 1024) await toggle.click();
+        const link = nav.getByRole('link', { name });
+        await link.click();
+        await page.waitForTimeout(300);
+        await expect(link).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.getByRole('button', { name: COPY.close })).toBeFocused();
+        await page.keyboard.press('Enter');
+      };
+
+      // Error frame: an invalid URL.
+      await page.goto('/');
+      await page.getByLabel(COPY.urlLabel).fill('not a url');
+      await page.getByLabel(COPY.urlLabel).press('Enter');
+      await openHelp(COPY.iosShortcutTitle);
+
+      // Result frame: the feed workspace.
+      await createFeed(page);
+      await openHelp(COPY.bookmarkletTitle);
+    });
   });
 }

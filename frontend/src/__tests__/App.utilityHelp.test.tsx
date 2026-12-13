@@ -27,4 +27,19 @@ describe('App utility help from the top bar', () => {
     expect(control).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByText(title).length).toBeGreaterThan(1);
   });
+
+  it('keeps help open when opened from a non-create frame', async () => {
+    render(<App />);
+    const input = await screen.findByLabelText(COPY.urlLabel);
+    fireEvent.input(input, { target: { value: 'not a url' } });
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(input.closest('form')).toHaveAttribute('data-state', 'error'));
+
+    const control = document.querySelector<HTMLElement>('#ios-shortcut')!;
+    fireEvent.click(control);
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(control).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByText(COPY.iosShortcutTitle).length).toBeGreaterThan(1);
+  });
 });
