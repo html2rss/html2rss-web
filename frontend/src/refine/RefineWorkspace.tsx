@@ -321,11 +321,11 @@ export function RefineWorkspace({
       ? sharedFailure(suggestion.failure, preview.failure)
       : undefined;
   const isRisky = shown !== undefined && isSevere(shown);
-  // Without the refine preview, the created feed's own items keep the list on screen.
-  const fallback = useFeedPreview(
-    feed?.json_public_url ?? '',
-    feed !== undefined && preview.status === 'failed'
-  );
+  // Without the refine preview, the created feed's own items keep the list on screen. Not after a rate limit:
+  // the per-IP limiter throttles the feed read too, so the inline wait-and-retry stands alone.
+  const canFallBack =
+    feed !== undefined && preview.status === 'failed' && preview.failure.kind !== 'rate_limited';
+  const fallback = useFeedPreview(feed?.json_public_url ?? '', canFallBack);
   const hasNoCandidates = candidates !== undefined && candidates.items.length === 0;
   const pickSummary = useRef<HTMLElement>(null);
   const sponsoredDropped = candidates?.sponsoredDropped ?? 0;
@@ -346,7 +346,8 @@ export function RefineWorkspace({
     const savedOptions = saveOptions;
     if (!(await onSave(savedOptions))) return;
     setSavedKey(JSON.stringify(savedOptions));
-    setIsUpdated(true);
+    // Only replacing a feed this render showed leaves a previous link behind; a first save has none.
+    setIsUpdated(feed !== undefined);
   };
 
   let submitLabel: string;
@@ -605,7 +606,7 @@ export function RefineWorkspace({
           <ItemList items={shown.items} total={shown.itemCount} />
         </>
       )}
-      {feed && preview.status === 'failed' && (
+      {canFallBack && (
         <>
           <p class="field-help">{COPY.previewChecksUnavailable}</p>
           <JsonFeedItems preview={fallback.preview} onRetry={fallback.retry} />

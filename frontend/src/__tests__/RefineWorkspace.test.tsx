@@ -132,6 +132,9 @@ const createButton = () => screen.getByRole('button', { name: COPY.createFeed })
 const pastTypingPause = () => vi.advanceTimersByTimeAsync(1000);
 const openPick = () => fireEvent.click(screen.getByText(COPY.refinePickTitle));
 
+const copyButton = () => screen.getByRole('button', { name: COPY.copyFeedUrl });
+const updateButton = () => screen.getByRole('button', { name: COPY.updateFeedUrl });
+
 describe('RefineWorkspace', () => {
   afterEach(() => vi.useRealTimers());
 
@@ -595,9 +598,6 @@ describe('RefineWorkspace', () => {
   });
 
   describe('on a created feed', () => {
-    const copyButton = () => screen.getByRole('button', { name: COPY.copyFeedUrl });
-    const updateButton = () => screen.getByRole('button', { name: COPY.updateFeedUrl });
-
     it('focuses an enabled Copy while the preview is pending', async () => {
       stub();
       stubJsonFeed();
@@ -618,27 +618,47 @@ describe('RefineWorkspace', () => {
       expect(copyButton()).toHaveFocus();
     });
 
-    it.each([
-      ['fails', badGateway, COPY.refineServerFailed(502)],
-      ['is rate-limited', rateLimited('9'), COPY.refineRateLimited(9)],
-    ])(
-      'keeps Copy focused and lists the feed items when the preview %s',
-      async (_label, handler, message) => {
-        stub();
-        const calls = stubJsonFeed();
-        server.use(http.post('/api/v1/refine/preview', handler));
-        renderWorkspace({ feed: FEED });
+    it('keeps Copy focused and lists the feed items when the preview fails', async () => {
+      stub();
+      const calls = stubJsonFeed();
+      server.use(http.post('/api/v1/refine/preview', badGateway));
+      renderWorkspace({ feed: FEED });
 
-        expect(await screen.findByText(message)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: COPY.tryAgain })).toBeInTheDocument();
-        expect(await screen.findByText('Feed item 7')).toBeInTheDocument();
-        expect(screen.getByText(COPY.previewItemCount(7))).toBeInTheDocument();
-        expect(screen.getByText(COPY.previewChecksUnavailable)).toBeInTheDocument();
-        expect(calls.json).toBe(1);
-        expect(copyButton()).toBeEnabled();
-        expect(copyButton()).toHaveFocus();
-      }
-    );
+      expect(await screen.findByText(COPY.refineServerFailed(502))).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: COPY.tryAgain })).toBeInTheDocument();
+      expect(await screen.findByText('Feed item 7')).toBeInTheDocument();
+      expect(screen.getByText(COPY.previewItemCount(7))).toBeInTheDocument();
+      expect(screen.getByText(COPY.previewChecksUnavailable)).toBeInTheDocument();
+      expect(calls.json).toBe(1);
+      expect(copyButton()).toBeEnabled();
+      expect(copyButton()).toHaveFocus();
+    });
+
+    it('names the wait after a rate-limited preview and reads nothing else until Try again', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      stub();
+      const calls = stubJsonFeed();
+      let previewRequests = 0;
+      server.use(
+        http.post('/api/v1/refine/preview', () => {
+          previewRequests += 1;
+          return rateLimited('9')();
+        })
+      );
+      renderWorkspace({ feed: FEED });
+
+      expect(await screen.findByText(COPY.refineRateLimited(9))).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(previewRequests).toBe(1);
+      expect(calls.json).toBe(0);
+      expect(screen.queryByText(COPY.previewChecksUnavailable)).not.toBeInTheDocument();
+      expect(copyButton()).toBeEnabled();
+      expect(copyButton()).toHaveFocus();
+
+      fireEvent.click(screen.getByRole('button', { name: COPY.tryAgain }));
+      await waitFor(() => expect(previewRequests).toBe(2));
+      expect(calls.json).toBe(0);
+    });
 
     it('reads the items from one refine preview and never from the JSON feed', async () => {
       const previews = stub();

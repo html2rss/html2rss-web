@@ -407,7 +407,11 @@ describe('useFeedFlow', () => {
 
       expect(saved).toBe(true);
       expect(bodies).toEqual([{ url: 'https://example.com/articles', ...refineOptions }]);
-      expect(mockNavigate).toHaveBeenCalledWith({ kind: 'result', feedToken: 'refined-token' });
+      // The first feed of a page gets its own history entry; only an update replaces one.
+      expect(mockNavigate).toHaveBeenCalledWith(
+        { kind: 'result', feedToken: 'refined-token' },
+        { replace: false }
+      );
       expect(result.current.viewModel.kind).not.toBe('refine');
       expect(result.current.refineSaveError).toBe('');
     });

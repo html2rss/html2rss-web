@@ -219,6 +219,27 @@ describe('App Refine entry points', () => {
     await waitFor(() => expect(suggestedUrls).toEqual([PAGE]));
   });
 
+  it('creates the first feed of an empty extraction into the workspace, on a new history entry', async () => {
+    setup();
+    await renderEmptyExtraction();
+    fireEvent.click(screen.getByRole('button', { name: COPY.refineEntryEmpty }));
+    await screen.findByText('First post');
+    mockCreateFeed.mockResolvedValueOnce(createdFeed('refined-token'));
+    const entries = history.length;
+
+    const create = screen.getByRole('button', { name: COPY.createFeed });
+    await waitFor(() => expect(create).toBeEnabled());
+    fireEvent.click(create);
+
+    await waitFor(() => expect(location.hash).toBe('#/result/refined-token'));
+    expect(history.length).toBe(entries + 1);
+    expect(await screen.findByRole('heading', { name: 'Example Feed' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveFocus());
+    // No earlier feed existed, so there is no previous link to mention.
+    expect(screen.queryByText(COPY.feedUrlUpdated)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.updateFeedUrl })).toBeDisabled();
+  });
+
   it('returns focus to the empty-extraction Customize control on Back', async () => {
     setup();
     stubRefineApi();
@@ -267,6 +288,7 @@ describe('App Refine entry points', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await waitFor(() => expect(update).toBeEnabled());
     const previewsBeforeUpdate = calls.preview;
+    const entries = history.length;
     fireEvent.click(update);
 
     await waitFor(() =>
@@ -275,6 +297,8 @@ describe('App Refine entry points', () => {
       })
     );
     await waitFor(() => expect(location.hash).toBe('#/result/refined-token'));
+    // Replaced, not pushed: Back cannot land on the superseded token and bounce to create.
+    expect(history.length).toBe(entries);
     expect(await screen.findByText(COPY.feedUrlUpdated)).toBeInTheDocument();
     expect(screen.getByLabelText(COPY.feedUrl)).toHaveValue(
       'http://localhost:3000/api/v1/feeds/refined-token'

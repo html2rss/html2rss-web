@@ -139,7 +139,7 @@ export function App() {
   } else if (viewModel.kind === 'refine' || viewModel.kind === 'result') {
     // One instance across Update and the first save of a page without a feed, so the controls keep their draft.
     const feed = viewModel.kind === 'result' ? viewModel.feed : undefined;
-    const pageUrl = feed ? feed.url : (viewModel as { url: string }).url;
+    const pageUrl = viewModel.kind === 'result' ? viewModel.feed.url : viewModel.url;
     bodyContent = (
       <RefineWorkspace
         url={pageUrl}

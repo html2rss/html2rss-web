@@ -735,10 +735,6 @@
   text-align: start;
 }
 
-.feed-summary__status:empty {
-  display: none;
-}
-
 .feed-summary__links {
   --control-height: 2.25rem;
   --btn-padding-inline: var(--space-3);
@@ -788,6 +784,12 @@
   }
 }
 
+/* Empty live regions stay rendered so later announcements are reliable, but leave the flow (and its gaps). */
+.feed-summary__status:empty,
 .feed-workspace__preview > [role="status"]:empty {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

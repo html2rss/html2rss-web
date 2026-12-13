@@ -13,7 +13,7 @@ export const PREVIEW_ERROR_BODY_MAX_CHARS = 500;
 export interface PreviewLoadResult {
   items: FeedPreviewItem[];
   warnings: FeedPreviewWarning[];
-  status: Extract<FeedPreviewStatus, 'preview_ready' | 'preview_failed'>;
+  status: FeedPreviewStatus;
 }
 
 interface JsonFeedResponse {

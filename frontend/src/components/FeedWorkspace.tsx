@@ -18,19 +18,20 @@ interface WorkspaceFrameProperties {
 
 /**
 Two panes under the top bar: the feed and its controls on the side, the items beside them. Each pane
-scrolls on its own; the actions stay pinned under the side pane (a sticky bar when stacked).
+scrolls on its own; the actions stay pinned under the side pane (a sticky bar when stacked). DOM order is
+side, preview, actions, so stacked reading and Tab order match.
 */
 export function WorkspaceFrame({ side, actions, preview }: WorkspaceFrameProperties) {
   return (
     <section class="feed-workspace" aria-labelledby={WORKSPACE_TITLE_ID}>
       <div class="feed-workspace__side layout-stack">{side}</div>
-      <div class="feed-workspace__actions layout-stack layout-stack--tight">{actions}</div>
       <section
         class="feed-workspace__preview layout-stack layout-stack--tight"
         aria-label={COPY.previewRegion}
       >
         {preview}
       </section>
+      <div class="feed-workspace__actions layout-stack layout-stack--tight">{actions}</div>
     </section>
   );
 }

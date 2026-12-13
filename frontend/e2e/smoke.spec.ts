@@ -330,6 +330,10 @@ test.describe('frontend smoke', () => {
 
     await page.getByText(COPY.refinePickTitle).click();
     await expect.poll(() => suggestCalls).toBe(1);
+
+    // Update replaced the superseded feed's history entry: Back leaves the workspace without landing on it.
+    await page.goBack();
+    await expect(page).not.toHaveURL(/auto-token/);
     expect(created.at(-1)).toEqual({
       url: 'https://example.com/articles',
       filters: { exclude: [{ field: 'title', contains: 'Sponsored' }] },

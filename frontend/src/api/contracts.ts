@@ -11,7 +11,7 @@ export interface FeedRecord {
   updated_at: string;
 }
 
-export type FeedPreviewStatus = 'created' | 'preview_loading' | 'preview_ready' | 'preview_failed';
+export type FeedPreviewStatus = 'preview_ready' | 'preview_failed';
 export type FeedRetryAction = 'alternate' | 'primary' | 'none';
 export type FeedNextAction = 'enter_token' | 'correct_input' | 'retry' | 'wait' | 'none';
 export type FeedErrorKind = 'auth' | 'input' | 'network' | 'server' | 'client';

@@ -220,9 +220,11 @@ export function useFeedFlow({
   const onRefineSave = async (pageUrl: string, options: RefineFeedOptions) => {
     setRefineSaveError('');
     try {
+      // An update replaces the feed's history entry, so Back never lands on the superseded token.
+      const isUpdate = route.kind === 'result';
       await createFeed(pageUrl, token ?? '', options, (feed) => {
         setRefineUrl(undefined);
-        navigate({ kind: 'result', feedToken: feed.feed_token });
+        navigate({ kind: 'result', feedToken: feed.feed_token }, { replace: isUpdate });
       });
       return true;
     } catch (submitError) {
