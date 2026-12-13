@@ -9,6 +9,8 @@ RSpec.describe Html2rss::Web::CLI do
   let(:out) { StringIO.new }
   let(:err) { StringIO.new }
 
+  after { Html2rss::Web::AppLogger.reset_logger! }
+
   def run(*argv) = described_class.run(argv, out:, err:)
 
   def source_file(yaml, name: 'feed.yml')
@@ -163,18 +165,67 @@ RSpec.describe Html2rss::Web::CLI do
       expect(File).not_to exist(configs_dir)
     end
 
-    it 'warns when an old key cannot resolve as an alias' do
-      path = source_file(<<~YAML)
-        feeds:
-          Mixed_Case:
-            channel: { url: 'https://a.test/x' }
-            selectors:
-              items: { selector: li }
-      YAML
+    context 'with feeds that cannot be imported' do
+      let(:path) do
+        source_file(<<~YAML)
+          feeds:
+            good:
+              channel: { url: 'https://a.test/x' }
+              selectors:
+                items: { selector: li }
+            my feed:
+              channel: { url: 'https://b.test/y' }
+              selectors:
+                items: { selector: li }
+            secret:
+              channel: { url: 'https://c.test/z' }
+              headers:
+                Authorization: <%= ENV['SECRET'] %>
+              selectors:
+                items: { selector: li }
+        YAML
+      end
 
-      run('registry', 'import-feeds-yml', path)
+      it 'names both skipped feeds in the preview', :aggregate_failures do
+        expect(run('registry', 'import-feeds-yml', path)).to eq(0)
+        expect(out.string).to include('good -> a.test/x', 'my feed: SKIPPED', 'secret: SKIPPED', 'ERB')
+      end
 
-      expect(out.string).to include('old URL /Mixed_Case will not resolve')
+      it 'imports the rest and names what stays in feeds:', :aggregate_failures do
+        expect(run('registry', 'import-feeds-yml', path, '--apply')).to eq(0)
+
+        expect(Html2rss::Web::LocalFeeds.find('good')).not_to be_nil
+        expect(Html2rss::Web::LocalFeeds.configs.keys).to eq(['a.test/x'])
+        expect(out.string).to include('Skipped my feed, secret',
+                                      'Remove the imported entries from feeds:; keep the skipped ones.')
+        expect(out.string).not_to include('my feed -> ', 'secret -> ')
+      end
+
+      it 'never writes ERB source or evaluated secrets to disk', :aggregate_failures do
+        ClimateControl.modify('SECRET' => 'hunter2') { run('registry', 'import-feeds-yml', path, '--apply') }
+
+        written = Dir.glob(File.join(configs_dir, '**', '*')).select { File.file?(it) }.map { File.read(it) }.join
+        expect(written).not_to include('hunter2', '<%')
+      end
+
+      it 'writes nothing and says so when every feed is skipped', :aggregate_failures do
+        only_erb = source_file("feeds:\n  k:\n    channel: { url: '<%= 1 %>' }\n")
+
+        expect(run('registry', 'import-feeds-yml', only_erb, '--apply')).to eq(0)
+        expect(out.string).to include('Nothing to import')
+        expect(File).not_to exist(configs_dir)
+      end
+    end
+  end
+
+  describe 'registry status output' do
+    it 'keeps log lines off stdout', :aggregate_failures do
+      place_feed('bad.yml', "registry:\n  id: bad.com/feed\nchannel: nope\n")
+
+      run('registry', 'status')
+
+      expect(out.string.lines).to all(match(/\A(Feeds directory|ok |invalid|\d+ served)/))
+      expect(err.string).to include('feeds.local.invalid')
     end
   end
 

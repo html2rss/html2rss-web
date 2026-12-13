@@ -54,6 +54,32 @@ RSpec.describe Html2rss::Web::LocalFeeds do
     end
   end
 
+  describe 'scan throttle' do
+    let(:clock) { [100.0] }
+
+    before do
+      stub_const('Html2rss::Web::LocalFeeds::CHECK_INTERVAL', 1.0)
+      allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC) { clock.first }
+      described_class.snapshot
+    end
+
+    it 'does no filesystem scan within the interval', :aggregate_failures do
+      allow(Dir).to receive(:glob).and_call_original
+      place_feed('news.yml')
+      clock[0] += 0.5
+
+      expect(described_class.find('example.com/news')).to be_nil
+      expect(Dir).not_to have_received(:glob)
+    end
+
+    it 'picks up a new file once the interval has passed' do
+      place_feed('news.yml')
+      clock[0] += 1.5
+
+      expect(described_class.find('example.com/news')).not_to be_nil
+    end
+  end
+
   describe 'one invalid feed' do
     before do
       place_feed('good.yml', feed_yaml(id: 'good.com/feed'))

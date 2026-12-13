@@ -24,6 +24,7 @@ module Html2rss
       # @return [Integer] process exit code
       def run(argv = ARGV, out: $stdout, err: $stderr)
         command, *args = argv
+        AppLogger.log_to(err)
         return run_registry(args, out:, err:) if command == 'registry'
 
         (command.nil? || %w[-h --help help].include?(command) ? out : err).puts USAGE
@@ -47,16 +48,23 @@ module Html2rss
         1
       end
 
-      # Core's +StorageError+ message is already path-free, so it reads cleanly as is.
+      # The one place that maps core +FeedsDirectory+ errors to operator text. Core's messages are already
+      # path-free, so they read cleanly as is.
       #
       # @param command [String]
       # @param error [StandardError]
       # @return [String]
       def failure_message(command, error)
-        return "#{command} failed: #{error.message}" unless error.is_a?(Html2rss::FeedsDirectory::IdCollisionError)
+        adding = command == 'add'
+        return "#{adding ? 'Not added' : "#{command} failed"}: #{error.message}" unless collision?(error)
 
-        "Nothing written: #{error.message.delete_suffix('; pass force.')}. Re-run with --force to replace."
+        "#{adding ? 'Not added' : 'Nothing written'}: #{error.message.delete_suffix('; pass force.')}. " \
+          'Re-run with --force to replace.'
       end
+
+      # @param error [StandardError]
+      # @return [Boolean]
+      def collision?(error) = error.is_a?(Html2rss::FeedsDirectory::IdCollisionError)
 
       # @param out [IO]
       # @return [Integer]
@@ -89,11 +97,8 @@ module Html2rss
 
         out.puts saved_lines(store(file, force: args.include?('--force'), out:))
         0
-      rescue Html2rss::FeedsDirectory::IdCollisionError => error
-        err.puts "Not added: #{error.message.delete_suffix('; pass force.')}. Re-run with --force to replace it."
-        1
       rescue StandardError => error
-        err.puts "Not added: #{error.message}"
+        err.puts failure_message('add', error)
         1
       end
 
@@ -142,9 +147,19 @@ module Html2rss
         items = FeedsYmlImport.plan(args.find { !it.start_with?('--') } || LocalConfig.config_path)
         out.puts(*items.map { describe(it) })
         return preview_only(out) unless apply
-        return import_failed(err, items) if items.any?(&:error)
 
-        out.puts imported_lines(FeedsYmlImport.apply(items, force: args.include?('--force')))
+        apply_import(items, force: args.include?('--force'), out:, err:)
+      end
+
+      # @param items [Array<FeedsYmlImport::Item>]
+      # @param force [Boolean]
+      # @param out [IO]
+      # @param err [IO]
+      # @return [Integer]
+      def apply_import(items, force:, out:, err:)
+        return import_failed(err, items) if items.reject(&:skipped?).any?(&:error)
+
+        out.puts imported_lines(FeedsYmlImport.apply(items, force:), items)
         0
       end
 
@@ -156,19 +171,24 @@ module Html2rss
       end
 
       # @param ids [Array<String>]
+      # @param items [Array<FeedsYmlImport::Item>]
       # @return [Array<String>]
-      def imported_lines(ids)
-        ["Imported #{ids.size} feeds into #{LocalFeeds.directory}.",
-         'Remove the feeds: key from the config file when you are done; the old URLs keep working.']
+      def imported_lines(ids, items)
+        skipped = items.select(&:skipped?).map(&:key)
+        return ['Nothing to import: every feed was skipped and stays in feeds:.'] if ids.empty?
+
+        ["Imported #{ids.size} feeds into #{LocalFeeds.directory}; their old URLs keep working as aliases.",
+         *("Skipped #{skipped.join(', ')}: they stay in feeds: and keep working." if skipped.any?),
+         'Remove the imported entries from feeds:; keep the skipped ones.']
       end
 
       # @param item [FeedsYmlImport::Item]
       # @return [String]
       def describe(item)
+        return "  #{item.key}: SKIPPED #{item.skip}" if item.skipped?
         return "  #{item.key}: INVALID #{item.error}" if item.error
 
-        note = item.url_kept? ? '' : " (old URL /#{item.key} will not resolve: key is not a valid alias)"
-        "  #{item.key} -> #{item.id}#{note}"
+        "  #{item.key} -> #{item.id}"
       end
 
       # @param err [IO]

@@ -10,8 +10,9 @@ module Html2rss
     #
     # Each file is isolated: it is read once, parsed from those same bytes, validated, and its failure
     # is recorded as a {Problem} without touching the other feeds. A directory fingerprint (paths, mtimes,
-    # sizes) is checked on every access, so added, changed and removed files are served without a restart.
-    module LocalFeeds
+    # sizes) is checked at most once per {CHECK_INTERVAL}, so added, changed and removed files are served
+    # without a restart and lookups in between do no filesystem scan.
+    module LocalFeeds # rubocop:disable Metrics/ModuleLength
       # Environment variable naming the feeds directory.
       DIRECTORY_ENV = 'HTML2RSS_FEEDS_DIR'
       # Directory used when {DIRECTORY_ENV} is unset.
@@ -20,12 +21,15 @@ module Html2rss
       CONFIGS_DIR = 'configs'
       # A feed file that could not be served.
       Problem = Data.define(:path, :message)
+      # Seconds between directory scans.
+      CHECK_INTERVAL = 1.0
       # Parsed directory state: +configs+ maps +registry.id+ to config, +names+ maps every served name (id or
       # alias) to its id.
       Snapshot = Data.define(:fingerprint, :configs, :names, :problems)
 
       @mutex = Mutex.new
       @snapshot = nil
+      @checked_at = nil
 
       class << self
         ##
@@ -77,11 +81,15 @@ module Html2rss
         def configs = snapshot.configs.transform_values { ConfigSnapshot.deep_dup(it) }
 
         ##
-        # @return [Snapshot] the current state, re-read when the directory changed
+        # @return [Snapshot] the current state, re-read when the directory changed since the last scan
         def snapshot
           @mutex.synchronize do
-            fingerprint = fingerprint_of(directory)
-            @snapshot = load_snapshot(fingerprint) unless @snapshot&.fingerprint == fingerprint
+            current = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            if stale?(@snapshot, @checked_at, current)
+              fingerprint = fingerprint_of(directory)
+              @snapshot = load_snapshot(fingerprint) unless @snapshot&.fingerprint == fingerprint
+              @checked_at = current
+            end
             @snapshot
           end
         end
@@ -91,6 +99,12 @@ module Html2rss
         def reload! = @mutex.synchronize { @snapshot = nil }
 
         private
+
+        # @return [Boolean] whether the directory must be scanned again: no snapshot, another directory, or
+        #   {CHECK_INTERVAL} elapsed since the last scan
+        def stale?(snapshot, checked_at, current)
+          snapshot.nil? || snapshot.fingerprint.first != directory || current - checked_at >= CHECK_INTERVAL
+        end
 
         # @param root [String]
         # @return [Array<Array(String, Integer, Integer)>] path, mtime and size of every feed file

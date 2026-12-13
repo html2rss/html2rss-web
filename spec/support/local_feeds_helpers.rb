@@ -8,6 +8,9 @@ RSpec.shared_context 'with a local feeds directory' do
   let(:feeds_dir) { Dir.mktmpdir('feeds') }
   let(:configs_dir) { File.join(feeds_dir, 'configs') }
 
+  # Scan on every access unless an example tests the throttle itself.
+  before { stub_const('Html2rss::Web::LocalFeeds::CHECK_INTERVAL', 0) }
+
   around do |example|
     ClimateControl.modify('HTML2RSS_FEEDS_DIR' => feeds_dir) do
       Html2rss::Web::LocalFeeds.reload!

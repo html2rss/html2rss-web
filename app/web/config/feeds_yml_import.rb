@@ -6,14 +6,18 @@ module Html2rss
     # Moves the +feeds:+ entries of the app config file into the local feeds directory, keeping every feed
     # URL: each feed gets a +registry.id+ (kept, else derived from its channel URL) and its old key as
     # +registry.aliases+. Accounts, headers and stylesheets stay in the file.
+    #
+    # The file is read as raw text, never through ERB, so evaluated secrets cannot reach the feeds directory.
+    # A feed that cannot be imported faithfully is skipped: it stays in +feeds:+ and keeps working. Skipped
+    # are feeds containing ERB tags and feeds whose key cannot be kept as a +registry.aliases+ entry.
     module FeedsYmlImport
-      # One feed to import. +error+ is nil when the feed can be stored.
-      Item = Data.define(:key, :config, :error) do
+      # One feed of the file. +error+ is nil when the feed can be stored; +skip+ is nil when it is imported.
+      Item = Data.define(:key, :config, :error, :skip) do
         # @return [String]
         def id = config.dig(:registry, :id).to_s
 
-        # @return [Boolean] whether the old URL +/<key>+ still resolves after the import
-        def url_kept? = key == id || Array(config.dig(:registry, :aliases)).include?(key)
+        # @return [Boolean] whether the feed stays in +feeds:+ and is not imported
+        def skipped? = !skip.nil?
       end
 
       class << self
@@ -21,7 +25,7 @@ module Html2rss
         # @param path [String] the config file holding +feeds:+
         # @return [Array<Item>] one item per feed, in file order
         def plan(path)
-          feeds = LocalConfig.load_yaml(path)[:feeds]
+          feeds = raw_yaml(path)[:feeds]
           raise ArgumentError, "No feeds: entries found in #{path}" unless feeds.is_a?(Hash) && feeds.any?
 
           taken = []
@@ -29,8 +33,8 @@ module Html2rss
         end
 
         ##
-        # Writes every item or, when one is invalid or already stored (without +force+), none: core
-        # validates every text, checks collisions and writes all under one lock.
+        # Writes every non-skipped item or, when one is invalid or already stored (without +force+), none:
+        # core validates every text, checks collisions and writes all under one lock.
         #
         # @param items [Array<Item>]
         # @param force [Boolean] replace feeds that already exist
@@ -39,25 +43,52 @@ module Html2rss
         # @raise [Html2rss::FeedsDirectory::IdCollisionError] when an id exists and +force+ is false
         # :reek:BooleanParameter
         def apply(items, force: false)
-          invalid = items.select(&:error)
+          importable = items.reject(&:skipped?)
+          invalid = importable.select(&:error)
           raise ArgumentError, invalid.map { "#{it.key}: #{it.error}" }.join('; ') if invalid.any?
+          return [] if importable.empty?
 
-          texts = items.map { Html2rss::Config.to_yaml(it.config) }
+          texts = importable.map { Html2rss::Config.to_yaml(it.config) }
           Html2rss::FeedsDirectory.new(LocalFeeds.directory).import(texts, force:)
         end
 
         private
+
+        # @param path [String]
+        # @return [Hash{Symbol=>Object}] the file parsed as plain YAML, ERB tags left untouched
+        def raw_yaml(path)
+          LocalFeeds.parse(File.read(path)).freeze
+        rescue Errno::ENOENT => error
+          raise LocalConfig::NotFound, "Configuration file not found: #{error}"
+        end
 
         # @param key [String]
         # @param feed [Object]
         # @param taken [Array<String>] ids already assigned in this import
         # @return [Item]
         def item(key, feed, taken)
+          skip = erb?(key, feed) ? 'contains ERB tags; it stays in feeds: and keeps working' : nil
           config = registered(key, feed, taken)
-          taken << config.dig(:registry, :id)
-          Item.new(key:, config:, error: validation_error(config))
+          skip ||= unkept_reason(key, config)
+          taken << config.dig(:registry, :id) unless skip
+          Item.new(key:, config:, error: skip ? nil : validation_error(config), skip:)
         rescue StandardError => error
-          Item.new(key:, config: { registry: { id: key } }, error: error.message)
+          Item.new(key:, config: { registry: { id: key } }, error: error.message, skip:)
+        end
+
+        # @param key [String]
+        # @param feed [Object]
+        # @return [Boolean]
+        def erb?(key, feed) = [key, feed].to_yaml.include?('<%')
+
+        # @param key [String]
+        # @param config [Hash{Symbol=>Object}]
+        # @return [String, nil] why the old URL +/<key>+ would stop resolving after an import
+        def unkept_reason(key, config)
+          id = config.dig(:registry, :id).to_s
+          return if key == id || Array(config.dig(:registry, :aliases)).include?(key)
+
+          'key cannot be kept as a registry alias; it stays in feeds: and keeps working'
         end
 
         # @param key [String]
@@ -87,7 +118,7 @@ module Html2rss
         # @param key [String]
         # @param id [String]
         # @return [Boolean] whether the old key can resolve as +registry.aliases+
-        def alias_usable?(key, id) = key != id && Html2rss::Config::Validator.registry_id?(key)
+        def alias_usable?(key, id) = key != id && Html2rss::Config::Validator.registry_alias?(key)
 
         # @param config [Hash{Symbol=>Object}]
         # @return [String, nil]
