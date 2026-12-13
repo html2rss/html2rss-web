@@ -766,6 +766,22 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.status).to eq(504)
       expect(last_response.headers['Retry-After']).not_to be_nil
     end
+
+    {
+      Html2rss::RequestService::MalformedResponse => 502,
+      Html2rss::RequestService::UnsupportedResponseContentType => 502,
+      Html2rss::RequestService::ResponseTooLarge => 422
+    }.each do |error_class, status|
+      it "answers #{status} when core raises #{error_class.name.split('::').last}" do
+        name = error_class.name.split('::').last
+        token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/#{name}", strategy: 'default')
+        allow(Html2rss).to receive(:feed_result).and_raise(error_class.new('upstream response rejected'))
+
+        get "/api/v1/feeds/#{token}.xml"
+
+        expect(last_response.status).to eq(status)
+      end
+    end
   end
 
   describe 'POST /api/v1/feeds', openapi: {
@@ -833,6 +849,22 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
           )
         )
       )
+    end
+
+    {
+      Html2rss::RequestService::MalformedResponse => [502, 'UPSTREAM_ERROR'],
+      Html2rss::RequestService::UnsupportedResponseContentType => [502, 'UPSTREAM_ERROR'],
+      Html2rss::RequestService::ResponseTooLarge => [422, 'FETCH_LIMIT_EXCEEDED']
+    }.each do |error_class, (status, code)|
+      it "answers #{status} #{code} when core raises #{error_class.name.split('::').last}", :aggregate_failures do
+        allow(Html2rss::Web::Feeds::Service).to receive(:call).and_call_original
+        allow(Html2rss).to receive(:feed_result).and_raise(error_class.new('upstream response rejected'))
+
+        post_feed_request(url: "#{feed_url}/#{error_class.name.split('::').last}", strategy: 'default')
+
+        expect(last_response.status).to eq(status)
+        expect(JSON.parse(last_response.body).dig('error', 'code')).to eq(code)
+      end
     end
 
     it 'adopts scraped site_title from Service execution when available', :aggregate_failures do

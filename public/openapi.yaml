@@ -594,6 +594,40 @@ paths:
                 type: object
           description: returns forbidden for authenticated requests when auto source
             is disabled
+        '422':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers 422 FETCH_LIMIT_EXCEEDED when core raises ResponseTooLarge
         '429':
           content:
             application/json:
@@ -633,6 +667,40 @@ paths:
               description: The number of seconds to wait before retrying the request.
               schema:
                 type: integer
+        '502':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers 502 UPSTREAM_ERROR when core raises UnsupportedResponseContentType
       security:
       - BearerAuth: []
       summary: Create a feed
@@ -679,7 +747,7 @@ paths:
                 specific listing URL or explicit selectors.
               schema:
                 type: string
-          description: returns 422 for empty extraction feeds in xml representation
+          description: answers 422 when core raises ResponseTooLarge
         '429':
           content:
             text/plain:
@@ -699,6 +767,12 @@ paths:
               schema:
                 type: string
           description: returns non-cacheable feed errors when service generation fails
+        '502':
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: answers 502 when core raises MalformedResponse
         '503':
           content:
             text/plain:

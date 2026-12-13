@@ -255,9 +255,37 @@ export type CreateFeedErrors = {
         success: boolean;
     };
     /**
+     * answers 422 FETCH_LIMIT_EXCEEDED when core raises ResponseTooLarge
+     */
+    422: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
      * returns 429 when rate limit is exceeded
      */
     429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers 502 UPSTREAM_ERROR when core raises UnsupportedResponseContentType
+     */
+    502: {
         error: {
             code: string;
             kind: string;
@@ -317,7 +345,7 @@ export type RenderFeedByTokenErrors = {
      */
     403: string;
     /**
-     * returns 422 for empty extraction feeds in xml representation
+     * answers 422 when core raises ResponseTooLarge
      */
     422: string;
     /**
@@ -328,6 +356,10 @@ export type RenderFeedByTokenErrors = {
      * returns non-cacheable feed errors when service generation fails
      */
     500: string;
+    /**
+     * answers 502 when core raises MalformedResponse
+     */
+    502: string;
     /**
      * returns 503 when the scraper queue times out
      */
