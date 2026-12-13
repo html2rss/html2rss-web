@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { ResultDisplay } from './ResultDisplay';
 import { CreateFeedPanel, UtilityStrip } from './AppPanels';
 import { IosShortcutHelp } from './IosShortcutHelp';
-import { REFINE_ENTRY_ID, RefineWorkspace, type RefineCandidates } from '../refine';
+import { REFINE_ENTRY_ID, RefineWorkspace, type RefineCandidates, type RefinePreview } from '../refine';
 import { Notice } from './Notice';
 import { COPY } from '../journey/copy';
 import { useSession } from '../session';
@@ -105,8 +105,9 @@ export function App() {
 
   // Back from Refine returns focus to the control that opened it, after the panel's own mount focus.
   const isReturningFromRefine = useRef(false);
-  // Suggestions outlive the workspace, so Back and reopen does not fetch the page again.
+  // Suggestions and previews outlive the workspace, so Back and reopen does not fetch the page again.
   const refineSuggestions = useRef(new Map<string, RefineCandidates>());
+  const refinePreviews = useRef(new Map<string, RefinePreview>());
   useEffect(() => {
     if (!isReturningFromRefine.current || viewModel.kind === 'refine') return;
     isReturningFromRefine.current = false;
@@ -164,6 +165,7 @@ export function App() {
         onSave={(options) => void onRefineSave(options)}
         onCancel={onCancelRefine}
         suggestions={refineSuggestions.current}
+        previews={refinePreviews.current}
         onAuthFailure={onRefineAuthFailure}
       />
     );

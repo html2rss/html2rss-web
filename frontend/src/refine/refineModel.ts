@@ -26,6 +26,10 @@ export const SELECTOR_CONTROLS: ReadonlySet<RefineControl> = new Set(['items', '
 interface WarningCopy {
   readonly text: string;
   readonly control?: RefineControl;
+  /**
+  Information about the page rather than a problem with the feed.
+  */
+  readonly isInfo?: boolean;
 }
 
 /**
@@ -43,7 +47,7 @@ const WARNINGS: Readonly<Record<string, WarningCopy>> = {
   enhance_no_op: { text: COPY.refineWarnEnhanceNoOp, control: 'enhance' },
   enhance_category_only_description: { text: COPY.refineWarnEnhanceThin, control: 'enhance' },
   enhance_image_only_description: { text: COPY.refineWarnEnhanceThin, control: 'enhance' },
-  native_feed_present: { text: COPY.refineWarnNativeFeed },
+  native_feed_present: { text: COPY.refineWarnNativeFeed, isInfo: true },
 };
 
 export function describeWarning(code: string): WarningCopy {
@@ -112,6 +116,29 @@ export function describeFailure(kind: RefineFailureKind): string {
 /**
 Request failures: rate limits name the wait, server errors keep the wire message.
 */
+/**
+The one failure to show when suggest and preview failed for the same cause, or undefined when the
+causes differ. Two rate limits are one cause; the card names the longer wait.
+*/
+export function sharedFailure(first: RefineFailure, second: RefineFailure): RefineFailure | undefined {
+  if (first.kind !== second.kind) return undefined;
+  switch (first.kind) {
+    case 'rate_limited': {
+      const other = second as typeof first;
+      return { kind: 'rate_limited', retryAfter: Math.max(first.retryAfter, other.retryAfter) };
+    }
+    case 'message': {
+      return first.message === (second as typeof first).message ? first : undefined;
+    }
+    case 'server': {
+      return first.status === (second as typeof first).status ? first : undefined;
+    }
+    default: {
+      return first;
+    }
+  }
+}
+
 export function describeRequestFailure(failure: RefineFailure): string {
   switch (failure.kind) {
     case 'rate_limited': {

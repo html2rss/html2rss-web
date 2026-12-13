@@ -12,6 +12,7 @@ import {
   describeFailure,
   describeGains,
   describeRequestFailure,
+  sharedFailure,
   describeWarning,
   groupIssues,
   isSevere,
@@ -41,6 +42,7 @@ interface RefineWorkspaceProperties {
   Suggestions by page URL; the caller keeps it across Back and reopen.
   */
   suggestions: Map<string, RefineCandidates>;
+  previews: Map<string, RefinePreview>;
 }
 
 interface SelectFieldProperties {
@@ -90,6 +92,43 @@ function SelectField({
   const labels = optionLabels(choices);
   const isCustom = customOpen || (value !== '' && choices.every((c) => c.selector !== value));
   const problemsId = `${id}-problems`;
+  const problemList = problems.length > 0 && (
+    <div id={problemsId} class="layout-stack layout-stack--tight">
+      {problems.map((problem) => (
+        <span key={problem} class="field-error">
+          {problem}
+        </span>
+      ))}
+    </div>
+  );
+  const customInput = (inputId: string, ariaLabel?: string) => (
+    <input
+      id={inputId}
+      class="input input--mono"
+      value={value}
+      placeholder={COPY.refineSelectorPlaceholder}
+      spellcheck={false}
+      autoComplete="off"
+      autoCapitalize="off"
+      aria-label={ariaLabel}
+      aria-invalid={problems.length > 0 || undefined}
+      aria-describedby={problems.length > 0 ? problemsId : undefined}
+      onInput={(event) => onChange(event.currentTarget.value)}
+    />
+  );
+
+  // With nothing to choose from, the field is the selector input itself.
+  if (!optional && choices.length === 0) {
+    return (
+      <div class="field-block">
+        <label class="ui-eyebrow" htmlFor={id}>
+          {label}
+        </label>
+        {customInput(id)}
+        {problemList}
+      </div>
+    );
+  }
 
   return (
     <div class="field-block">
@@ -118,30 +157,8 @@ function SelectField({
         ))}
         <option value={CUSTOM}>{COPY.refineCustom}</option>
       </select>
-      {isCustom && (
-        <input
-          id={`${id}-custom`}
-          class="input input--mono"
-          value={value}
-          placeholder={COPY.refineSelectorPlaceholder}
-          spellcheck={false}
-          autoComplete="off"
-          autoCapitalize="off"
-          aria-label={COPY.refineCustomSelector(label)}
-          aria-invalid={problems.length > 0 || undefined}
-          aria-describedby={problems.length > 0 ? problemsId : undefined}
-          onInput={(event) => onChange(event.currentTarget.value)}
-        />
-      )}
-      {problems.length > 0 && (
-        <div id={problemsId} class="layout-stack layout-stack--tight">
-          {problems.map((problem) => (
-            <span key={problem} class="field-error">
-              {problem}
-            </span>
-          ))}
-        </div>
-      )}
+      {isCustom && customInput(`${id}-custom`, COPY.refineCustomSelector(label))}
+      {problemList}
     </div>
   );
 }
@@ -237,9 +254,9 @@ function Warnings({ preview, onFix }: { preview: RefinePreview; onFix: (control:
   return (
     <ul class="refine-warnings layout-stack layout-stack--tight" role="list">
       {preview.warnings.map((code) => {
-        const { text, control } = describeWarning(code);
+        const { text, control, isInfo } = describeWarning(code);
         return (
-          <li key={code} class="refine-warning" data-tone="error">
+          <li key={code} class={isInfo ? 'refine-warning refine-warning--info' : 'refine-warning'}>
             <span>{text}</span>
             {code === 'native_feed_present' && preview.nativeFeedUrl && (
               <a class="utility-link" href={preview.nativeFeedUrl} target="_blank" rel="noreferrer">
@@ -255,7 +272,7 @@ function Warnings({ preview, onFix }: { preview: RefinePreview; onFix: (control:
         );
       })}
       {preview.excludedCount ? (
-        <li class="refine-warning field-help">{COPY.refineExcludedCount(preview.excludedCount)}</li>
+        <li class="refine-warning refine-warning--info">{COPY.refineExcludedCount(preview.excludedCount)}</li>
       ) : undefined}
     </ul>
   );
@@ -300,18 +317,19 @@ export function RefineWorkspace({
   onCancel,
   onAuthFailure,
   suggestions,
+  previews,
 }: RefineWorkspaceProperties) {
-  const refine = useRefine({ url, token, suggestions, onAuthFailure });
+  const refine = useRefine({ url, token, suggestions, previews, onAuthFailure });
   const { draft, setDraft, setPick, suggestion, candidates, issues, preview, saveOptions } = refine;
   const firstControl = useRef<HTMLDivElement>(null);
   const grouped = groupIssues(issues);
   const problems = (place: keyof typeof grouped) => (grouped[place] ?? []).map((issue) => issue.message);
   const shown = preview.status === 'ready' ? preview.preview : undefined;
   // Suggest and preview read the same page; one cause gets one card.
-  const isSameCause =
-    suggestion.status === 'failed' &&
-    preview.status === 'failed' &&
-    describeRequestFailure(suggestion.failure) === describeRequestFailure(preview.failure);
+  const shared =
+    suggestion.status === 'failed' && preview.status === 'failed'
+      ? sharedFailure(suggestion.failure, preview.failure)
+      : undefined;
   const createLabel = shown && isSevere(shown) ? COPY.refineCreateAnyway : COPY.createFeed;
   const hasNoCandidates = candidates !== undefined && candidates.items.length === 0;
   const pickSummary = useRef<HTMLElement>(null);
@@ -521,24 +539,25 @@ export function RefineWorkspace({
         </div>
 
         <div role="status" aria-live="polite" class="refine-result layout-stack layout-stack--tight">
-          {suggestion.status === 'failed' && !isSameCause && (
+          {suggestion.status === 'failed' && !shared && (
             <FailureNotice
               title={COPY.refineSuggestFailed}
               failure={suggestion.failure}
               onRetry={refine.retrySuggest}
             />
           )}
-          {(preview.status === 'idle' || preview.status === 'loading') && suggestion.status !== 'failed' && (
+          {preview.status === 'loading' && (
             <Notice state="loading" title={COPY.previewChecking}>
               <p>{COPY.refineReadingHint}</p>
             </Notice>
           )}
+          {preview.status === 'invalid' && <Notice title={COPY.refinePreviewWaitsForFix} />}
           {preview.status === 'failed' && (
             <FailureNotice
-              title={isSameCause ? COPY.refineSuggestFailed : COPY.refinePreviewFailed}
-              failure={preview.failure}
+              title={shared ? COPY.refineSuggestFailed : COPY.refinePreviewFailed}
+              failure={shared ?? preview.failure}
               onRetry={() => {
-                if (isSameCause) refine.retrySuggest();
+                if (shared) refine.retrySuggest();
                 refine.recheck();
               }}
             />

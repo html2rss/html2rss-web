@@ -4,6 +4,7 @@ Sole UI copy owner for create / token / result journey states.
 export const COPY = {
   creating: 'Creating feed',
   previewChecking: 'Checking preview',
+  refinePreviewWaitsForFix: 'Fix the highlighted field to update the preview.',
   feedReady: 'Feed ready',
   urlLabel: 'URL',
   urlPlaceholder: 'example.com/articles',

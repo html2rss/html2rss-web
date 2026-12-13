@@ -34,6 +34,11 @@ interface UseRefineOptions {
   */
   readonly suggestions: Map<string, RefineCandidates>;
   /**
+  Previews already shown, by page URL and options, owned by the caller so Back and reopen does not
+  spend another preview on options it has seen.
+  */
+  readonly previews: Map<string, RefinePreview>;
+  /**
   Called when the server rejects the access token, so the caller can ask for a new one.
   */
   readonly onAuthFailure: () => void;
@@ -54,13 +59,28 @@ function seedSelectors(draft: RefineDraft, candidates: RefineCandidates | undefi
   };
 }
 
+/**
+Keeps previews of one page only, like the suggestions: opening Refine on another page starts over.
+*/
+function rememberPreview(
+  previews: Map<string, RefinePreview>,
+  url: string,
+  cacheKey: string,
+  preview: RefinePreview
+) {
+  for (const stored of previews.keys()) {
+    if ((JSON.parse(stored) as [string])[0] !== url) previews.delete(stored);
+  }
+  previews.set(cacheKey, preview);
+}
+
 const isRateLimited = (state: { status: string; failure?: RefineFailure }) =>
   state.status === 'failed' && state.failure?.kind === 'rate_limited';
 
-export function useRefine({ url, token, suggestions, onAuthFailure }: UseRefineOptions) {
+export function useRefine({ url, token, suggestions, previews, onAuthFailure }: UseRefineOptions) {
   type PreviewState =
-    | { readonly status: 'idle' }
     | { readonly status: 'loading' }
+    | { readonly status: 'invalid' }
     | { readonly status: 'ready'; readonly preview: RefinePreview }
     | { readonly status: 'failed'; readonly failure: RefineFailure };
   type SuggestionState =
@@ -75,12 +95,10 @@ export function useRefine({ url, token, suggestions, onAuthFailure }: UseRefineO
   const [suggestAttempt, setSuggestAttempt] = useState(0);
   const [strategies, setStrategies] = useState<readonly string[]>([]);
   const [issues, setIssues] = useState<readonly RefineIssue[]>([]);
-  const [preview, setPreview] = useState<PreviewState>({ status: 'idle' });
+  const [preview, setPreview] = useState<PreviewState>({ status: 'loading' });
   // The options the shown preview sent; saving sends exactly these, and only while the draft still maps to them.
   const [previewed, setPreviewed] = useState<{ readonly key: string; readonly options: RefineFeedOptions }>();
   const [recheckCount, setRecheckCount] = useState(0);
-  // Previews already shown, by options and Try again count, so toggling back costs no live fetch.
-  const previews = useRef(new Map<string, RefinePreview>());
   const hasStarted = useRef(false);
 
   const fail = (error: unknown, onFailure: (failure: RefineFailure) => void) => {
@@ -129,10 +147,11 @@ export function useRefine({ url, token, suggestions, onAuthFailure }: UseRefineO
   const isBlocked = isRateLimited(preview);
   const options = optionsFromDraft(draft);
   const key = JSON.stringify(options);
+  const cacheKey = JSON.stringify([url, key]);
 
   useEffect(() => {
     if (isBlocked) return;
-    const cached = previews.current.get(`${recheckCount}:${key}`);
+    const cached = previews.get(cacheKey);
     if (cached) {
       setIssues([]);
       setPreview({ status: 'ready', preview: cached });
@@ -149,7 +168,7 @@ export function useRefine({ url, token, suggestions, onAuthFailure }: UseRefineO
           if (signal.aborted) return;
           setIssues(found);
           if (found.length > 0) {
-            setPreview({ status: 'idle' });
+            setPreview({ status: 'invalid' });
             return;
           }
         } else {
@@ -158,7 +177,7 @@ export function useRefine({ url, token, suggestions, onAuthFailure }: UseRefineO
         setPreview({ status: 'loading' });
         const result = await previewOptions(url, options, token, signal);
         if (signal.aborted) return;
-        previews.current.set(`${recheckCount}:${key}`, result);
+        rememberPreview(previews, url, cacheKey, result);
         setPreview({ status: 'ready', preview: result });
         setPreviewed({ key, options });
       } catch (error) {
@@ -204,6 +223,7 @@ export function useRefine({ url, token, suggestions, onAuthFailure }: UseRefineO
     canSave,
     saveOptions,
     recheck: () => {
+      previews.delete(cacheKey);
       setPreview({ status: 'loading' });
       setRecheckCount((count) => count + 1);
     },

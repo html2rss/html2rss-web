@@ -746,6 +746,11 @@
   background: var(--bg-danger);
 }
 
+.refine-warning--info {
+  border: var(--border-default);
+  background: var(--surface-elevated);
+}
+
 .refine-gain {
   display: block;
   color: var(--text-soft);

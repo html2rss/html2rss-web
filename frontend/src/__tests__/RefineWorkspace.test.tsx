@@ -8,7 +8,6 @@ import { RefineWorkspace } from '../refine';
 import { server } from './mocks/server';
 
 const URL_UNDER_REFINE = 'https://example.com/articles';
-const SLOW = { timeout: 4000 };
 
 const candidates = {
   items: [{ selector: 'article', enhance: true, sample: 'First' }],
@@ -86,14 +85,22 @@ function renderWorkspace(overrides: Partial<Parameters<typeof RefineWorkspace>[0
       onCancel={onCancel}
       onAuthFailure={onAuthFailure}
       suggestions={new Map()}
+      previews={new Map()}
       {...overrides}
     />
   );
   return { onSave, onCancel, onAuthFailure, view };
 }
 
+const rateLimited = (seconds: string) => () =>
+  HttpResponse.json(
+    { success: false, error: { kind: 'server', message: 'Too many requests' } },
+    { status: 429, headers: { 'Retry-After': seconds } }
+  );
 const badGateway = () => new HttpResponse('', { status: 502, headers: { 'Content-Type': 'text/plain' } });
 const createButton = () => screen.getByRole('button', { name: COPY.createFeed });
+// Past the typing pause, so a debounced preview starts; tests that call it use fake timers.
+const pastTypingPause = () => vi.advanceTimersByTimeAsync(1000);
 const openPick = () => fireEvent.click(screen.getByText(COPY.refinePickTitle));
 
 describe('RefineWorkspace', () => {
@@ -104,17 +111,18 @@ describe('RefineWorkspace', () => {
     const { onSave } = renderWorkspace();
 
     expect(screen.getByLabelText(COPY.refineHideTitleLabel)).toHaveFocus();
-    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText('First post')).toBeInTheDocument();
     expect(previews).toHaveLength(1);
     // Suggest fetched with 'faraday', but an untouched feed keeps core's automatic fetch.
     expect(previews[0]).toEqual({ url: URL_UNDER_REFINE });
 
-    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    await waitFor(() => expect(createButton()).toBeEnabled());
     fireEvent.click(createButton());
     expect(onSave).toHaveBeenCalledWith({});
   });
 
   it('sends the hide filter and channel options to preview and to create, identically', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const previews = stub();
     const created: unknown[] = [];
     server.use(
@@ -126,7 +134,7 @@ describe('RefineWorkspace', () => {
     renderWorkspace({
       onSave: (options) => void requestFeedCreation(URL_UNDER_REFINE, 'tok', options).catch(() => {}),
     });
-    await screen.findByText('First post', undefined, SLOW);
+    await screen.findByText('First post');
 
     fireEvent.input(screen.getByLabelText(COPY.refineHideTitleLabel), {
       target: { value: 'Anzeige, heise+' },
@@ -135,8 +143,9 @@ describe('RefineWorkspace', () => {
     fireEvent.input(screen.getByLabelText(COPY.refineLanguageLabel), { target: { value: 'de' } });
     fireEvent.input(screen.getByLabelText(COPY.refineTimeZoneLabel), { target: { value: 'Europe/Berlin' } });
 
-    await waitFor(() => expect(previews).toHaveLength(2), SLOW);
-    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    await pastTypingPause();
+    await waitFor(() => expect(previews).toHaveLength(2));
+    await waitFor(() => expect(createButton()).toBeEnabled());
     fireEvent.click(createButton());
     await waitFor(() => expect(created).toHaveLength(1));
 
@@ -158,7 +167,7 @@ describe('RefineWorkspace', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const previews = stub();
     renderWorkspace();
-    await screen.findByText('First post', undefined, SLOW);
+    await screen.findByText('First post');
 
     const field = screen.getByLabelText(COPY.refineHideTitleLabel);
     for (const value of ['A', 'An', 'Anz', 'Anzeige']) {
@@ -173,35 +182,40 @@ describe('RefineWorkspace', () => {
   });
 
   it('reuses a preview already shown when the options return to it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const previews = stub();
     renderWorkspace();
-    await screen.findByText('First post', undefined, SLOW);
+    await screen.findByText('First post');
 
     const field = screen.getByLabelText(COPY.refineHideTitleLabel);
     fireEvent.input(field, { target: { value: 'Anzeige' } });
-    await waitFor(() => expect(previews).toHaveLength(2), SLOW);
+    await pastTypingPause();
+    await waitFor(() => expect(previews).toHaveLength(2));
     fireEvent.input(field, { target: { value: '' } });
+    await pastTypingPause();
 
-    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    await waitFor(() => expect(createButton()).toBeEnabled());
     expect(previews).toHaveLength(2);
   });
 
   it('offers keep sponsored only when sponsored items were dropped, and hides it with selectors', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const previews = stub({ sponsored: 2 });
     renderWorkspace();
 
-    const keep = await screen.findByLabelText(new RegExp(COPY.refineKeepSponsoredLabel), undefined, SLOW);
+    const keep = await screen.findByLabelText(new RegExp(COPY.refineKeepSponsoredLabel));
     expect(screen.getByText(COPY.refineSponsoredHidden(2))).toBeInTheDocument();
     fireEvent.click(keep);
-    await waitFor(
-      () => expect(previews.at(-1)).toMatchObject({ auto_source: { cleanup: { keep_sponsored: true } } }),
-      SLOW
+    await pastTypingPause();
+    await waitFor(() =>
+      expect(previews.at(-1)).toMatchObject({ auto_source: { cleanup: { keep_sponsored: true } } })
     );
 
     openPick();
     expect(await screen.findByLabelText(COPY.refineItemsLabel)).toHaveValue('article');
     expect(screen.queryByLabelText(new RegExp(COPY.refineKeepSponsoredLabel))).not.toBeInTheDocument();
-    await waitFor(() => expect(previews.at(-1)).toHaveProperty('selectors.items.selector', 'article'), SLOW);
+    await pastTypingPause();
+    await waitFor(() => expect(previews.at(-1)).toHaveProperty('selectors.items.selector', 'article'));
     expect(previews.at(-1)).not.toHaveProperty('auto_source');
   });
 
@@ -210,9 +224,10 @@ describe('RefineWorkspace', () => {
     const { onSave } = renderWorkspace();
 
     openPick();
-    expect(await screen.findByText(COPY.refineNoSuggestions, undefined, SLOW)).toBeInTheDocument();
-    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
-    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    expect(await screen.findByText(COPY.refineNoSuggestions)).toBeInTheDocument();
+    expect(await screen.findByLabelText(COPY.refineItemsLabel)).toHaveRole('textbox');
+    expect(await screen.findByText('First post')).toBeInTheDocument();
+    await waitFor(() => expect(createButton()).toBeEnabled());
     fireEvent.click(createButton());
     expect(onSave).toHaveBeenCalledWith({});
   });
@@ -233,7 +248,7 @@ describe('RefineWorkspace', () => {
     openPick();
     release();
 
-    expect(await screen.findByLabelText(COPY.refineItemsLabel, undefined, SLOW)).toHaveValue('article');
+    expect(await screen.findByLabelText(COPY.refineItemsLabel)).toHaveValue('article');
   });
 
   it('stops previewing after a rate-limited preview until Try again', async () => {
@@ -254,7 +269,7 @@ describe('RefineWorkspace', () => {
     );
     renderWorkspace();
 
-    expect(await screen.findByText(COPY.refineRateLimited(9), undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText(COPY.refineRateLimited(9))).toBeInTheDocument();
     fireEvent.input(screen.getByLabelText(COPY.refineHideTitleLabel), { target: { value: 'Anzeige' } });
     await vi.advanceTimersByTimeAsync(3000);
     expect(previews).toHaveLength(1);
@@ -262,15 +277,15 @@ describe('RefineWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: COPY.tryAgain }));
     await vi.advanceTimersByTimeAsync(3000);
     await waitFor(() => expect(previews).toHaveLength(2));
-    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText('First post')).toBeInTheDocument();
   });
 
   it('keeps the automatic preview when suggestions fail, showing the server message', async () => {
     stub({ suggest: 'fail' });
     renderWorkspace();
 
-    expect(await screen.findByText('Upstream page timed out', undefined, SLOW)).toBeInTheDocument();
-    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText('Upstream page timed out')).toBeInTheDocument();
+    expect(await screen.findByText('First post')).toBeInTheDocument();
   });
 
   it('names the wait on a rate limit and retries suggestions on request', async () => {
@@ -288,12 +303,12 @@ describe('RefineWorkspace', () => {
     );
     renderWorkspace();
 
-    expect(await screen.findByText(COPY.refineRateLimited(17), undefined, SLOW)).toBeInTheDocument();
-    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText(COPY.refineRateLimited(17))).toBeInTheDocument();
+    expect(await screen.findByText('First post')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: COPY.tryAgain }));
-    await waitFor(() => expect(previews.calls.suggest).toBe(1), SLOW);
-    await waitFor(() => expect(screen.queryByText(COPY.refineRateLimited(17))).not.toBeInTheDocument(), SLOW);
+    await waitFor(() => expect(previews.calls.suggest).toBe(1));
+    await waitFor(() => expect(screen.queryByText(COPY.refineRateLimited(17))).not.toBeInTheDocument());
   });
 
   it('previews the automatic feed without waiting for suggestions', async () => {
@@ -307,7 +322,7 @@ describe('RefineWorkspace', () => {
     );
     renderWorkspace();
 
-    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText('First post')).toBeInTheDocument();
     release();
   });
 
@@ -327,7 +342,7 @@ describe('RefineWorkspace', () => {
     );
     renderWorkspace();
 
-    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText('First post')).toBeInTheDocument();
     openPick();
     expect(screen.getByText(COPY.refineNoSuggestions)).toBeInTheDocument();
     expect(screen.queryByText(/Outline sample text|article\.teaser/)).not.toBeInTheDocument();
@@ -343,22 +358,53 @@ describe('RefineWorkspace', () => {
     );
     renderWorkspace();
 
-    expect(await screen.findByText(COPY.refineServerFailed(502), undefined, SLOW)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getAllByText(COPY.refineServerFailed(502))).toHaveLength(1), SLOW);
+    expect(await screen.findByText(COPY.refineServerFailed(502))).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText(COPY.refineServerFailed(502))).toHaveLength(1));
     expect(screen.getByText(COPY.refineSuggestFailed)).toBeInTheDocument();
     expect(screen.queryByText(COPY.refineOffline)).not.toBeInTheDocument();
   });
 
-  it('reuses the suggestions after Back and reopen', async () => {
+  it('reuses the suggestions and the preview after Back and reopen', async () => {
     const previews = stub();
-    const suggestions = new Map();
-    const { view } = renderWorkspace({ suggestions });
-    await screen.findByText('First post', undefined, SLOW);
+    const remembered = { suggestions: new Map(), previews: new Map() };
+    const { view } = renderWorkspace(remembered);
+    await screen.findByText('First post');
     view.unmount();
 
-    renderWorkspace({ suggestions });
-    await screen.findByText('First post', undefined, SLOW);
+    renderWorkspace(remembered);
+    await screen.findByText('First post');
     expect(previews.calls.suggest).toBe(1);
+    expect(previews).toHaveLength(1);
+  });
+
+  it('marks the native feed as information, not a problem', async () => {
+    stub({
+      preview: {
+        ...autoPreview,
+        quality_report: { warnings: ['native_feed_present'], native_feed: 'https://example.com/feed.xml' },
+      },
+    });
+    renderWorkspace();
+
+    const notice = await screen.findByText(COPY.refineWarnNativeFeed);
+    expect(notice.closest('li')).toHaveClass('refine-warning--info');
+    expect(screen.getByRole('link', { name: COPY.refineNativeFeedLink })).toHaveAttribute(
+      'href',
+      'https://example.com/feed.xml'
+    );
+  });
+
+  it('shows one card naming the longer wait when suggestions and preview are both rate-limited', async () => {
+    stub();
+    server.use(
+      http.post('/api/v1/refine/suggest_selectors', rateLimited('12')),
+      http.post('/api/v1/refine/preview', rateLimited('30'))
+    );
+    renderWorkspace();
+
+    expect(await screen.findByText(COPY.refineRateLimited(30))).toBeInTheDocument();
+    expect(screen.queryByText(COPY.refineRateLimited(12))).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: COPY.tryAgain })).toHaveLength(1);
   });
 
   it('shows warnings above the preview, links each to its control, and asks for Create anyway', async () => {
@@ -371,8 +417,8 @@ describe('RefineWorkspace', () => {
     });
     const { onSave } = renderWorkspace();
 
-    expect(await screen.findByText(COPY.refineWarnNoUrl, undefined, SLOW)).toBeInTheDocument();
-    const anyway = await screen.findByRole('button', { name: COPY.refineCreateAnyway }, SLOW);
+    expect(await screen.findByText(COPY.refineWarnNoUrl)).toBeInTheDocument();
+    const anyway = await screen.findByRole('button', { name: COPY.refineCreateAnyway });
     expect(screen.queryByRole('button', { name: COPY.createFeed })).not.toBeInTheDocument();
 
     // On the automatic feed, Fix points at "Pick items yourself" without switching to selectors.
@@ -380,13 +426,13 @@ describe('RefineWorkspace', () => {
     expect(screen.getByText(COPY.refinePickTitle)).toHaveFocus();
     expect(screen.queryByLabelText(COPY.refineLinkLabel)).not.toBeInTheDocument();
 
-    await waitFor(() => expect(anyway).toBeEnabled(), SLOW);
+    await waitFor(() => expect(anyway).toBeEnabled());
     fireEvent.click(anyway);
     expect(onSave).toHaveBeenCalledWith({});
 
     openPick();
     await screen.findByLabelText(COPY.refineLinkLabel);
-    fireEvent.click(await screen.findByRole('button', { name: COPY.refineWarnFix }, SLOW));
+    fireEvent.click(await screen.findByRole('button', { name: COPY.refineWarnFix }));
     expect(screen.getByLabelText(COPY.refineLinkLabel)).toHaveFocus();
   });
 
@@ -394,12 +440,12 @@ describe('RefineWorkspace', () => {
     const previews = stub({ strategies: ['faraday', 'botasaurus'] });
     const { onSave } = renderWorkspace();
 
-    await screen.findByText('First post', undefined, SLOW);
-    const fetchMethod = await screen.findByLabelText(COPY.refineFetchLabel, undefined, SLOW);
+    await screen.findByText('First post');
+    const fetchMethod = await screen.findByLabelText(COPY.refineFetchLabel);
     fireEvent.change(fetchMethod, { target: { value: 'botasaurus' } });
-    await waitFor(() => expect(previews).toHaveLength(2), SLOW);
+    await waitFor(() => expect(previews).toHaveLength(2));
     expect(previews[1]).toEqual({ url: URL_UNDER_REFINE, strategy: 'botasaurus' });
-    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    await waitFor(() => expect(createButton()).toBeEnabled());
     fireEvent.click(createButton());
     expect(onSave).toHaveBeenCalledWith({ strategy: 'botasaurus' });
   });
@@ -407,30 +453,28 @@ describe('RefineWorkspace', () => {
   it('hides the fetch method when the instance has no browser', async () => {
     stub();
     renderWorkspace();
-    await screen.findByText('First post', undefined, SLOW);
+    await screen.findByText('First post');
     expect(screen.queryByLabelText(COPY.refineFetchLabel)).not.toBeInTheDocument();
   });
 
   it('sends selector-level toggles from "Pick items yourself"', async () => {
     const previews = stub();
     renderWorkspace();
-    await screen.findByText('First post', undefined, SLOW);
+    await screen.findByText('First post');
     openPick();
 
     fireEvent.input(await screen.findByLabelText(COPY.refineItemsExcludeLabel), { target: { value: '.ad' } });
     fireEvent.change(screen.getByLabelText(COPY.refinePagesLabel), { target: { value: '3' } });
     fireEvent.click(screen.getByLabelText(new RegExp(COPY.refineEnhanceLabel)));
 
-    await waitFor(
-      () =>
-        expect(previews.at(-1)).toMatchObject({
-          selectors: {
-            items: { selector: 'article', enhance: false, exclude: '.ad', pagination: 3 },
-            title: { selector: 'h2', extractor: 'text' },
-            url: { selector: 'a', extractor: 'href' },
-          },
-        }),
-      SLOW
+    await waitFor(() =>
+      expect(previews.at(-1)).toMatchObject({
+        selectors: {
+          items: { selector: 'article', enhance: false, exclude: '.ad', pagination: 3 },
+          title: { selector: 'h2', extractor: 'text' },
+          url: { selector: 'a', extractor: 'href' },
+        },
+      })
     );
   });
 
@@ -439,19 +483,21 @@ describe('RefineWorkspace', () => {
       issues: [{ path: ['selectors', 'items', 'selector'], message: 'is not valid CSS' }],
     });
     renderWorkspace();
-    await screen.findByText('First post', undefined, SLOW);
+    await screen.findByText('First post');
     openPick();
 
-    expect(await screen.findByText('is not valid CSS', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText('is not valid CSS')).toBeInTheDocument();
     expect(previews).toHaveLength(1);
     expect(createButton()).toBeDisabled();
+    expect(screen.getByText(COPY.refinePreviewWaitsForFix)).toBeInTheDocument();
+    expect(screen.queryByText(COPY.previewChecking)).not.toBeInTheDocument();
   });
 
   it('shows a plain next step instead of schema codes when nothing matches', async () => {
     stub({ preview: { ...autoPreview, item_count: 0, sample_items: [], failure_kind: 'min_items' } });
     renderWorkspace();
 
-    expect(await screen.findByText(COPY.refineFailureMinItems, undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText(COPY.refineFailureMinItems)).toBeInTheDocument();
     expect(createButton()).toBeDisabled();
   });
 
@@ -470,7 +516,7 @@ describe('RefineWorkspace', () => {
     );
     const { onAuthFailure } = renderWorkspace();
 
-    await waitFor(() => expect(onAuthFailure).toHaveBeenCalled(), SLOW);
+    await waitFor(() => expect(onAuthFailure).toHaveBeenCalled());
   });
 
   it('never shows raw network text and offers to check again', async () => {
@@ -478,24 +524,24 @@ describe('RefineWorkspace', () => {
     server.use(http.post('/api/v1/refine/preview', () => HttpResponse.error(), { once: true }));
     renderWorkspace();
 
-    expect(await screen.findByText(COPY.refineOffline, undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText(COPY.refineOffline)).toBeInTheDocument();
     expect(screen.queryByText(/failed to fetch/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: COPY.tryAgain }));
-    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText('First post')).toBeInTheDocument();
   });
 
   it('does not let a newer, unchecked draft be saved', async () => {
     stub();
     const { onSave } = renderWorkspace();
-    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    await waitFor(() => expect(createButton()).toBeEnabled());
 
     fireEvent.input(screen.getByLabelText(COPY.refineHideTitleLabel), { target: { value: 'Anzeige' } });
 
     expect(createButton()).toBeDisabled();
     fireEvent.submit(createButton().closest('form')!);
     expect(onSave).not.toHaveBeenCalled();
-    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    await waitFor(() => expect(createButton()).toBeEnabled());
   });
 
   it('surfaces a save failure and disables actions while saving', async () => {

@@ -1,5 +1,5 @@
 export { RefineWorkspace } from './RefineWorkspace';
-export type { RefineCandidates } from './refineService';
+export type { RefineCandidates, RefinePreview } from './refineService';
 
 /**
 Id of the control that opens Refine, wherever it renders; focus returns to it on Back.

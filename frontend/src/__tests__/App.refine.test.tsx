@@ -1,5 +1,5 @@
 /* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
 import type { FeedCreationError } from '../api/contracts';
@@ -25,7 +25,6 @@ const mockUseAccessToken = useAccessToken as any;
 const mockUseApiMetadata = useApiMetadata as any;
 const mockUseFeedCreation = useFeedCreation as any;
 
-const SLOW = { timeout: 4000 };
 const PAGE = 'https://example.com/articles';
 
 const createdFeed = (token: string) => ({
@@ -119,6 +118,8 @@ describe('App Refine entry points', () => {
       error: undefined,
     });
   }
+
+  afterEach(() => vi.useRealTimers());
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -232,15 +233,17 @@ describe('App Refine entry points', () => {
   });
 
   it('saves the refined options as a new feed and lands on its result', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     setup();
     openResult();
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: COPY.refineEntry }));
 
-    await screen.findByText('First post', undefined, SLOW);
+    await screen.findByText('First post');
     fireEvent.input(screen.getByLabelText(COPY.refineHideTitleLabel), { target: { value: 'Anzeige' } });
+    await vi.advanceTimersByTimeAsync(1000);
     const create = screen.getByRole('button', { name: COPY.createFeed });
-    await waitFor(() => expect(create).toBeEnabled(), SLOW);
+    await waitFor(() => expect(create).toBeEnabled());
     fireEvent.click(create);
 
     await waitFor(() =>
@@ -258,8 +261,8 @@ describe('App Refine entry points', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: COPY.refineEntry }));
 
-    await screen.findByText('First post', undefined, SLOW);
-    await waitFor(() => expect(screen.getByRole('button', { name: COPY.createFeed })).toBeEnabled(), SLOW);
+    await screen.findByText('First post');
+    await waitFor(() => expect(screen.getByRole('button', { name: COPY.createFeed })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
 
     expect(await screen.findByText('Disk full')).toBeInTheDocument();
