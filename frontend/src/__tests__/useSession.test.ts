@@ -31,6 +31,22 @@ describe('useSession', () => {
     });
   };
 
+  const metadataAuthHeaders = () =>
+    fetchMock.mock.calls
+      .filter(([input]) => String(input).endsWith('/api/v1'))
+      .map(([, init]) => (init?.headers as Record<string, string> | undefined)?.Authorization);
+
+  // Mirrors the server: instance.refine is published only to an authenticated caller.
+  const mockAuthAwareMetadata = () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/configs')) return emptyCatalogResponse.clone();
+      const isAuthorized = Boolean((init?.headers as Record<string, string> | undefined)?.Authorization);
+      const instance = { ...mockMetadata.instance, ...(isAuthorized && { refine: { enabled: true } }) };
+      return Response.json({ success: true, data: { ...mockMetadata, instance } });
+    });
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     getPersistentStorage().clear();
@@ -221,5 +237,63 @@ describe('useSession', () => {
 
     expect(result.current.feedCreationEnabled).toBe(true);
     expect(result.current.mayCreate()).toBe('needToken');
+  });
+
+  describe('metadata authentication', () => {
+    it('fetches as a guest without an Authorization header and learns nothing about Refine', async () => {
+      mockAuthAwareMetadata();
+
+      const { result } = renderHook(() => useSession());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(metadataAuthHeaders()).toEqual([undefined]);
+      expect(result.current.metadata?.instance.refine).toBeUndefined();
+    });
+
+    it('sends the stored token once, without a guest fetch first', async () => {
+      localStorage.setItem(ACCESS_TOKEN_KEY, 'session-token');
+      mockAuthAwareMetadata();
+
+      const { result } = renderHook(() => useSession());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(metadataAuthHeaders()).toEqual(['Bearer session-token']);
+      expect(result.current.metadata?.instance.refine).toEqual({ enabled: true });
+    });
+
+    it('refetches with the token once one is saved, without dropping back to loading', async () => {
+      mockAuthAwareMetadata();
+
+      const { result } = renderHook(() => useSession());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      await act(async () => {
+        await result.current.saveToken('brand-new-token');
+      });
+      expect(result.current.isLoading).toBe(false);
+
+      await waitFor(() => expect(result.current.metadata?.instance.refine).toEqual({ enabled: true }));
+      expect(metadataAuthHeaders()).toEqual([undefined, 'Bearer brand-new-token']);
+    });
+
+    it('keeps the guest metadata when the authenticated refetch fails', async () => {
+      mockAuthAwareMetadata();
+      const { result } = renderHook(() => useSession());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      const configCalls = () =>
+        fetchMock.mock.calls.filter(([input]) => String(input).includes('/configs')).length;
+      const configCallsBefore = configCalls();
+
+      fetchMock.mockImplementation(async () => Response.json({ success: false }, { status: 500 }));
+      await act(async () => {
+        await result.current.saveToken('brand-new-token');
+      });
+
+      await waitFor(() => expect(metadataAuthHeaders()).toEqual([undefined, 'Bearer brand-new-token']));
+      expect(result.current.metadata?.instance.feed_creation.enabled).toBe(true);
+      expect(result.current.metadataError).toBeUndefined();
+      expect(result.current.isLoading).toBe(false);
+      expect(configCalls()).toBe(configCallsBefore);
+    });
   });
 });

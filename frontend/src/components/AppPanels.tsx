@@ -8,6 +8,7 @@ import type { CatalogEntry } from '../catalog';
 import { catalogFeedHref, findCatalogEntries } from '../catalog';
 import type { AppViewModel } from '../feed';
 import { COPY } from '../journey/copy';
+import { REFINE_ENTRY_ID } from '../refine';
 
 export interface FeedFormData {
   url: string;
@@ -18,7 +19,7 @@ export interface FeedFieldErrors {
   form: string;
 }
 
-type CreatePanelViewModel = Exclude<AppViewModel, { kind: 'result' }>;
+type CreatePanelViewModel = Exclude<AppViewModel, { kind: 'result' | 'refine' }>;
 
 interface CreateFeedPanelProperties {
   focusComposerKey: number;
@@ -37,6 +38,10 @@ interface CreateFeedPanelProperties {
   onSaveToken: () => void;
   onCancelTokenPrompt: () => void;
   onRetryCreate: () => void;
+  /**
+  Present only when Refine is available; offered after an empty extraction.
+  */
+  onRefine?: () => void;
 }
 
 interface UrlEntrySectionProperties {
@@ -355,6 +360,7 @@ interface ActionFeedbackProperties {
   isCreating: boolean;
   isShowRetryButton: boolean;
   onRetryCreate: () => void;
+  onRefine?: () => void;
 }
 
 function ActionFeedback({
@@ -362,6 +368,7 @@ function ActionFeedback({
   isCreating,
   isShowRetryButton,
   onRetryCreate,
+  onRefine,
 }: ActionFeedbackProperties) {
   return (
     <>
@@ -371,10 +378,19 @@ function ActionFeedback({
           tone="error"
           title={isShowRetryButton ? COPY.createFailedRetryTitle : COPY.createFailedTitle}
           actions={
-            isShowRetryButton && (
-              <button type="button" class="btn btn--primary" onClick={onRetryCreate}>
-                {COPY.tryAgain}
-              </button>
+            (isShowRetryButton || onRefine) && (
+              <>
+                {isShowRetryButton && (
+                  <button type="button" class="btn btn--primary" onClick={onRetryCreate}>
+                    {COPY.tryAgain}
+                  </button>
+                )}
+                {onRefine && (
+                  <button id={REFINE_ENTRY_ID} type="button" class="btn btn--ghost" onClick={onRefine}>
+                    {COPY.refineEntryEmpty}
+                  </button>
+                )}
+              </>
             )
           }
         >
@@ -404,6 +420,7 @@ export function CreateFeedPanel({
   onSaveToken,
   onCancelTokenPrompt,
   onRetryCreate,
+  onRefine,
 }: CreateFeedPanelProperties) {
   const urlInputReference = useRef<HTMLInputElement>(null);
   const tokenInputReference = useRef<HTMLInputElement>(null);
@@ -495,6 +512,7 @@ export function CreateFeedPanel({
           isCreating={isCreatingFeed}
           isShowRetryButton={isShowRetryButton}
           onRetryCreate={onRetryCreate}
+          onRefine={creationError?.code === 'EXTRACTION_EMPTY' ? onRefine : undefined}
         />
       </div>
       {isTokenPrompt ? (
