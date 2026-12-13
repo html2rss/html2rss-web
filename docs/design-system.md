@@ -38,11 +38,12 @@ If a page looks like it came from a different product, the change is wrong even 
 
 ## Journey Grammar (enforced)
 
-- **Create:** URL field is the task. Visiting `#/create` or `#!/create` remounts create; hashbang aliases canonicalize to `#/create`. Bare create does not auto-submit. When the typed query finds catalog entries (URL equivalence or text substring), show matching feeds as a subordinate list under the field — never a second primary task or in-app catalog browser. On an empty Create URL, up to three Feed Directory starters may appear as subordinate chrome (lean: `.ui-eyebrow` + list + demoted `utility-link` escape under the list when creation is enabled; Notice when creation is disabled). Escape and utility-strip share **Browse Feed Directory (N)** (`catalogEntries.length`); hide starters and the under-list escape while typing, when find has hits, or while creating.
+- **Create:** URL field is the task. Visiting `#/create` or `#!/create` remounts create; hashbang aliases canonicalize to `#/create`. Bare create does not auto-submit. When the typed query finds catalog entries (URL equivalence or text substring), show matching feeds as a subordinate list under the field — never a second primary task or in-app catalog browser. On an empty Create URL, up to three Feed Directory starters may appear as subordinate chrome (lean: `.ui-eyebrow` + list + demoted `utility-link` escape under the list when creation is enabled; Notice when creation is disabled). Escape and the top-bar task links share **Browse Feed Directory (N)** (`catalogEntries.length`); hide starters and the under-list escape while typing, when find has hits, or while creating.
 - **Token gate:** a native `<dialog>` over the still-mounted, inert URL task (one interactive task). Auth copy is in-field (`tokenError`); ActionFeedback stays on create. Access Token persists until Logout with no storage UI.
 - **Result:** primary CTA is **Copy feed URL**. Open feed / JSON / feed-reader are demoted secondary actions and stay available while preview loads. Preview is non-blocking confirmation only.
 - **Unmatched result:** `#/result/:token` is valid only with a matching in-memory result. Missing or mismatched tokens recover onto remounted `#/create` (no API rehydrate, no failure chrome, no durable shareable result page).
 - **Status eyebrow:** one vocabulary (`Feed ready`) on the result header; preview progress lives in the preview section.
+- **Frame:** every state (create, token prompt, result, Refine) renders in one shared frame — an in-flow 48px top bar (brand lockup left; task links right: Browse Feed Directory, Bookmarklet, iOS Shortcut, Logout), top-aligned content, and an in-flow footer with project links (Docker Hub, OpenAPI spec, Source code). Each state's first block starts at the same top edge directly under the bar; the token dialog is pinned to that edge, not viewport-centered. Below 1024px the task links fold into a ☰ disclosure (`aria-expanded` toggle; Escape closes and returns focus to the toggle). Nothing is `position: fixed` over content; `e2e/layout.spec.ts` enforces this.
 - **Focus:** create autofocuses the URL field; token autofocuses the token field; result focuses the Copy control.
 - **Utility-help Notice:** Bookmarklet and iOS Shortcut share one Notice skeleton — title plus top-right Close (×), not a footer Dismiss text button. iOS Shortcut help uses a compact `.notice__prefix-field` DominantField Copy for the create-prefill prefix (supporting chrome, not a second primary task), ordered setup steps with emphasized Shortcuts action names (not per-step deep links), and one demoted Open Shortcuts link.
 
@@ -115,7 +116,7 @@ This file owns:
 - notice state composition
 - token dialog host (transparent) plus inner `.token-gate` with an opaque canvas fill; `::backdrop` uses `--overlay-scrim`
 - result-page composition
-- utility strip / footer composition
+- shared frame: top bar (brand + task links, ☰ disclosure below 1024px) and in-flow project-links footer
 
 This file must not redefine shared primitives (`.btn`, `.input`, `.ui-card`, `.ui-eyebrow`, `.ui-item*`, `.layout-stack`, `.brand-lockup`).
 
@@ -254,7 +255,7 @@ The layout language is narrow on purpose.
 
 - Use rails to control readable width.
 - Use stack primitives for vertical rhythm (`gap` only).
-- Keep shells centered and calm.
+- Keep shells horizontally centered and calm; content is top-aligned under the top bar, never vertically centered.
 - Prefer composition over custom grid declarations.
 - Hide empty field errors (`.field-error:empty { display: none }`) instead of reserving min-height.
 

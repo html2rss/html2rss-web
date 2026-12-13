@@ -1,35 +1,15 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { ResultDisplay } from './ResultDisplay';
-import { CreateFeedPanel, UtilityStrip } from './AppPanels';
+import { CreateFeedPanel, ProjectLinks, TaskLinks } from './AppPanels';
+import { TopBar } from './TopBar';
 import { IosShortcutHelp } from './IosShortcutHelp';
 import { REFINE_ENTRY_ID, RefineWorkspace, type RefineCandidates, type RefinePreview } from '../refine';
 import { Notice } from './Notice';
 import { COPY } from '../journey/copy';
 import { useSession } from '../session';
 import { useFeedFlow, type UtilityHelpKind } from '../feed';
-import { buildAppRouteHref, buildCreatePrefillPrefix, useAppRoute } from '../routes/appRoute';
-
-function BrandLockup({ onNavigateHome }: { onNavigateHome: () => void }) {
-  return (
-    <a
-      class="brand-lockup"
-      href={buildAppRouteHref({ kind: 'create' })}
-      aria-label="html2rss"
-      onClick={(event) => {
-        event.preventDefault();
-        onNavigateHome();
-      }}
-    >
-      <span class="brand-lockup__mark" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </span>
-      <strong class="brand-lockup__wordmark">html2rss</strong>
-    </a>
-  );
-}
+import { buildCreatePrefillPrefix, useAppRoute } from '../routes/appRoute';
 
 function utilityHelpControlId(kind: UtilityHelpKind): string {
   return kind === 'bookmarklet' ? 'bookmarklet' : 'ios-shortcut';
@@ -229,12 +209,20 @@ export function App() {
 
   return (
     <div class="page-shell">
-      <main class="page-main layout-shell-padding">
-        <section class="workspace-shell workspace-shell--centered">
-          <header class="workspace-hero">
-            <BrandLockup onNavigateHome={() => navigate({ kind: 'create' })} />
-          </header>
+      <TopBar onNavigateHome={() => navigate({ kind: 'create' })}>
+        <TaskLinks
+          hasAccessToken={hasToken}
+          catalogCount={catalogEntries.length}
+          onClearToken={onClearToken}
+          bookmarkletHelpExpanded={utilityHelp === 'bookmarklet'}
+          iosShortcutHelpExpanded={utilityHelp === 'iosShortcut'}
+          onShowBookmarkletHelp={onShowBookmarkletHelp}
+          onShowIosShortcutHelp={onShowIosShortcutHelp}
+        />
+      </TopBar>
 
+      <main class="page-main layout-shell-padding">
+        <section class="workspace-shell">
           <div class="workspace-content">
             {utilityHelpNotice}
 
@@ -252,20 +240,7 @@ export function App() {
         </section>
       </main>
 
-      <footer class="app-footer" aria-label={COPY.footerNav}>
-        <div class="app-footer__inner">
-          <UtilityStrip
-            hasAccessToken={hasToken}
-            catalogCount={catalogEntries.length}
-            openapiUrl={metadata?.api.openapi_url}
-            onClearToken={onClearToken}
-            bookmarkletHelpExpanded={utilityHelp === 'bookmarklet'}
-            iosShortcutHelpExpanded={utilityHelp === 'iosShortcut'}
-            onShowBookmarkletHelp={onShowBookmarkletHelp}
-            onShowIosShortcutHelp={onShowIosShortcutHelp}
-          />
-        </div>
-      </footer>
+      <ProjectLinks openapiUrl={metadata?.api.openapi_url} />
     </div>
   );
 }

@@ -64,6 +64,10 @@ async function expectCreateRemountedWithoutErrorChrome() {
   });
 }
 
+function labelsIn(label: string, selector: string) {
+  return [...screen.getByLabelText(label).querySelectorAll(selector)].map((element) => element.textContent);
+}
+
 describe('App', () => {
   const mockSaveToken = vi.fn();
   const mockClearToken = vi.fn();
@@ -885,7 +889,7 @@ describe('App', () => {
     expect(mockClearToken).toHaveBeenCalled();
   });
 
-  it('keeps the Docker Hub link before token clear when a token is saved', () => {
+  it('puts task links in the top bar and project links in the footer when a token is saved', () => {
     mockUseAccessToken.mockReturnValue({
       token: 'saved-token',
       hasToken: true,
@@ -897,17 +901,13 @@ describe('App', () => {
 
     render(<App />);
 
-    const utilityItems = [
-      ...screen
-        .getByLabelText(COPY.utilities)
-        .querySelectorAll(':scope .utility-strip__items > a, :scope .utility-strip__items > button'),
-    ].map((element) => element.textContent);
-
-    expect(utilityItems).toEqual([
+    expect(labelsIn(COPY.utilities, ':scope .top-bar__menu > a, :scope .top-bar__menu > button')).toEqual([
       COPY.browseFeedDirectory(),
       COPY.bookmarkletTitle,
       COPY.iosShortcutTitle,
       COPY.logout,
+    ]);
+    expect(labelsIn(COPY.projectLinks, ':scope > a')).toEqual([
       COPY.dockerInstall,
       COPY.openapiSpec,
       COPY.sourceCode,
@@ -1415,13 +1415,12 @@ describe('App', () => {
     history.replaceState({}, '', 'http://localhost:3000/#/create');
     render(<App />);
 
-    const utilityLinks = [
-      ...screen.getByLabelText(COPY.utilities).querySelectorAll(':scope .utility-strip__items > a'),
-    ].map((link) => link.textContent);
-    expect(utilityLinks).toEqual([
+    expect(labelsIn(COPY.utilities, ':scope .top-bar__menu > a')).toEqual([
       COPY.browseFeedDirectory(),
       COPY.bookmarkletTitle,
       COPY.iosShortcutTitle,
+    ]);
+    expect(labelsIn(COPY.projectLinks, ':scope > a')).toEqual([
       COPY.dockerInstall,
       COPY.openapiSpec,
       COPY.sourceCode,

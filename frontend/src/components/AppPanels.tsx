@@ -543,10 +543,9 @@ export function CreateFeedPanel({
   );
 }
 
-interface UtilityStripProperties {
+interface TaskLinksProperties {
   hasAccessToken: boolean;
   catalogCount: number;
-  openapiUrl?: string;
   onClearToken: () => void;
   bookmarkletHelpExpanded: boolean;
   iosShortcutHelpExpanded: boolean;
@@ -554,29 +553,41 @@ interface UtilityStripProperties {
   onShowIosShortcutHelp: () => void;
 }
 
-export function UtilityStrip({
+/**
+Task links for the top bar: directory, utility helpers, and Logout when a token is saved.
+*/
+export function TaskLinks({
   hasAccessToken,
   catalogCount,
-  openapiUrl,
   onClearToken,
   bookmarkletHelpExpanded,
   iosShortcutHelpExpanded,
   onShowBookmarkletHelp,
   onShowIosShortcutHelp,
-}: UtilityStripProperties) {
+}: TaskLinksProperties) {
+  return (
+    <>
+      <FeedDirectoryEscape catalogCount={catalogCount} />
+      <Bookmarklet expanded={bookmarkletHelpExpanded} onClick={onShowBookmarkletHelp} />
+      <IosShortcut expanded={iosShortcutHelpExpanded} onClick={onShowIosShortcutHelp} />
+      {hasAccessToken && (
+        <button type="button" class="utility-button" onClick={onClearToken}>
+          {COPY.logout}
+        </button>
+      )}
+    </>
+  );
+}
+
+/**
+In-flow page footer with project links (install, API contract, source).
+*/
+export function ProjectLinks({ openapiUrl }: { openapiUrl?: string }) {
   const normalizedOpenapiUrl = normalizeLocalOriginUrl(openapiUrl);
 
   return (
-    <section class="utility-strip" aria-label={COPY.utilities}>
-      <div class="utility-strip__items">
-        <FeedDirectoryEscape catalogCount={catalogCount} />
-        <Bookmarklet expanded={bookmarkletHelpExpanded} onClick={onShowBookmarkletHelp} />
-        <IosShortcut expanded={iosShortcutHelpExpanded} onClick={onShowIosShortcutHelp} />
-        {hasAccessToken && (
-          <button type="button" class="utility-button" onClick={onClearToken}>
-            {COPY.logout}
-          </button>
-        )}
+    <footer class="app-footer">
+      <nav class="app-footer__links" aria-label={COPY.projectLinks}>
         <a
           href="https://hub.docker.com/r/html2rss/web"
           target="_blank"
@@ -603,8 +614,8 @@ export function UtilityStrip({
         >
           {COPY.sourceCode}
         </a>
-      </div>
-    </section>
+      </nav>
+    </footer>
   );
 }
 

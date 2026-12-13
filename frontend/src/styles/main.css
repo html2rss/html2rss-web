@@ -2,23 +2,27 @@
   min-height: 100vh;
 }
 
+/* Shared frame: in-flow top bar, top-aligned content, in-flow footer. Every state (create, token prompt,
+   result, refine) starts at the same top edge; nothing is fixed over content. */
 .page-shell {
-  --footer-nav-reserve: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  --frame-top-bar-height: 3rem;
+  --frame-content-gap: var(--space-5);
 
   min-height: 100vh;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 .page-main {
-  min-height: 100%;
   display: flex;
   flex-direction: column;
   width: 100%;
   max-width: var(--layout-page-max-width);
   margin: 0 auto;
+}
 
-  --layout-shell-padding-bottom: calc(var(--space-5) + var(--footer-nav-reserve));
+.page-main.layout-shell-padding {
+  padding-block-start: var(--frame-content-gap);
 }
 
 .workspace-shell,
@@ -26,10 +30,6 @@
 .field-stack,
 .token-gate,
 .token-dialog,
-.workspace-hero,
-.utility-strip,
-.utility-strip__items,
-.app-footer__inner,
 .field-block {
   display: grid;
 }
@@ -41,24 +41,99 @@
   gap: var(--section-gap);
 }
 
-.workspace-shell--centered,
-.workspace-hero,
-.utility-strip,
-.app-footer__inner {
-  justify-items: center;
-}
-
 .workspace-content {
   width: 100%;
   display: grid;
   gap: var(--space-4);
-  align-content: center;
-  min-height: clamp(20rem, 52vh, 36rem);
+  align-content: start;
 }
 
-.workspace-hero {
-  gap: var(--space-1);
-  text-align: center;
+.top-bar {
+  --brand-lockup-gap: var(--space-2);
+  --brand-lockup-mark-size: 1.5rem;
+  --brand-lockup-mark-padding: 0.28rem;
+
+  position: relative;
+  z-index: 2;
+  height: var(--frame-top-bar-height);
+  border-bottom: var(--border-default);
+}
+
+.top-bar__inner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  height: 100%;
+  max-width: var(--layout-page-max-width);
+  margin: 0 auto;
+  padding-inline: clamp(var(--space-3), 3vw, var(--space-4));
+}
+
+/* Inline lockup for the bar; shared-ui.css only ships the stacked, centered lockup. */
+.top-bar__brand {
+  grid-auto-flow: column;
+  align-items: center;
+  margin-inline: 0;
+}
+
+.top-bar__nav {
+  justify-self: end;
+}
+
+.top-bar__toggle {
+  display: none;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  font-size: var(--font-size-2);
+  color: var(--text-strong);
+}
+
+.top-bar__menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+/* Below 1024px the task links fold into the ☰ disclosure; the open menu drops below the bar. */
+@media (width < 64rem) {
+  .top-bar__toggle {
+    display: inline-grid;
+    place-items: center;
+  }
+
+  .top-bar__menu {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-end: 0;
+    display: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-default);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    background: var(--canvas);
+  }
+
+  .top-bar__menu[data-open] {
+    display: flex;
+  }
+}
+
+.app-footer {
+  border-top: var(--border-default);
+  padding: var(--space-4) var(--space-3) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+}
+
+.app-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  max-width: var(--layout-page-max-width);
+  margin: 0 auto;
 }
 
 .workspace-shell--loading {
@@ -70,7 +145,7 @@
 .result-shell {
   width: 100%;
   margin: 0 auto;
-  padding: clamp(var(--space-4), 4vw, var(--space-5));
+  padding: 0 clamp(var(--space-4), 4vw, var(--space-5)) clamp(var(--space-4), 4vw, var(--space-5));
 }
 
 .form-shell--minimal {
@@ -102,6 +177,13 @@
   padding: 0;
   border: 0;
   background: transparent;
+}
+
+/* The modal token prompt sits on the shared top edge instead of the viewport center. */
+.token-dialog:modal {
+  position: absolute;
+  inset-block-start: calc(var(--frame-top-bar-height) + var(--frame-content-gap));
+  margin-block: 0 auto;
 }
 
 .token-dialog::backdrop {
@@ -507,19 +589,6 @@
   animation: spin 0.9s linear infinite;
 }
 
-.utility-strip {
-  width: 100%;
-  max-width: var(--layout-page-max-width);
-}
-
-.utility-strip__items {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-}
-
 .utility-link,
 .utility-button {
   border: 0;
@@ -547,28 +616,7 @@
   text-transform: uppercase;
 }
 
-.app-footer {
-  position: fixed;
-  inset-inline: 0;
-  bottom: 0;
-  z-index: 20;
-  display: grid;
-  justify-items: center;
-  padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(180deg, transparent 0%, rgb(var(--color-rgb-black) / 68%) 56%);
-  backdrop-filter: blur(4px);
-}
-
-.app-footer__inner {
-  width: 100%;
-  max-width: var(--layout-page-max-width);
-}
-
 @media (width < 48rem) {
-  .page-shell {
-    --footer-nav-reserve: 0px;
-  }
-
   .page-main,
   .workspace-shell {
     width: 100%;
@@ -580,12 +628,8 @@
     gap: var(--space-4);
   }
 
-  .workspace-content {
-    min-height: clamp(16rem, 42vh, 26rem);
-  }
-
   .form-shell--minimal {
-    padding: var(--space-4);
+    padding: 0 var(--space-4) var(--space-4);
     border-radius: var(--radius-md);
   }
 
@@ -619,18 +663,6 @@
   .dominant-field__action--text {
     min-width: 4rem;
     padding-inline: var(--space-3);
-  }
-
-  .app-footer {
-    position: static;
-    inset-inline: auto;
-    bottom: auto;
-    z-index: auto;
-    margin-top: auto;
-    padding: var(--space-5) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
-    border-top: var(--border-width) solid var(--border-subtle);
-    background: transparent;
-    backdrop-filter: none;
   }
 
   .utility-link,
@@ -712,7 +744,7 @@
 
 .refine-actions {
   position: sticky;
-  bottom: var(--footer-nav-reserve);
+  bottom: 0;
   z-index: 1;
   grid-area: actions;
   padding-block: var(--space-3);
@@ -771,7 +803,7 @@
     display: flex;
     flex-direction: column;
     grid-area: side;
-    max-block-size: calc(100dvh - var(--space-4) * 2 - var(--footer-nav-reserve));
+    max-block-size: calc(100dvh - var(--space-4) * 2);
   }
 
   .refine-fields {
