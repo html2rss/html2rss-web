@@ -200,6 +200,28 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
         titles = data.fetch('sample_items').map { it.fetch('title') }
         expect(titles).to include('Kept story number 1 about the city')
         expect(titles.grep(/Sponsored/)).to be_empty
+        expect(data.fetch('dom_outline')).to eq([])
+      end
+
+      it 'outlines the page when the selectors match nothing', :aggregate_failures do
+        refine_post('preview', { url: page_url, strategy: 'faraday',
+                                 selectors: { items: { selector: 'article.missing' } } })
+
+        expect(last_response.status).to eq(200)
+        expect(data.fetch('item_count')).to eq(0)
+        expect(data.fetch('dom_outline').first).to include('selector', 'count', 'sample')
+      end
+    end
+
+    context 'with a page automatic extraction cannot read' do
+      let(:page_url) { 'https://example.com/empty' }
+      let(:page_html) { '<html><body><main><p>Nothing to list here.</p></main></body></html>' }
+
+      it 'explains the empty extraction', :aggregate_failures do
+        refine_post('preview', { url: page_url, strategy: 'faraday' })
+
+        expect(last_response.status).to eq(200)
+        expect(data.fetch('failure')).to include('kind' => 'empty', 'code' => 'EXTRACTION_EMPTY')
       end
     end
 

@@ -68,8 +68,19 @@ module Html2rss
                   failure_kind: result.failure_kind&.to_sym,
                   validation_issues: result.validation_issues&.map(&:to_h),
                   failure: failure(result.error),
-                  dom_outline: result.dom_outline
+                  dom_outline: dom_outline(result)
                 }
+              end
+
+              # Core puts the outline on the result of a run that rendered no items, and on the
+              # NoItemsError of an automatic run that found none.
+              #
+              # @param result [Html2rss::Curation::Test::Result]
+              # @return [Array<Hash>]
+              def dom_outline(result)
+                outline = result.dom_outline
+                error = result.error
+                outline.empty? && error.is_a?(::Html2rss::NoItemsError) ? error.dom_outline : outline
               end
 
               # Why a run that reached the page extracted nothing, in the classifier's words.

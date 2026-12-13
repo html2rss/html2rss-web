@@ -134,12 +134,20 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
 
   it 'explains an empty extraction in the classifier words, with the page outline', :aggregate_failures do
     outline = [{ selector: 'div.card', count: 12, sample: 'Story' }]
-    allow(result).to receive_messages(error: Html2rss::NoItemsError.new('none'), dom_outline: outline)
+    allow(result).to receive_messages(error: Html2rss::NoItemsError.new('none', dom_outline: outline), dom_outline: [])
     data = described_class.call(refine_request({ url: }))[:data]
 
     expect(data[:failure]).to eq(kind: 'empty', code: 'EXTRACTION_EMPTY',
                                  message: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message)
     expect(data[:dom_outline]).to eq(outline)
+  end
+
+  it 'prefers the outline core put on the result' do
+    outline = [{ selector: 'li', count: 9, sample: 'Story' }]
+    allow(result).to receive_messages(error: Html2rss::NoItemsError.new('none', dom_outline: [{ selector: 'x' }]),
+                                      dom_outline: outline)
+
+    expect(described_class.call(refine_request({ url: }))[:data][:dom_outline]).to eq(outline)
   end
 
   it 'requires a URL' do
