@@ -231,7 +231,7 @@ test.describe('frontend smoke', () => {
     await expect(page.locator('.result-recovery')).toHaveCount(0);
   });
 
-  test('refines a ready result into a new feed, with the same frame and focus handling', async ({ page }) => {
+  test('refines the automatic feed into a new feed, with the same frame and focus handling', async ({ page }) => {
     const created: unknown[] = [];
 
     await page.route(/\/api\/v1$/, (route) =>
@@ -259,7 +259,7 @@ test.describe('frontend smoke', () => {
     await page.route(/\/api\/v1\/feeds$/, async (route) => {
       const body = route.request().postDataJSON();
       created.push(body);
-      await route.fulfill(json(feed(body.selectors ? 'refined-token' : 'auto-token'), 201));
+      await route.fulfill(json(feed(body.filters ? 'refined-token' : 'auto-token'), 201));
     });
     await page.route(/\/api\/v1\/refine\/suggest_selectors$/, (route) =>
       route.fulfill(
@@ -275,6 +275,9 @@ test.describe('frontend smoke', () => {
           },
         })
       )
+    );
+    await page.route(/\/api\/v1\/strategies$/, (route) =>
+      route.fulfill(json({ success: true, data: { strategies: [] }, meta: { total: 0 } }))
     );
     await page.route(/\/api\/v1\/refine\/validate$/, (route) =>
       route.fulfill(json({ success: true, data: { report: { success: true, issues: [] } } }))
@@ -298,14 +301,24 @@ test.describe('frontend smoke', () => {
     await page.getByRole('button', { name: COPY.refineEntry }).click();
 
     await expect(page.getByRole('heading', { name: COPY.refineTitle })).toBeVisible();
-    await expect(page.getByLabel(COPY.refineItemsLabel, { exact: true })).toBeFocused();
-    await expect(page.getByLabel(COPY.refineItemsLabel, { exact: true })).toHaveValue('article');
+    const hide = page.getByLabel(COPY.refineHideTitleLabel);
+    await expect(hide).toBeFocused();
     await expect(page.getByText('Refined item')).toBeVisible();
 
-    await page.getByRole('button', { name: COPY.createFeed }).click();
+    await page.getByRole('button', { name: COPY.back }).click();
+    await expect(page.getByRole('button', { name: COPY.refineEntry })).toBeFocused();
+    await page.getByRole('button', { name: COPY.refineEntry }).click();
+
+    await hide.fill('Sponsored');
+    const create = page.getByRole('button', { name: COPY.createFeed });
+    await expect(create).toBeEnabled();
+    await create.click();
 
     await expect(page).toHaveURL(/#\/result\/refined-token/);
     await expect(page.getByText(COPY.feedReady)).toBeVisible();
-    expect(created.at(-1)).toMatchObject({ selectors: { items: { selector: 'article' } } });
+    expect(created.at(-1)).toEqual({
+      url: 'https://example.com/articles',
+      filters: { exclude: [{ field: 'title', contains: 'Sponsored' }] },
+    });
   });
 });
