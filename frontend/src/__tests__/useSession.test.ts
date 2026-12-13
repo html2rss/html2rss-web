@@ -275,5 +275,25 @@ describe('useSession', () => {
       await waitFor(() => expect(result.current.metadata?.instance.refine).toEqual({ enabled: true }));
       expect(metadataAuthHeaders()).toEqual([undefined, 'Bearer brand-new-token']);
     });
+
+    it('keeps the guest metadata when the authenticated refetch fails', async () => {
+      mockAuthAwareMetadata();
+      const { result } = renderHook(() => useSession());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      const configCalls = () =>
+        fetchMock.mock.calls.filter(([input]) => String(input).includes('/configs')).length;
+      const configCallsBefore = configCalls();
+
+      fetchMock.mockImplementation(async () => Response.json({ success: false }, { status: 500 }));
+      await act(async () => {
+        await result.current.saveToken('brand-new-token');
+      });
+
+      await waitFor(() => expect(metadataAuthHeaders()).toEqual([undefined, 'Bearer brand-new-token']));
+      expect(result.current.metadata?.instance.feed_creation.enabled).toBe(true);
+      expect(result.current.metadataError).toBeUndefined();
+      expect(result.current.isLoading).toBe(false);
+      expect(configCalls()).toBe(configCallsBefore);
+    });
   });
 });

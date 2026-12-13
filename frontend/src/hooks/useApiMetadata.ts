@@ -57,10 +57,15 @@ export function useApiMetadata({ token, enabled = true }: UseApiMetadataOptions 
       } catch (error) {
         if (isCancelled) return;
 
-        setState({
-          isLoading: false,
-          error: error instanceof Error ? error.message : COPY.instanceUnavailable,
-        });
+        // A failed refetch keeps the metadata already shown; only a failed first load is an error.
+        setState((previous) =>
+          previous.metadata
+            ? { ...previous, isLoading: false }
+            : {
+                isLoading: false,
+                error: error instanceof Error ? error.message : COPY.instanceUnavailable,
+              }
+        );
       }
     };
 
