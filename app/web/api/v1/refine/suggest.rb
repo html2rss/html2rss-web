@@ -16,6 +16,9 @@ module Html2rss
             class << self
               # @param request [Rack::Request]
               # @return [Hash{Symbol=>Object}] API success payload
+              # @raise [Html2rss::Web::UnauthorizedError] without a valid access token
+              # @raise [Html2rss::Web::ForbiddenError] when Refine or auto-source is disabled, or the URL is not allowed
+              # @raise [Html2rss::Web::BadRequestError] on a malformed body or URL, or an over-long items selector hint
               def call(request)
                 account = Access.ensure_live_fetch_allowed!(request)
                 body = JsonBody.object(request)

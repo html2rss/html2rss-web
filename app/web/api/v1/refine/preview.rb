@@ -19,12 +19,13 @@ module Html2rss
             class << self
               # @param request [Rack::Request]
               # @return [Hash{Symbol=>Object}] API success payload
+              # @raise [Html2rss::Web::UnauthorizedError] without a valid access token
+              # @raise [Html2rss::Web::ForbiddenError] when Refine or auto-source is disabled, or the URL is not allowed
+              # @raise [Html2rss::Web::BadRequestError] on a malformed body, URL, strategy, selectors or options
               def call(request)
                 account = Access.ensure_live_fetch_allowed!(request)
                 body = JsonBody.object(request)
-                url = PageUrl.required(body['url'], account)
-                config = Feeds::GeneratorInput.for_token(url:, strategy: body['strategy'],
-                                                         selectors: SelectorsDocument.parse(body['selectors']))
+                config = config_for(body, PageUrl.required(body['url'], account))
 
                 result = PageCache.within { Html2rss.test(config, min_items: 1, sample_limit: SAMPLE_LIMIT) }
 
@@ -32,6 +33,18 @@ module Html2rss
               end
 
               private
+
+              # The config a token minted from the same body would serve: selectors and top-level options
+              # pass the same gates as feed creation.
+              #
+              # @param body [Hash{String=>Object}]
+              # @param url [String]
+              # @return [Hash{Symbol=>Object}]
+              def config_for(body, url)
+                selectors = SelectorsDocument.parse(body['selectors'])
+                options = RefineOptionsDocument.parse(body.slice(*RefineOptionsDocument::KEYS), selectors:)
+                Feeds::GeneratorInput.for_token(url:, strategy: body['strategy'], selectors:, options:)
+              end
 
               # @param result [Html2rss::Curation::Test::Result]
               # @return [Hash{Symbol=>Object}]

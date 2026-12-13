@@ -19,6 +19,8 @@ module Html2rss
         auto_source: { cleanup: { keep_sponsored: nil } },
         channel: { language: nil, time_zone: nil }
       }.freeze
+      # Top-level request body keys that carry options, beside url and selectors.
+      KEYS = ALLOWED.keys.map(&:name).freeze
       # Placeholder channel so schema validation can judge the options alone.
       VALIDATION_CHANNEL_URL = 'https://example.com/'
       private_constant :ALLOWED, :VALIDATION_CHANNEL_URL

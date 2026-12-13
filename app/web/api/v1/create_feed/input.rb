@@ -8,9 +8,6 @@ module Html2rss
           ##
           # Parses, normalizes and authorizes the client-supplied feed creation input.
           module Input
-            # Top-level body keys collected into the signed Refine options, see {RefineOptionsDocument}.
-            REFINE_OPTION_KEYS = %w[filters auto_source channel].freeze
-
             class << self
               # @param request [Rack::Request] HTTP request (query, form or JSON body).
               # @param account [Hash] authenticated account.
@@ -43,7 +40,7 @@ module Html2rss
 
               # Refine options sit at the top level, config-shaped, under the same mint-and-render kill switch.
               def validated_options(params, selectors)
-                options = RefineOptionsDocument.parse(params.slice(*REFINE_OPTION_KEYS), selectors:)
+                options = RefineOptionsDocument.parse(params.slice(*RefineOptionsDocument::KEYS), selectors:)
                 raise ForbiddenError, 'Refine is disabled' if options && !Flags.refine_enabled?
 
                 options

@@ -100,6 +100,28 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       expect(Html2rss).to have_received(:test).with(hash_including(auto_source: {}), min_items: 1, sample_limit: 100)
     end
 
+    it 'previews the auto-source options a minted token would serve', :aggregate_failures, openapi: false do
+      refine_post('preview', { url: page_url, auto_source: { cleanup: { keep_sponsored: true } },
+                               channel: { language: 'de', time_zone: 'Europe/Berlin' } })
+
+      expect(last_response.status).to eq(200)
+      expect(Html2rss).to have_received(:test).with(
+        hash_including(auto_source: { cleanup: { keep_sponsored: true } },
+                       channel: { language: 'de', time_zone: 'Europe/Berlin', url: page_url }),
+        min_items: 1, sample_limit: 100
+      )
+    end
+
+    it 'rejects options the token gate rejects', :aggregate_failures, openapi: false do
+      [{ channel: { time_zone: 'Mars/Olympus' } }, { auto_source: { cleanup: { keep_sponsored: 'yes' } } },
+       { selectors:, auto_source: { cleanup: { keep_sponsored: true } } }].each do |payload|
+        refine_post('preview', { url: page_url, **payload })
+
+        expect(last_response.status).to eq(400), payload.inspect
+      end
+      expect(Html2rss).not_to have_received(:test)
+    end
+
     it 'requires a URL', openapi: false do
       refine_post('preview', { selectors: })
 
@@ -111,6 +133,42 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       refine_post('preview', { url: page_url, selectors: })
 
       expect(last_response.status).to eq(403)
+    end
+  end
+
+  describe 'POST /api/v1/refine/preview with live extraction', openapi: false do
+    let(:selectors) do
+      { items: { selector: 'article' }, title: { selector: 'h2' }, url: { selector: 'a', extractor: 'href' } }
+    end
+
+    around { |example| VCR.turned_off { example.run } }
+
+    before do
+      # Core also probes sibling URLs such as /feed; only the page itself exists.
+      stub_request(:get, %r{\Ahttps://example\.com/}).to_return(status: 404)
+      stub_request(:get, page_url).to_return(
+        status: 200, headers: { 'Content-Type' => 'text/html' },
+        body: <<~HTML
+          <html><body>
+            <article><h2>Kept story</h2><a href="/kept">Read</a></article>
+            <article><h2>Sponsored story</h2><a href="/sponsored">Read</a></article>
+          </body></html>
+        HTML
+      )
+    end
+
+    it 'drops items the signed filters exclude', :aggregate_failures do
+      refine_post('preview', { url: page_url, selectors:,
+                               filters: { exclude: [{ field: 'title', contains: 'Sponsored' }] } })
+
+      expect(last_response.status).to eq(200)
+      expect(data.fetch('sample_items').map { it.fetch('title') }).to eq(['Kept story'])
+    end
+
+    it 'keeps every item without filters' do
+      refine_post('preview', { url: page_url, selectors: })
+
+      expect(data.fetch('sample_items').map { it.fetch('title') }).to eq(['Kept story', 'Sponsored story'])
     end
   end
 

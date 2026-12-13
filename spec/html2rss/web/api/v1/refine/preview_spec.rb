@@ -107,6 +107,21 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
     expect(Html2rss).not_to have_received(:test)
   end
 
+  it 'expands top-level options like feed creation does' do
+    exclude = [{ field: 'title', contains: 'Ad' }]
+    described_class.call(refine_request({ url:, selectors:, filters: { exclude: }, channel: { language: 'de' } }))
+
+    expect(Html2rss).to have_received(:test)
+      .with(hash_including(selectors:, filters: { exclude: }, channel: { language: 'de', url: }), min_items: 1,
+                                                                                                  sample_limit: 100)
+  end
+
+  it 'rejects auto_source options beside selectors before fetching', :aggregate_failures do
+    expect { described_class.call(refine_request({ url:, selectors:, auto_source: { cleanup: {} } })) }
+      .to raise_error(Html2rss::Web::BadRequestError, 'auto_source options require automatic extraction')
+    expect(Html2rss).not_to have_received(:test)
+  end
+
   it 'requires a URL' do
     expect { described_class.call(refine_request({ selectors: })) }
       .to raise_error(Html2rss::Web::BadRequestError, 'URL parameter is required')
