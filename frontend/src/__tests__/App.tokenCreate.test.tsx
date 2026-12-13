@@ -102,4 +102,30 @@ describe('App token-gated create', () => {
     await expectWorkspace();
     expect(creates.count).toBe(1);
   });
+  it('creates once through Back, Cancel and a resubmit after a tokenless bookmarklet link', async () => {
+    history.replaceState({}, '', `http://localhost:3000/#/create?url=${encodeURIComponent(PAGE_URL)}`);
+    const creates = stubCreateApi();
+    render(<App />);
+
+    // The link is consumed as it is read; the token prompt carries the page instead.
+    await screen.findByPlaceholderText(COPY.tokenPlaceholder);
+    fireEvent.click(screen.getByRole('button', { name: COPY.back }));
+    const field = await screen.findByLabelText(COPY.urlLabel);
+    expect(location.hash).toBe('#/create');
+    expect(field).toHaveValue(PAGE_URL);
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
+    await submitToken();
+    await expectWorkspace();
+    expect(creates.count).toBe(1);
+
+    // Back walks every entry this journey pushed; none of them creates again.
+    for (let step = 0; step < 3; step += 1) {
+      history.back();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(await screen.findByLabelText(COPY.urlLabel)).toHaveValue(PAGE_URL);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(creates.count).toBe(1);
+  });
 });

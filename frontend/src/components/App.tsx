@@ -110,7 +110,7 @@ export function App() {
     setTokenDraft('');
     setTokenError('');
     clearError();
-    navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
+    navigate({ kind: 'create' });
     // Logout unmounts its own button; keep focus in the top bar unless the remounted create took it.
     requestAnimationFrame(() => {
       if (document.activeElement === document.body) focusTopBarControl(undefined);

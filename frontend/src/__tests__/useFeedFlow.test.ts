@@ -272,10 +272,9 @@ describe('useFeedFlow', () => {
       await result.current.onSaveToken();
     });
 
-    expect(mockNavigate).toHaveBeenCalledWith({
-      kind: 'create',
-      prefillUrl: 'https://example.com/private-articles',
-    });
+    // Internal navigations to create are bare; the field keeps the URL.
+    expect(mockNavigate).toHaveBeenCalledWith({ kind: 'create' });
+    expect(result.current.feedFormData.url).toBe('https://example.com/private-articles');
     expect(result.current.tokenError).toBe('');
     expect(result.current.feedFieldErrors.form).toBe('Upstream failed');
     expect(result.current.creationError).toMatchObject({
@@ -284,9 +283,7 @@ describe('useFeedFlow', () => {
     });
 
     // Simulate router applying token→create; remount must keep Decision error for retry chrome.
-    rerender({
-      route: { kind: 'create', prefillUrl: 'https://example.com/private-articles' },
-    });
+    rerender({ route: { kind: 'create' } });
 
     expect(result.current.feedFieldErrors.form).toBe('Upstream failed');
     expect(result.current.creationError).toMatchObject({
@@ -368,7 +365,7 @@ describe('useFeedFlow', () => {
       result.current.onCancelTokenPrompt();
     });
     expect(result.current.tokenDraft).toBe('');
-    expect(mockNavigate).toHaveBeenCalledWith({ kind: 'create', prefillUrl: expect.any(String) });
+    expect(mockNavigate).toHaveBeenCalledWith({ kind: 'create' });
 
     act(() => {
       result.current.setTokenDraft('another-secret');

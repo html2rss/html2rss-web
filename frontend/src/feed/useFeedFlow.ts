@@ -58,21 +58,27 @@ export function useFeedFlow({
   const [refineSaveError, setRefineSaveError] = useState('');
 
   const routePrefillUrl = route.kind === 'result' ? undefined : route.prefillUrl;
-  const autoSubmitUrlReference = useRef<string | undefined>(routePrefillUrl);
+  // Armed only by the prefill effect below, for an external create link.
+  const autoSubmitUrlReference = useRef<string | undefined>(undefined);
   const hasAutoSubmittedReference = useRef(false);
   const previousRouteKindReference = useRef(route.kind);
   const previousCreateEntryKeyReference = useRef(createEntryKey);
 
-  // Prefill URL effect — route prefill wins over persisted draft (bookmarklet / deep links).
+  // Prefill URL effect — route prefill wins over persisted draft (bookmarklet / deep links). Internal
+  // navigations to create never carry `?url=` (the field already holds it), so a create prefill is always an
+  // external entry: it is consumed from history as it is read and armed for exactly one auto-submit, and Back
+  // can never land on an entry that submits again. A token-step prefill only fills the field.
   useEffect(() => {
     if (!routePrefillUrl) return;
-    autoSubmitUrlReference.current = routePrefillUrl;
-    hasAutoSubmittedReference.current = false;
     setFeedFormData((previous) => {
       return previous.url === routePrefillUrl ? previous : { ...previous, url: routePrefillUrl };
     });
     saveFeedDraftState({ url: routePrefillUrl });
-  }, [routePrefillUrl]);
+    if (route.kind !== 'create') return;
+    consumeRoutePrefill();
+    autoSubmitUrlReference.current = routePrefillUrl;
+    hasAutoSubmittedReference.current = false;
+  }, [routePrefillUrl, route.kind]);
 
   const submitDisabled = isCreating || !feedCreationEnabled;
 
@@ -144,9 +150,8 @@ export function useFeedFlow({
 
       setFeedFieldErrors({ ...EMPTY_FEED_ERRORS, form: failure.message });
       if (route.kind === 'token') {
-        // Prevent create-entry auto-submit from clearing Decision error before remount runs.
         hasAutoSubmittedReference.current = true;
-        navigate({ kind: 'create', prefillUrl: normalizedUrl });
+        navigate({ kind: 'create' });
       }
       return false;
     }
@@ -181,9 +186,6 @@ export function useFeedFlow({
     )
       return;
 
-    // The create link has done its one job; Back must not land on an entry that submits it again. The token
-    // step keeps its `?url=` (it is the page the person is on) and is replaced by the result when it creates.
-    if (route.kind === 'create') consumeRoutePrefill();
     if (mayCreate(token) === 'needToken') {
       hasAutoSubmittedReference.current = true;
       const expanded = expandCreateUrl(autoSubmitUrl);
@@ -325,7 +327,7 @@ export function useFeedFlow({
       setTokenError('');
       setTokenDraft('');
       clearError();
-      navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
+      navigate({ kind: 'create' });
     },
     onRetryCreate: () => {
       setFeedFieldErrors(EMPTY_FEED_ERRORS);
@@ -335,7 +337,7 @@ export function useFeedFlow({
     onCreateAnother: () => {
       clearResult();
       setFocusCreateComposerKey((current) => current + 1);
-      navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
+      navigate({ kind: 'create' });
     },
     refineSaveError,
     onOpenRefine,

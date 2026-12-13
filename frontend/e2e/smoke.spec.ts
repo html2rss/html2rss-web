@@ -262,13 +262,20 @@ test.describe('frontend smoke', () => {
     );
     await page.addInitScript(() => localStorage.setItem('html2rss_access_token', 'token-123'));
 
-    await page.goto('/');
+    // Cold load: the link is the tab's first navigation, as a bookmarklet opens it.
     await page.goto(`/#/create?url=${encodeURIComponent(page_url)}`);
     await expect(page.getByText(COPY.feedReady)).toBeVisible();
     expect(posts).toBe(1);
 
     await page.goBack();
     await expect(page).toHaveURL(/\/#\/create$/);
+    await expect(page.getByLabel(COPY.urlLabel)).toHaveValue(page_url);
+    await page.waitForTimeout(500);
+    expect(posts).toBe(1);
+
+    // Forward and Back again replay nothing either.
+    await page.goForward();
+    await page.goBack();
     await expect(page.getByLabel(COPY.urlLabel)).toHaveValue(page_url);
     await page.waitForTimeout(500);
     expect(posts).toBe(1);
