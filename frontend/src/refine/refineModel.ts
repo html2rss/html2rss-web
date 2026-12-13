@@ -1,6 +1,6 @@
 import { COPY } from '../journey/copy';
 import type { RefineFailure, RefineFailureKind, RefineIssue, RefinePreview } from './refineService';
-import { issueField, type RefineFieldId } from './refineDraft';
+import { issueField, type RefineDraft, type RefineFieldId } from './refineDraft';
 
 export const FIELD_LABELS: Record<'items' | RefineFieldId, string> = {
   items: COPY.refineItemsLabel,
@@ -10,7 +10,7 @@ export const FIELD_LABELS: Record<'items' | RefineFieldId, string> = {
 };
 
 /**
-Control ids a warning can send the person to. Selector controls live in "Pick items yourself".
+Control ids a warning can send the person to. Selector controls live in "Choose items".
 */
 export const CONTROL_IDS = {
   hide: 'refine-hide-title',
@@ -27,6 +27,11 @@ interface WarningCopy {
   readonly text: string;
   readonly control?: RefineControl;
   /**
+  The one change that clears the warning, when its direction is unambiguous; otherwise the warning only shows
+  its control.
+  */
+  readonly fix?: (draft: RefineDraft) => RefineDraft;
+  /**
   Information about the page rather than a problem with the feed.
   */
   readonly isInfo?: boolean;
@@ -36,6 +41,9 @@ interface WarningCopy {
 UI copy per quality warning code; the API sends codes, this app owns the words. Unknown codes fall back to
 a generic sentence so a new server code never shows raw.
 */
+// Core raises these only beside explicit item selectors, so turning enhance off is the fix.
+const enhanceOff = (draft: RefineDraft): RefineDraft => ({ ...draft, enhance: false });
+
 const WARNINGS: Readonly<Record<string, WarningCopy>> = {
   items_without_url: { text: COPY.refineWarnNoUrl, control: 'link' },
   duplicate_urls: { text: COPY.refineWarnDuplicateUrls, control: 'link' },
@@ -44,9 +52,13 @@ const WARNINGS: Readonly<Record<string, WarningCopy>> = {
   low_word_count: { text: COPY.refineWarnLowWordCount, control: 'hide' },
   run_together_titles: { text: COPY.refineWarnRunTogether, control: 'title' },
   list_descriptions: { text: COPY.refineWarnListDescriptions, control: 'enhance' },
-  enhance_no_op: { text: COPY.refineWarnEnhanceNoOp, control: 'enhance' },
-  enhance_category_only_description: { text: COPY.refineWarnEnhanceThin, control: 'enhance' },
-  enhance_image_only_description: { text: COPY.refineWarnEnhanceThin, control: 'enhance' },
+  enhance_no_op: { text: COPY.refineWarnEnhanceNoOp, control: 'enhance', fix: enhanceOff },
+  enhance_category_only_description: {
+    text: COPY.refineWarnEnhanceThin,
+    control: 'enhance',
+    fix: enhanceOff,
+  },
+  enhance_image_only_description: { text: COPY.refineWarnEnhanceThin, control: 'enhance', fix: enhanceOff },
   native_feed_present: { text: COPY.refineWarnNativeFeed, isInfo: true },
 };
 

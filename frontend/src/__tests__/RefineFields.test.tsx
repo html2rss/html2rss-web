@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/preact';
+import { useState } from 'preact/hooks';
+import { COPY } from '../journey/copy';
+import { ChipField, ComboField } from '../refine/RefineFields';
+import { isLanguageTag, languageOptions } from '../refine/channelChoices';
+import { emptyDraft, optionsFromDraft } from '../refine/refineDraft';
+
+const LABEL = 'Hide titles';
+
+function renderChips(initial = '') {
+  const seen = { value: initial };
+  function Harness() {
+    const [value, setValue] = useState(initial);
+    seen.value = value;
+    return <ChipField id="chips" label={LABEL} value={value} onChange={setValue} />;
+  }
+  render(<Harness />);
+  const input = screen.getByLabelText(LABEL);
+  const chips = () => screen.queryAllByRole('listitem').map((chip) => chip.firstChild?.textContent);
+  const wire = () => optionsFromDraft({ ...emptyDraft(), hideTitle: seen.value });
+  return { input, chips, wire, seen };
+}
+
+const typed = (words: string) => optionsFromDraft({ ...emptyDraft(), hideTitle: words });
+
+describe('ChipField', () => {
+  it('adds a word on Enter and on comma, and sends what the comma string sent', () => {
+    const { input, chips, wire } = renderChips();
+
+    fireEvent.input(input, { target: { value: 'Anzeige' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(chips()).toEqual(['Anzeige']);
+    expect(input).toHaveValue('');
+
+    fireEvent.input(input, { target: { value: 'heise+,' } });
+    expect(chips()).toEqual(['Anzeige', 'heise+']);
+    expect(wire()).toEqual(typed('Anzeige, heise+'));
+  });
+
+  it('splits a pasted comma list into chips', () => {
+    const { input, chips, wire } = renderChips();
+
+    fireEvent.paste(input, { clipboardData: { getData: () => 'Anzeige, heise+,  /plus/' } });
+    expect(chips()).toEqual(['Anzeige', 'heise+', '/plus/']);
+    expect(wire()).toEqual(typed('Anzeige,heise+,/plus/'));
+  });
+
+  it('removes a chip by its button and the last one by Backspace on an empty input', () => {
+    const { input, chips, wire } = renderChips('Anzeige, heise+, Promo, ');
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.refineRemoveWord('heise+') }));
+    expect(chips()).toEqual(['Anzeige', 'Promo']);
+    expect(input).toHaveFocus();
+
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(chips()).toEqual(['Anzeige']);
+    expect(wire()).toEqual(typed('Anzeige'));
+
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(chips()).toEqual([]);
+    expect(wire()).toEqual(optionsFromDraft(emptyDraft()));
+  });
+
+  it('counts the word being typed before it becomes a chip, as the comma field did', () => {
+    const { input, chips, wire } = renderChips('Anzeige, ');
+    fireEvent.input(input, { target: { value: 'heise' } });
+    expect(chips()).toEqual(['Anzeige']);
+    expect(wire()).toEqual(typed('Anzeige, heise'));
+  });
+});
+
+function renderCombo() {
+  const seen = { value: 'unset' };
+  function Harness() {
+    const [value, setValue] = useState('');
+    return (
+      <ComboField
+        id="lang"
+        label="Language"
+        value={value}
+        options={languageOptions('en')}
+        isValid={isLanguageTag}
+        invalidMessage={COPY.refineLanguageInvalid}
+        onChange={(next) => {
+          seen.value = next;
+          setValue(next);
+        }}
+      />
+    );
+  }
+  render(<Harness />);
+  return { input: screen.getByRole('combobox', { name: 'Language' }), seen };
+}
+
+describe('ComboField', () => {
+  it('filters by label or tag and picks with the arrows and Enter', () => {
+    const { input, seen } = renderCombo();
+
+    fireEvent.input(input, { target: { value: 'germ' } });
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    const options = screen.getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toContain('German — de');
+    expect(options.every((option) => /German/.test(option.textContent ?? ''))).toBe(true);
+    expect(seen.value).toBe('unset');
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(input).toHaveAttribute('aria-activedescendant', screen.getAllByRole('option')[0]!.id);
+    expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(seen.value).toBe('de');
+    expect(input).toHaveValue('de');
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(optionsFromDraft({ ...emptyDraft(), language: seen.value })).toEqual({
+      channel: { language: 'de' },
+    });
+  });
+
+  it('closes on Escape without changing the value, then reverts the typed text', () => {
+    const { input, seen } = renderCombo();
+    fireEvent.input(input, { target: { value: 'fr' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(input).toHaveValue('fr');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).toHaveValue('');
+    expect(seen.value).toBe('unset');
+  });
+
+  it('offers Auto first, which sends no channel', () => {
+    const { input, seen } = renderCombo();
+    fireEvent.input(input, { target: { value: 'de' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(seen.value).toBe('de');
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent(COPY.refineAuto);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(seen.value).toBe('');
+    expect(optionsFromDraft({ ...emptyDraft(), language: seen.value })).not.toHaveProperty('channel');
+  });
+
+  it('keeps a well-formed tag outside the list and rejects malformed text with a field error', () => {
+    const { input, seen } = renderCombo();
+    fireEvent.input(input, { target: { value: 'gsw-CH' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(seen.value).toBe('gsw-CH');
+
+    fireEvent.input(input, { target: { value: 'not a tag' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(seen.value).toBe('gsw-CH');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(COPY.refineLanguageInvalid)).toBeInTheDocument();
+  });
+});

@@ -179,8 +179,15 @@ describe('RefineWorkspace', () => {
       target: { value: 'Anzeige, heise+' },
     });
     fireEvent.input(screen.getByLabelText(COPY.refineHideLinkLabel), { target: { value: '/plus/' } });
-    fireEvent.input(screen.getByLabelText(COPY.refineLanguageLabel), { target: { value: 'de' } });
-    fireEvent.input(screen.getByLabelText(COPY.refineTimeZoneLabel), { target: { value: 'Europe/Berlin' } });
+    // Comboboxes write to the draft on Enter, so half-typed text never previews.
+    for (const [label, value] of [
+      [COPY.refineLanguageLabel, 'de'],
+      [COPY.refineTimeZoneLabel, 'Europe/Berlin'],
+    ]) {
+      const field = screen.getByLabelText(label);
+      fireEvent.input(field, { target: { value } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+    }
 
     await pastTypingPause();
     await waitFor(() => expect(previews).toHaveLength(2));
@@ -454,22 +461,19 @@ describe('RefineWorkspace', () => {
     const { onSave } = renderWorkspace();
 
     expect(await screen.findByText(COPY.refineWarnNoUrl)).toBeInTheDocument();
-    const anyway = await screen.findByRole('button', { name: COPY.refineCreateAnyway });
+    expect(await screen.findByRole('button', { name: COPY.refineCreateAnyway })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: COPY.createFeed })).not.toBeInTheDocument();
 
-    // On the automatic feed, Fix points at "Pick items yourself" without switching to selectors.
-    fireEvent.click(screen.getByRole('button', { name: COPY.refineWarnFix }));
-    expect(screen.getByText(COPY.refinePickTitle)).toHaveFocus();
-    expect(screen.queryByLabelText(COPY.refineLinkLabel)).not.toBeInTheDocument();
+    // Show opens "Choose items" and focuses the link control once it mounts.
+    const showButton = screen.getByRole('button', { name: COPY.refineWarnShowLabel(COPY.refineWarnNoUrl) });
+    expect(showButton).toHaveTextContent(COPY.refineWarnShow);
+    fireEvent.click(showButton);
+    await waitFor(() => expect(screen.getByLabelText(COPY.refineLinkLabel)).toHaveFocus());
+    expect(screen.getByText(COPY.refinePickTitle).closest('details')).toHaveAttribute('open');
 
-    await waitFor(() => expect(anyway).toBeEnabled());
-    fireEvent.click(anyway);
-    expect(onSave).toHaveBeenCalledWith({});
-
-    openPick();
-    await screen.findByLabelText(COPY.refineLinkLabel);
-    fireEvent.click(await screen.findByRole('button', { name: COPY.refineWarnFix }));
-    expect(screen.getByLabelText(COPY.refineLinkLabel)).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: COPY.refineCreateAnyway })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: COPY.refineCreateAnyway }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ selectors: expect.anything() }));
   });
 
   it('offers a browser fetch only when the instance has it, and sends the pick on preview and create', async () => {
@@ -758,5 +762,73 @@ describe('RefineWorkspace', () => {
       fireEvent.click(screen.getByRole('button', { name: COPY.createAnother }));
       expect(onCreateAnother).toHaveBeenCalled();
     });
+  });
+  it('folds two or more checks behind one summary line and shows a single one inline', async () => {
+    stub({
+      preview: {
+        ...autoPreview,
+        quality_report: {
+          warnings: ['short_titles', 'duplicate_urls', 'native_feed_present'],
+          metrics: { excluded_items: 3 },
+        },
+      },
+    });
+    renderWorkspace();
+
+    const toggle = await screen.findByRole('button', {
+      name: `${COPY.refineIssueCount(2)} · ${COPY.refineNoteCount(1)} · ${COPY.refineHiddenCount(3)}`,
+    });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText(COPY.refineWarnShortTitles)).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(COPY.refineWarnShortTitles)).toBeVisible();
+  });
+
+  it('shows a single check inline, expanded, without a summary toggle', async () => {
+    stub({ preview: { ...autoPreview, quality_report: { warnings: ['short_titles'] } } });
+    renderWorkspace();
+
+    expect(await screen.findByText(COPY.refineWarnShortTitles)).toBeVisible();
+    expect(screen.queryByRole('button', { expanded: false })).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: COPY.refineWarnShowLabel(COPY.refineWarnShortTitles) })
+    );
+    await waitFor(() => expect(screen.getByLabelText(COPY.refineHideTitleLabel)).toHaveFocus());
+  });
+
+  it('fixes a no-op enhance by turning it off, which previews again without enhance', async () => {
+    const previews = stub({ preview: { ...autoPreview, quality_report: { warnings: ['enhance_no_op'] } } });
+    renderWorkspace();
+    openPick();
+    await waitFor(() => expect(previews.at(-1)).toHaveProperty('selectors.items.enhance', true));
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: COPY.refineWarnFixLabel(COPY.refineWarnEnhanceNoOp) })
+    );
+    expect(screen.getByLabelText(new RegExp(COPY.refineEnhanceLabel))).not.toBeChecked();
+    await waitFor(() => expect(previews.at(-1)).toHaveProperty('selectors.items.enhance', false));
+  });
+
+  it('summarizes each folded group in one line', async () => {
+    stub();
+    renderWorkspace();
+    await screen.findByText('First post');
+    const pickState = () => screen.getByText(COPY.refinePickTitle).nextElementSibling;
+    const readingState = () => screen.getByText(COPY.refineReadingTitle).nextElementSibling;
+
+    expect(pickState()).toHaveTextContent(COPY.refineNone);
+    expect(readingState()).toHaveTextContent(
+      `${COPY.refineFetchDefaultSummary} · ${COPY.refineAutoLanguage} · ${COPY.refineAutoTimeZone}`
+    );
+
+    openPick();
+    await waitFor(() => expect(pickState()).toHaveTextContent(COPY.refinePickCustom('article')));
+    const language = screen.getByLabelText(COPY.refineLanguageLabel);
+    fireEvent.input(language, { target: { value: 'de-AT' } });
+    fireEvent.keyDown(language, { key: 'Enter' });
+    expect(readingState()).toHaveTextContent(
+      `${COPY.refineFetchDefaultSummary} · de-AT · ${COPY.refineAutoTimeZone}`
+    );
   });
 });
