@@ -98,18 +98,19 @@ const openPick = () => fireEvent.click(screen.getByText(COPY.refinePickTitle));
 describe('RefineWorkspace', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('opens on the automatic feed with the hide filter focused, and creates it without selectors', async () => {
+  it('opens on the automatic feed, and previews and creates it without selectors or a strategy', async () => {
     const previews = stub();
     const { onSave } = renderWorkspace();
 
     expect(screen.getByLabelText(COPY.refineHideTitleLabel)).toHaveFocus();
     expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
     expect(previews).toHaveLength(1);
-    expect(previews[0]).toEqual({ url: URL_UNDER_REFINE, strategy: 'faraday' });
+    // Suggest fetched with 'faraday', but an untouched feed keeps core's automatic fetch.
+    expect(previews[0]).toEqual({ url: URL_UNDER_REFINE });
 
     await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
     fireEvent.click(createButton());
-    expect(onSave).toHaveBeenCalledWith({ strategy: 'faraday' });
+    expect(onSave).toHaveBeenCalledWith({});
   });
 
   it('sends the hide filter and channel options to preview and to create, identically', async () => {
@@ -140,7 +141,6 @@ describe('RefineWorkspace', () => {
 
     expect(previews[1]).toEqual({
       url: URL_UNDER_REFINE,
-      strategy: 'faraday',
       filters: {
         exclude: [
           { field: 'title', contains: 'Anzeige' },
@@ -213,7 +213,7 @@ describe('RefineWorkspace', () => {
     expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
     await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
     fireEvent.click(createButton());
-    expect(onSave).toHaveBeenCalledWith({ strategy: 'faraday' });
+    expect(onSave).toHaveBeenCalledWith({});
   });
 
   it('seeds the item when suggestions arrive while "Pick items yourself" is open', async () => {
@@ -327,7 +327,7 @@ describe('RefineWorkspace', () => {
 
     await waitFor(() => expect(anyway).toBeEnabled(), SLOW);
     fireEvent.click(anyway);
-    expect(onSave).toHaveBeenCalledWith({ strategy: 'faraday' });
+    expect(onSave).toHaveBeenCalledWith({});
 
     openPick();
     await screen.findByLabelText(COPY.refineLinkLabel);
@@ -335,7 +335,7 @@ describe('RefineWorkspace', () => {
     expect(screen.getByLabelText(COPY.refineLinkLabel)).toHaveFocus();
   });
 
-  it('offers a browser fetch only when the instance has it, and signs it on create', async () => {
+  it('offers a browser fetch only when the instance has it, and sends the pick on preview and create', async () => {
     const previews = stub({ strategies: ['faraday', 'botasaurus'] });
     const { onSave } = renderWorkspace();
 
@@ -343,6 +343,7 @@ describe('RefineWorkspace', () => {
     const fetchMethod = await screen.findByLabelText(COPY.refineFetchLabel, undefined, SLOW);
     fireEvent.change(fetchMethod, { target: { value: 'botasaurus' } });
     await waitFor(() => expect(previews).toHaveLength(2), SLOW);
+    expect(previews[1]).toEqual({ url: URL_UNDER_REFINE, strategy: 'botasaurus' });
     await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
     fireEvent.click(createButton());
     expect(onSave).toHaveBeenCalledWith({ strategy: 'botasaurus' });

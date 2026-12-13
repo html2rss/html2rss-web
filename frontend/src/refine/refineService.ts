@@ -24,10 +24,6 @@ export interface RefineCandidate {
 }
 
 export interface RefineCandidates {
-  /**
-  The request strategy that fetched the page; replayed on previews so they do not re-run the fallback chain.
-  */
-  readonly strategy?: string;
   readonly items: readonly RefineCandidate[];
   readonly fields: Readonly<Record<RefineFieldId, readonly RefineCandidate[]>>;
   /**
@@ -162,7 +158,6 @@ function toCandidates(list: SuggestData['candidates']['items'] = []): RefineCand
 function parseCandidates(data: SuggestData | undefined): RefineCandidates {
   const candidates = data?.candidates;
   return {
-    strategy: data?.strategy ?? undefined,
     items: toCandidates(candidates?.items),
     fields: {
       title: toCandidates(candidates?.title),

@@ -122,10 +122,10 @@ function terms(text: string): string[] {
 
 /**
 The one mapping from draft to wire options: empty choices are left out, so an untouched draft keeps the
-automatic feed. `fetchedWith` is the strategy that read the page (from suggest); it applies unless the
-person chose a fetch method.
+automatic feed. Only a fetch method the person chose is signed; otherwise the feed keeps core's automatic
+fetch, so its link survives an instance dropping a strategy.
 */
-export function optionsFromDraft(draft: RefineDraft, fetchedWith?: string): RefineFeedOptions {
+export function optionsFromDraft(draft: RefineDraft): RefineFeedOptions {
   const options: RefineFeedOptions = {};
   const selectors = isUsingSelectors(draft) ? selectorsFromDraft(draft) : undefined;
   if (selectors) options.selectors = selectors;
@@ -148,8 +148,7 @@ export function optionsFromDraft(draft: RefineDraft, fetchedWith?: string): Refi
     };
   }
 
-  const strategy = draft.fetchMethod || fetchedWith;
-  if (strategy) options.strategy = strategy;
+  if (draft.fetchMethod) options.strategy = draft.fetchMethod;
   return options;
 }
 

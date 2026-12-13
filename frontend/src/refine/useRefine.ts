@@ -126,7 +126,7 @@ export function useRefine({ url, token, suggestions, onAuthFailure }: UseRefineO
   const candidates = suggestion.status === 'ready' ? suggestion.candidates : undefined;
   // While rate-limited, another request would be rejected too; wait for Try again.
   const isBlocked = suggestion.status === 'loading' || isRateLimited(suggestion) || isRateLimited(preview);
-  const options = optionsFromDraft(draft, candidates?.strategy);
+  const options = optionsFromDraft(draft);
   const key = JSON.stringify(options);
 
   useEffect(() => {

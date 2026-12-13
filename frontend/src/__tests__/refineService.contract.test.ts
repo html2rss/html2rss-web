@@ -45,7 +45,6 @@ describe('refineService', () => {
     const candidates = await suggestSelectors('https://example.com/a', ' tok ');
 
     expect(seen).toEqual({ auth: 'Bearer tok', body: { url: 'https://example.com/a' } });
-    expect(candidates.strategy).toBeUndefined();
     expect(candidates.items).toEqual([{ selector: 'article', enhance: true, sample: 'Hello' }]);
     expect(candidates.fields).toEqual({
       title: [{ selector: 'h2', sample: 'Hello', enhance: false }],
@@ -143,7 +142,7 @@ describe('refineService', () => {
     });
   });
 
-  it('sends the refine options and the replayed strategy on preview', async () => {
+  it('sends the refine options and a chosen strategy on preview', async () => {
     let body: unknown;
     server.use(
       http.post('/api/v1/refine/preview', async ({ request }) => {
