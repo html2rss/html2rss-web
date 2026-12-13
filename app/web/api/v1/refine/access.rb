@@ -14,15 +14,23 @@ module Html2rss
               # disabled refine capabilities.
               #
               # @param request [Rack::Request]
-              # @param live_fetch [Boolean] whether the endpoint fetches the page
               # @return [Hash] authenticated account
               # @raise [Html2rss::Web::UnauthorizedError, Html2rss::Web::ForbiddenError]
-              def ensure_allowed!(request, live_fetch: false)
+              def ensure_allowed!(request)
                 account = Auth.authenticate(request) or raise UnauthorizedError, 'Authentication required'
                 raise ForbiddenError, 'Refine is disabled' unless Flags.refine_enabled?
-                raise AutoSourceDisabledError if live_fetch && !Flags.auto_source_enabled?
 
                 account
+              end
+
+              ##
+              # {.ensure_allowed!} for endpoints that fetch the page, which also needs auto-source.
+              #
+              # @param request [Rack::Request]
+              # @return [Hash] authenticated account
+              # @raise [Html2rss::Web::UnauthorizedError, Html2rss::Web::ForbiddenError]
+              def ensure_live_fetch_allowed!(request)
+                ensure_allowed!(request).tap { raise AutoSourceDisabledError unless Flags.auto_source_enabled? }
               end
             end
           end

@@ -16,15 +16,15 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Suggest do
   end
 
   before do
-    allow(Html2rss::Web::Api::V1::Refine::Access).to receive(:ensure_allowed!).and_return(account)
+    allow(Html2rss::Web::Api::V1::Refine::Access).to receive(:ensure_live_fetch_allowed!).and_return(account)
     allow(Html2rss).to receive(:capture).and_return(captured)
   end
 
   it 'runs live access checks for the account' do
     described_class.call(refine_request({ url: }))
 
-    expect(Html2rss::Web::Api::V1::Refine::Access).to have_received(:ensure_allowed!)
-      .with(instance_of(Rack::Request), live_fetch: true)
+    expect(Html2rss::Web::Api::V1::Refine::Access).to have_received(:ensure_live_fetch_allowed!)
+      .with(instance_of(Rack::Request))
   end
 
   it 'fetches the page inside the refine page cache scope' do

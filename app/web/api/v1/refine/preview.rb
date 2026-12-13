@@ -20,7 +20,7 @@ module Html2rss
               # @param request [Rack::Request]
               # @return [Hash{Symbol=>Object}] API success payload
               def call(request)
-                account = Access.ensure_allowed!(request, live_fetch: true)
+                account = Access.ensure_live_fetch_allowed!(request)
                 body = JsonBody.object(request)
                 url = PageUrl.required(body['url'], account)
                 config = Feeds::GeneratorInput.for_token(url:, strategy: body['strategy'],
