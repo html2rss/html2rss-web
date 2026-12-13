@@ -1,7 +1,7 @@
 GIT
   remote: https://github.com/html2rss/html2rss
-  revision: 40a299a1b8bf094eed4f74d39b28c6476fbc3f64
-  branch: brain/t7-capture-identity
+  revision: 0741f200f25273c4b990af9ff43d0a6c237a9ffd
+  branch: master
   specs:
     html2rss (0.37.0)
       addressable (~> 2.7)
