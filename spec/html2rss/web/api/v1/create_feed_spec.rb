@@ -326,6 +326,35 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       end
     end
 
+    describe 'options' do
+      let(:options) { { filters: { exclude: [{ field: 'title', contains: 'Ad' }] }, channel: { language: 'de' } } }
+      let(:body) { { url: 'https://example.com/news', name: 'News', strategy: 'faraday', **options } }
+
+      it 'signs only the allow-listed top-level options when refine is enabled' do
+        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(true)
+        described_class.call(request)
+
+        expect(Html2rss::Web::FeedToken).to have_received(:generate)
+          .with('alice', 'https://example.com/news', selectors: nil, options:)
+      end
+
+      it 'forbids options while refine is disabled', :aggregate_failures do
+        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+
+        expect { described_class.call(request) }
+          .to raise_error(Html2rss::Web::ForbiddenError, 'Refine is disabled')
+        expect(Html2rss::Web::FeedToken).not_to have_received(:generate)
+      end
+
+      it 'rejects auto_source options beside the sent selectors' do
+        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(true)
+        body.merge!(selectors: { items: { selector: 'article' } }, auto_source: { cleanup: { keep_sponsored: true } })
+
+        expect { described_class.call(request) }
+          .to raise_error(Html2rss::Web::BadRequestError, 'auto_source options require automatic extraction')
+      end
+    end
+
     describe 'body limit' do
       let(:limit) { Html2rss::Web::Api::V1::JsonBody::MAX_BYTES }
 
