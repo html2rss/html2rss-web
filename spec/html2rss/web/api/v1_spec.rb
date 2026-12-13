@@ -192,10 +192,24 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       )
     end
 
-    it 'returns refine capability', :aggregate_failures do
+    it 'hides the refine capability from guests' do
+      get '/api/v1'
+
+      expect(JSON.parse(last_response.body).dig('data', 'instance')).not_to have_key('refine')
+    end
+
+    it 'returns the refine capability to a token holder' do
+      header 'Authorization', "Bearer #{admin_token}"
       get '/api/v1'
 
       expect(JSON.parse(last_response.body).dig('data', 'instance', 'refine')).to eq('enabled' => true)
+    end
+
+    it 'hides the refine capability from an invalid token', openapi: false do
+      header 'Authorization', 'Bearer not-a-token'
+      get '/api/v1'
+
+      expect(JSON.parse(last_response.body).dig('data', 'instance')).not_to have_key('refine')
     end
 
     it 'returns catalog pointer metadata', :aggregate_failures do
