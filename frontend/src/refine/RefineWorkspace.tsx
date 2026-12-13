@@ -35,13 +35,7 @@ import {
   type RefineFeedOptions,
 } from './refineDraft';
 import { CheckField, ChipField, ComboField, NativeSelectField, SelectField, TextField } from './RefineFields';
-import {
-  canonicalLanguage,
-  canonicalTimeZone,
-  languageOptions,
-  timeZoneOptions,
-  type ComboOption,
-} from './channelChoices';
+import { canonicalLanguage, canonicalTimeZone, languageOptions, timeZoneOptions } from './channelChoices';
 import { useRefine } from './useRefine';
 
 const PULSE_MS = 1200;
@@ -231,11 +225,6 @@ export function RefineWorkspace({
   const pulseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const languages = useMemo(() => languageOptions(navigator.language), []);
   const timeZones = useMemo(() => timeZoneOptions(new Intl.DateTimeFormat().resolvedOptions().timeZone), []);
-  // Core judges typed channel values; listed ones are known good, so a rejected preview belongs to a typed one.
-  const rejection =
-    preview.status === 'failed' && preview.failure.kind === 'message' ? preview.failure.message : undefined;
-  const channelErrors = (listed: readonly ComboOption[], value: string) =>
-    rejection && listed.every((option) => option.value !== value) ? [rejection] : [];
   const sponsoredDropped = candidates?.sponsoredDropped ?? 0;
   const gains = shown && draft.enhance && refine.isUsingSelectors ? describeGains(shown) : '';
   const dateGain = shown && draft.enhance && refine.isUsingSelectors ? describeDateGain(shown) : '';
@@ -452,7 +441,6 @@ export function RefineWorkspace({
               hint={COPY.refineLanguageHint}
               options={languages}
               canonical={canonicalLanguage}
-              errors={channelErrors(languages, draft.language)}
               onChange={(language) => setDraft({ ...draft, language })}
             />
             <ComboField
@@ -462,7 +450,6 @@ export function RefineWorkspace({
               hint={COPY.refineTimeZoneHint}
               options={timeZones}
               canonical={canonicalTimeZone}
-              errors={channelErrors(timeZones, draft.timeZone)}
               onChange={(timeZone) => setDraft({ ...draft, timeZone })}
             />
           </div>

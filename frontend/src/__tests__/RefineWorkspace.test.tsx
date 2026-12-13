@@ -875,7 +875,7 @@ describe('RefineWorkspace', () => {
       `${COPY.refineFetchDefaultSummary} · de-AT · ${COPY.refineAutoTimeZone}`
     );
   });
-  it("shows core's rejection of a typed language on the language field", async () => {
+  it('keeps a preview rejection page-level, leaving the channel fields valid', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     stub();
     const rejection = 'channel.language is in invalid format';
@@ -897,8 +897,9 @@ describe('RefineWorkspace', () => {
     fireEvent.input(language, { target: { value: 'xq-zz-1' } });
     fireEvent.keyDown(language, { key: 'Enter' });
     await pastTypingPause();
-    await waitFor(() => expect(language).toHaveAttribute('aria-invalid', 'true'));
-    expect(language.closest('.field-row')).toHaveTextContent(rejection);
+    expect(await screen.findByText(rejection)).toBeInTheDocument();
+    expect(language.closest('.field-row')).not.toHaveTextContent(rejection);
+    expect(language).not.toHaveAttribute('aria-invalid');
     expect(screen.getByLabelText(COPY.refineTimeZoneLabel)).not.toHaveAttribute('aria-invalid');
   });
 });

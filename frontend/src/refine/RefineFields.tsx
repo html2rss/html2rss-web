@@ -338,13 +338,10 @@ interface ComboFieldProperties {
   */
   options: readonly ComboOption[];
   /**
-  Canonical casing for typed text that matches no option; core judges the value itself.
+  Canonical casing for typed text that matches no option; core judges the value, and a rejection stays the
+  preview's error (the preview API reports it without a field path).
   */
   canonical: (text: string) => string;
-  /**
-  Core's validation issues for this value.
-  */
-  errors?: readonly string[];
   onChange: (value: string) => void;
 }
 
@@ -355,16 +352,7 @@ const matches = (option: ComboOption, query: string) =>
 Editable combobox with a filtered listbox (WAI-ARIA APG, list autocomplete). Typing filters; the draft changes
 only on a pick or Enter, or on leaving the field with an exact match, so half-typed text never reaches the preview.
 */
-export function ComboField({
-  id,
-  label,
-  value,
-  hint,
-  options,
-  canonical,
-  errors = [],
-  onChange,
-}: ComboFieldProperties) {
+export function ComboField({ id, label, value, hint, options, canonical, onChange }: ComboFieldProperties) {
   const [query, setQuery] = useState<string>();
   const [isOpen, setIsOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -374,7 +362,7 @@ export function ComboField({
   const listId = `${id}-listbox`;
   const needle = query?.trim().toLowerCase() ?? '';
   const shown = needle ? options.filter((option) => matches(option, needle)) : options;
-  const notes = isUnsent ? [...errors, COPY.refineComboUnsent] : errors;
+  const notes = isUnsent ? [COPY.refineComboUnsent] : [];
 
   useEffect(() => {
     const option = list.current?.children[active] as HTMLElement | undefined;
@@ -443,7 +431,6 @@ export function ComboField({
           aria-expanded={isOpen}
           aria-controls={listId}
           aria-activedescendant={isOpen && active >= 0 ? `${id}-option-${active}` : undefined}
-          aria-invalid={errors.length > 0 || undefined}
           aria-describedby={describedBy(id, hint, notes)}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
