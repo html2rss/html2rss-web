@@ -8,6 +8,11 @@ services:
       AUTO_SOURCE_ENABLED: "true"
       HTML2RSS_ACCESS_TOKEN: CHANGE_ME_ADMIN_TOKEN
       BOTASAURUS_SCRAPER_URL: http://botasaurus:4010
+    volumes:
+      - feeds:/app/data/feeds
 
   botasaurus:
     image: html2rss/botasaurus-scrape-api:latest
+
+volumes:
+  feeds:

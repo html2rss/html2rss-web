@@ -3,6 +3,7 @@
 require 'spec_helper'
 require 'climate_control'
 require 'tempfile'
+require 'tmpdir'
 
 RSpec.describe Html2rss::Web::LocalConfig do
   let(:empty_snapshot) { Html2rss::Web::ConfigSnapshot::Snapshot.new(global: {}, feeds: {}, accounts: []) }
@@ -206,10 +207,12 @@ RSpec.describe Html2rss::Web::LocalConfig do
 
   describe '.load_yaml' do
     it 'raises NotFound when the config file is missing' do
-      stub_const("#{described_class}::CONFIG_FILE", '/nonexistent/feeds.yml')
+      %w[CONFIG_FILE LEGACY_CONFIG_FILE DEFAULT_CONFIG_FILE].each do |name|
+        stub_const("#{described_class}::#{name}", "/nonexistent/#{name}.yml")
+      end
 
       expect { described_class.load_yaml }
-        .to raise_error(described_class::NotFound, %r{\AConfiguration file not found: .*/nonexistent/feeds\.yml})
+        .to raise_error(described_class::NotFound, %r{\AConfiguration file not found: .*/nonexistent/CONFIG_FILE\.yml})
     end
 
     it 'trims ERB lines marked with a dash' do
@@ -274,5 +277,48 @@ RSpec.describe Html2rss::Web::LocalConfig do
               - "*"
       feeds: {}
     YAML
+  end
+  describe 'local feeds directory' do
+    include_context 'with a local feeds directory'
+
+    let(:inline_config) do
+      "feeds:\n  clash:\n    title: Inline\n    channel: { url: 'https://inline.test' }\n"
+    end
+
+    it 'serves feeds: entries and directory feeds side by side', :aggregate_failures do
+      place_feed('news.yml', feed_yaml(registry: { aliases: ['clash'] }))
+
+      with_config_file(inline_config.sub('clash', 'inline-only')) do
+        expect(described_class.find('inline-only')[:title]).to eq('Inline')
+        expect(described_class.find('example.com/news').dig(:channel, :title)).to eq('Example News')
+      end
+    end
+
+    it 'lets the feeds: key win a name clash with the directory', :aggregate_failures do
+      place_feed('news.yml', feed_yaml(registry: { aliases: ['clash'] }))
+
+      with_config_file(inline_config) do
+        expect(described_class.find('clash')[:title]).to eq('Inline')
+        expect(described_class.find('example.com/news')).not_to be_nil
+      end
+    end
+  end
+
+  describe '.config_path' do
+    it 'reads config.yml first, then feeds.yml, then the shipped defaults', :aggregate_failures do
+      Dir.mktmpdir do |dir|
+        paths = %w[CONFIG_FILE LEGACY_CONFIG_FILE DEFAULT_CONFIG_FILE].to_h do |name|
+          [name, File.join(dir, "#{name}.yml").tap { stub_const("#{described_class}::#{name}", it) }]
+        end
+        File.write(paths['DEFAULT_CONFIG_FILE'], '{}')
+        expect(described_class.config_path).to eq(paths['DEFAULT_CONFIG_FILE'])
+
+        File.write(paths['LEGACY_CONFIG_FILE'], '{}')
+        expect(described_class.config_path).to eq(paths['LEGACY_CONFIG_FILE'])
+
+        File.write(paths['CONFIG_FILE'], '{}')
+        expect(described_class.config_path).to eq(paths['CONFIG_FILE'])
+      end
+    end
   end
 end

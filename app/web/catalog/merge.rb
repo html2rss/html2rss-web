@@ -24,7 +24,8 @@ module Html2rss
 
           # @return [Array<Html2rss::Web::Catalog::Entry>]
           def local_entries
-            LocalConfig.feeds.filter_map do |feed_name, feed_config|
+            # The feeds: key wins a name clash with the local feeds directory (see LocalConfig.find).
+            LocalFeeds.configs.merge(LocalConfig.feeds.transform_keys(&:to_s)).filter_map do |feed_name, feed_config|
               hash = build_local_hash(feed_name, feed_config)
               next unless hash
 

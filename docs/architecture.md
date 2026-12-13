@@ -38,7 +38,7 @@ flowchart TD
 Requests enter via `Falcon`, dispatch through `config.ru` and `app.rb`, and are routed to `app/web/routes/`.
 
 - **Static feed pages (`/<feed_name>`)**: Routed by `app/web/routes/feed_pages.rb` and resolved as `target_kind: :static`.
-  - Source: static config in `config/feeds.yml` (via `LocalConfig.find`).
+  - Source: the `feeds:` key of `config/config.yml` (legacy `config/feeds.yml`), then the local feeds directory, then embedded configs (via `LocalConfig.find`).
   - Auth boundary: no feed token required on this route.
   - Failure mode: unknown feed names fail at static config lookup.
 - **Token-backed feed reads (`/api/v1/feeds/:token`)**: Routed by `app/web/routes/api_v1/feed_routes.rb` and resolved as `target_kind: :token`.
@@ -50,7 +50,7 @@ Requests enter via `Falcon`, dispatch through `config.ru` and `app.rb`, and are 
 
 The `Html2rss::Web::Feeds::SourceResolver` determines where feed configuration comes from based on route target:
 
-- **Static (`target_kind: :static`)**: Pre-defined in `config/feeds.yml`.
+- **Static (`target_kind: :static`)**: Pre-defined under `feeds:` in `config/config.yml` or as files in the local feeds directory (`HTML2RSS_FEEDS_DIR`); `feeds:` wins a name clash.
 - **Token (`target_kind: :token`)**: Generated from validated feed token payload + AutoSource globals.
 
 ### 3. Fetching & Rendering

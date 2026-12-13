@@ -343,7 +343,7 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
         expect { resolve_signed(selectors: { items: { selector: '' } }) }
           .to raise_error(Html2rss::Web::BadRequestError)
         expect { resolve_signed(options: { channel: { time_zone: 'Mars/Olympus' } }) }
-          .to raise_error(Html2rss::Web::BadRequestError, 'Invalid time_zone')
+          .to raise_error(Html2rss::Web::BadRequestError, /time_zone/)
         expect { resolve_signed(selectors:, options: { auto_source: { cleanup: { keep_sponsored: true } } }) }
           .to raise_error(Html2rss::Web::BadRequestError, 'auto_source options require automatic extraction')
       end

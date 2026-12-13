@@ -29,8 +29,12 @@ module Html2rss
       FEED_EXTENSION_PATTERN = /\.(json|rss|xml)\z/
       EMBEDDED_FEED_NAME_PATTERN = %r{\A[^/]+/.+\z}
 
-      # Path to local feed configuration file.
-      CONFIG_FILE = 'config/feeds.yml'
+      # Path to the operator's app configuration file.
+      CONFIG_FILE = 'config/config.yml'
+      # Former name of {CONFIG_FILE}, still read when {CONFIG_FILE} is absent.
+      LEGACY_CONFIG_FILE = 'config/feeds.yml'
+      # Defaults shipped in the image, read when the operator provides neither file.
+      DEFAULT_CONFIG_FILE = 'config/defaults.yml'
 
       class << self
         ##
@@ -38,7 +42,8 @@ module Html2rss
         # @return [Hash<Symbol, Any>]
         def find(name)
           normalized_name = normalize_name(name)
-          config_hash = local_feed_config(normalized_name) || embedded_feed_config(normalized_name)
+          config_hash = local_feed_config(normalized_name) || LocalFeeds.find(normalized_name) ||
+                        embedded_feed_config(normalized_name)
           raise NotFound, "Did not find local feed config at '#{normalized_name}'" unless config_hash
 
           config_hash
@@ -49,6 +54,10 @@ module Html2rss
         def feeds
           snapshot.feeds.transform_values { |feed| ConfigSnapshot.deep_dup(feed.raw) }
         end
+
+        ##
+        # @return [String] the first existing of {CONFIG_FILE}, {LEGACY_CONFIG_FILE}, {DEFAULT_CONFIG_FILE}
+        def config_path = [CONFIG_FILE, LEGACY_CONFIG_FILE, DEFAULT_CONFIG_FILE].find { File.file?(it) } || CONFIG_FILE
 
         ##
         # @return [Hash<Symbol, Any>]
@@ -67,9 +76,10 @@ module Html2rss
         # state. Health checks use this path so config drift shows up without
         # forcing live request handlers onto a reload path.
         #
+        # @param path [String] defaults to {config_path}
         # @return [Hash<Symbol, Any>]
-        def load_yaml
-          template = File.read(CONFIG_FILE)
+        def load_yaml(path = config_path)
+          template = File.read(path)
           YAML.safe_load(ERB.new(template, trim_mode: '-').result, symbolize_names: true).freeze
         rescue Errno::ENOENT => error
           raise NotFound, "Configuration file not found: #{error}"

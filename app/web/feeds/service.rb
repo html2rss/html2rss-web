@@ -96,7 +96,7 @@ module Html2rss
             return channel_title unless channel_title.to_s.empty?
 
             Url.for_channel(resolved_source.url)&.channel_titleized || resolved_source.url.to_s
-          rescue Url::InvalidUrlError
+          rescue Html2rss::InvalidUrl
             resolved_source.url
           end
         end

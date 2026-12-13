@@ -31,13 +31,14 @@ services:
       BOTASAURUS_SCRAPE_TIMEOUT_SECONDS: 45
       BOTASAURUS_SCRAPE_WORK_TIMEOUT_SECONDS: 30
       BOTASAURUS_SCRAPER_URL: http://botasaurus:4010
-    # Trial runs use the image's bundled config/feeds.yml.
-    # To mount custom curated YAML feeds (advanced escape hatch):
-    # volumes:
-    #   - type: bind
-    #     source: ./config/feeds.yml
-    #     target: /app/config/feeds.yml
-    #     read_only: true
+    # Feeds added with `registry add` live in this volume and survive upgrades.
+    # Settings (accounts, headers, stylesheets): uncomment to mount your own config.yml.
+    volumes:
+      - feeds:/app/data/feeds
+      # - type: bind
+      #   source: ./config.yml
+      #   target: /app/config/config.yml
+      #   read_only: true
 
   botasaurus:
     image: html2rss/botasaurus-scrape-api:latest
@@ -51,3 +52,6 @@ services:
       SCRAPE_WORK_TIMEOUT_SECONDS: 30
     ports:
       - "127.0.0.1:4010:4010"
+
+volumes:
+  feeds:

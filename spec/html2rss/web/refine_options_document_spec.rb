@@ -85,7 +85,7 @@ RSpec.describe Html2rss::Web::RefineOptionsDocument do
     end
 
     it 'rejects unknown time zones and accepts a null one', :aggregate_failures do
-      expect(rejection({ 'channel' => { 'time_zone' => 'Mars/Olympus' } })).to eq('Invalid time_zone')
+      expect(rejection({ 'channel' => { 'time_zone' => 'Mars/Olympus' } })).to include('time_zone')
       expect(described_class.parse({ 'channel' => { 'time_zone' => nil } })).to eq(channel: { time_zone: nil })
     end
   end

@@ -15,6 +15,15 @@ module Html2rss
 
         # @return [void]
         def reset_logger!
+          @logger = @output = nil
+        end
+
+        # Sends log lines to +io+ instead of stdout (the CLI keeps stdout for its own output).
+        #
+        # @param io [IO]
+        # @return [void]
+        def log_to(io)
+          @output = io
           @logger = nil
         end
         # rubocop:enable ThreadSafety/ClassInstanceVariable
@@ -68,8 +77,9 @@ module Html2rss
         def build_logger
           # Falcon workers inherit a block-buffered $stdout when attached to a Docker
           # pipe; sync forces each JSON line to flush immediately for OpenObserve.
-          $stdout.sync = true
-          Logger.new($stdout).tap do |log|
+          output = @output || $stdout # rubocop:disable ThreadSafety/ClassInstanceVariable
+          output.sync = true
+          Logger.new(output).tap do |log|
             log.formatter = method(:format_entry)
           end
         end

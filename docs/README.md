@@ -26,7 +26,7 @@ Welcome! This is the canonical source of truth for contributing to `html2rss-web
 
 - **Runtime behavior**: Application code plus tests.
 - **HTTP contract**: Request specs plus generated OpenAPI.
-- **Config catalog API**: `GET /api/v1/configs` — embedded data from `Html2rss::Configs::Catalog`, merged with local `feeds.yml` entries that include `directory.title`. Disabled when `CONFIG_CATALOG_ENABLED=false` (`404`, `catalog_disabled`). CORS is enabled on this route only.
+- **Config catalog API**: `GET /api/v1/configs` — embedded data from `Html2rss::Configs::Catalog`, merged with local feeds (the `feeds:` key and the local feeds directory) that include `directory.title`. Disabled when `CONFIG_CATALOG_ENABLED=false` (`404`, `catalog_disabled`). CORS is enabled on this route only.
 - **This file**: Contributor conventions and current project rules.
 
 ---
@@ -201,6 +201,7 @@ Managed flags and environment keys:
 | `build_tag`                       | `BUILD_TAG`                       | string         | `unknown` outside production             |
 | `git_sha`                         | `GIT_SHA`                         | string         | `unknown` outside production             |
 | `sentry_dsn`                      | `SENTRY_DSN`                      | string         | `nil`                                    |
+| (not a flag)                      | `HTML2RSS_FEEDS_DIR`              | path           | `data/feeds`                             |
 
 Rules:
 
@@ -210,6 +211,7 @@ Rules:
 - `BUILD_TAG` and `GIT_SHA` are required in production so startup logs can identify the deployed build.
 - `HEALTH_CHECK_TOKEN` is the credential for private `/api/v1/health`. A blank value and `CHANGE_ME_HEALTH_CHECK_TOKEN` are rejected.
 - In production with auto source enabled, boot fails when any configured account token is a placeholder (`CHANGE_ME…`); set a real token or remove the account.
+- `HTML2RSS_FEEDS_DIR` is the local feeds directory (`<dir>/configs/**/*.yml`, written by `html2rss-web registry add`). `app/web/config/local_feeds.rb` is its only reader and re-reads on change. See README "Custom feeds".
 - Add or change flags in code, tests, and this table together.
 
 ---

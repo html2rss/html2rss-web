@@ -70,20 +70,42 @@ TLS_CERTIFICATE_PATH=/path/to/fullchain.pem
 TLS_KEY_PATH=/path/to/privkey.pem
 ```
 
-## Custom feeds (escape hatch)
+## Custom feeds
 
-When auto-source is not enough, mount a YAML feeds file:
+A custom feed is one YAML file in the local feeds directory (`HTML2RSS_FEEDS_DIR`, default `/app/data/feeds` in the image, a named volume in `docker-compose.yml`). It is served at `/<registry.id>.rss` without a restart. Feeds under the `feeds:` key of the config file keep working.
 
-```yaml
-# In docker-compose.yml:
-volumes:
-  - type: bind
-    source: ./config/feeds.yml
-    target: /app/config/feeds.yml
-    read_only: true
+```bash
+# Add an MCP `capture` result (or any feed YAML) from the host, then check:
+docker compose exec -T html2rss-web bin/html2rss-web registry add - < feed.yml
+docker compose exec html2rss-web bin/html2rss-web registry status
 ```
 
-See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/).
+- `registry add` validates the feed first. An invalid feed is rejected with a message and nothing is written. Without `registry.id`, the id is derived from the channel URL (or the file name) and printed. An id that already exists is refused; pass `--force` to replace it.
+- Files you place in `<dir>/configs/*.yml` yourself are served too and need `registry.id`. One invalid file is logged and listed by `registry status`; every other feed keeps serving.
+- A feed with `directory.title` is listed in the public catalog (`GET /api/v1/configs`, off with `CONFIG_CATALOG_ENABLED=false`). A feed without it is still served at `/<id>.rss`, only unlisted.
+- On a name clash, the `feeds:` entry wins over the directory feed. `registry status` lists shadowed names.
+
+If you run your own Compose file, add the feeds volume to the service before `registry add`, or the feeds vanish with the container: `feeds:/app/data/feeds` (declare `feeds:` under top-level `volumes:`), or a bind mount of a host directory at `/app/data/feeds`.
+
+See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/) for the YAML format.
+
+### Migrating `feeds:` and `feeds.yml`
+
+The app settings file is now `config/config.yml`. `config/feeds.yml` is still read when `config.yml` is absent, and boot logs a warning for it and for a non-empty `feeds:` key. Nothing breaks if you do nothing. To move over and keep every feed URL, in this order:
+
+```bash
+# 1. Preview, then move the feeds: entries into the feeds directory; old URLs keep working as aliases.
+docker compose exec html2rss-web bin/html2rss-web registry import-feeds-yml
+docker compose exec html2rss-web bin/html2rss-web registry import-feeds-yml --apply
+```
+
+2. Rename the host file to `config.yml` (accounts, headers and stylesheets stay in it) and, if you bind-mount it, change the mount's source and target to `config/config.yml` / `/app/config/config.yml`.
+3. Recreate the container: `docker compose up -d --force-recreate html2rss-web`.
+4. Remove the imported entries from `feeds:`; keep the skipped ones.
+
+The import reads the file as plain text and never evaluates ERB. A feed is skipped, and stays in `feeds:` where it keeps working, when it contains ERB tags (`<%`) or when its key cannot be kept as a `registry.aliases` entry (it would stop resolving at its old URL). The preview and `--apply` name every skipped feed. `--apply` writes all other feeds or none: an invalid feed, or an id that already exists without `--force`, aborts the import. `--apply` also refuses unless the feeds directory is a volume or bind mount (feeds would vanish when the container is recreated); `--ephemeral` overrides that for tests and development. A later 1.x release imports remaining `feeds:` entries on boot and ignores the key.
+
+Upgrade note: the bundled `example` feed was removed, so `/example.rss` now returns 404.
 
 ## Development (Docker)
 

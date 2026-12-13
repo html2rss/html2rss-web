@@ -10,6 +10,7 @@
 .yardoc/
 bin/
 !bin/docker-healthcheck
+!bin/html2rss-web
 coverage/
 docs/
 Dockerfile

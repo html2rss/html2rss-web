@@ -36,7 +36,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
 
   def extraction_empty_api_error_response
     response, body = respond_with(
-      error: Html2rss::NoFeedItemsExtracted.new(attempts: []),
+      error: Html2rss::NoItemsError.new(attempts: []),
       path: '/api/v1/feeds',
       target: Html2rss::Web::RequestTarget::API
     )
@@ -341,7 +341,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
 
     it 'does not report classified non-500 faults to Sentry' do
       allow(Html2rss::Web::RuntimeEnv).to receive(:sentry_enabled?).and_return(true)
-      respond_with(error: Html2rss::NoFeedItemsExtracted.new(attempts: []), path: '/x')
+      respond_with(error: Html2rss::NoItemsError.new(attempts: []), path: '/x')
 
       expect(Sentry).not_to have_received(:capture_exception)
     end

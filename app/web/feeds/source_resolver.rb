@@ -30,7 +30,10 @@ module Html2rss
           # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           def resolve_static(feed_request)
             config = LocalConfig.find(feed_request.feed_name)
-            build_static_source(feed_request.with(params: declared_params(config, feed_request.params)), config)
+            # An alias and its registry.id are one feed: they share the cache entry and the catalog last_result.
+            name = config.dig(:registry, :id) || feed_request.feed_name
+            params = declared_params(config, feed_request.params)
+            build_static_source(feed_request.with(feed_name: name, params:), config)
           rescue LocalConfig::NotFound
             raise NotFoundError
           end

@@ -1,0 +1,9 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'bundler/setup'
+require 'html2rss'
+require_relative '../app/web/boot'
+
+Html2rss::Web::Boot.setup!
+exit Html2rss::Web::CLI.run(ARGV)
