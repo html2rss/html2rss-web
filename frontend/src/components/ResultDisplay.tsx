@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AppViewModel } from '../feed';
 import { COPY } from '../journey/copy';
+import { REFINE_ENTRY_ID } from '../refine';
 import { DominantField } from './DominantField';
 import { PreviewItem } from './PreviewItem';
 
@@ -106,7 +107,7 @@ export function ResultDisplay({
           </a>
         )}
         {onRefine && (
-          <button type="button" class="btn btn--quiet btn--linkish" onClick={onRefine}>
+          <button id={REFINE_ENTRY_ID} type="button" class="btn btn--quiet btn--linkish" onClick={onRefine}>
             {COPY.refineEntry}
           </button>
         )}

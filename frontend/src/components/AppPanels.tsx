@@ -8,6 +8,7 @@ import type { CatalogEntry } from '../catalog';
 import { catalogFeedHref, findCatalogEntries } from '../catalog';
 import type { AppViewModel } from '../feed';
 import { COPY } from '../journey/copy';
+import { REFINE_ENTRY_ID } from '../refine';
 
 export interface FeedFormData {
   url: string;
@@ -385,7 +386,7 @@ function ActionFeedback({
                   </button>
                 )}
                 {onRefine && (
-                  <button type="button" class="btn btn--ghost" onClick={onRefine}>
+                  <button id={REFINE_ENTRY_ID} type="button" class="btn btn--ghost" onClick={onRefine}>
                     {COPY.refineEntryEmpty}
                   </button>
                 )}

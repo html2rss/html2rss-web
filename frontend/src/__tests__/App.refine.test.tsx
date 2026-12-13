@@ -5,7 +5,6 @@ import { http, HttpResponse } from 'msw';
 import type { FeedCreationError } from '../api/contracts';
 import { App } from '../components/App';
 import { COPY } from '../journey/copy';
-import { forgetSuggestions } from '../refine/useRefine';
 import { server } from './mocks/server';
 
 vi.mock('../session/accessToken', () => ({
@@ -54,7 +53,6 @@ const emptyExtraction: FeedCreationError = {
 };
 
 function stubRefineApi(suggestedUrls: unknown[] = []) {
-  forgetSuggestions();
   server.use(
     http.get('/api/v1/strategies', () =>
       HttpResponse.json({ success: true, data: { strategies: [] }, meta: { total: 0 } })
@@ -200,6 +198,18 @@ describe('App Refine entry points', () => {
 
     expect(await screen.findByRole('heading', { name: COPY.refineTitle })).toBeInTheDocument();
     await waitFor(() => expect(suggestedUrls).toEqual([PAGE]));
+  });
+
+  it('returns focus to the empty-extraction Customize control on Back', async () => {
+    setup();
+    stubRefineApi();
+    await renderEmptyExtraction();
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.refineEntryEmpty }));
+    fireEvent.click(await screen.findByRole('button', { name: COPY.back }));
+
+    const entry = await screen.findByRole('button', { name: COPY.refineEntryEmpty });
+    await waitFor(() => expect(entry).toHaveFocus());
   });
 
   it('does not offer Refine after an empty extraction to guests', async () => {
