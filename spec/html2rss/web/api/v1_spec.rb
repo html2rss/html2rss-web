@@ -161,7 +161,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     summary: 'API metadata',
     operation_id: 'getApiMetadata',
     tags: ['Root'],
-    security: [{}]
+    security: [{}, { 'BearerAuth' => [] }]
   } do
     it 'returns API information', :aggregate_failures do
       get '/api/v1'

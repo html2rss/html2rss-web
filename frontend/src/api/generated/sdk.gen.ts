@@ -23,7 +23,11 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  *
  * API metadata
  */
-export const getApiMetadata = <ThrowOnError extends boolean = false>(options: Options<GetApiMetadataData, ThrowOnError>): RequestResult<GetApiMetadataResponses, unknown, ThrowOnError> => (options.client ?? client).get<GetApiMetadataResponses, unknown, ThrowOnError>({ url: '/', ...options });
+export const getApiMetadata = <ThrowOnError extends boolean = false>(options?: Options<GetApiMetadataData, ThrowOnError>): RequestResult<GetApiMetadataResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetApiMetadataResponses, unknown, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/',
+    ...options
+});
 
 /**
  * Config catalog

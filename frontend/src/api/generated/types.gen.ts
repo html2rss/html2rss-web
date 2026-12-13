@@ -6,9 +6,6 @@ export type ClientOptions = {
 
 export type GetApiMetadataData = {
     body?: never;
-    headers: {
-        Authorization: string;
-    };
     path?: never;
     query?: never;
     url: '/';

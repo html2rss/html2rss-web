@@ -20,12 +20,6 @@ paths:
     get:
       description: API metadata
       operationId: getApiMetadata
-      parameters:
-      - in: header
-        name: Authorization
-        required: true
-        schema:
-          type: string
       responses:
         '200':
           content:
@@ -95,6 +89,7 @@ paths:
           description: returns catalog pointer metadata
       security:
       - {}
+      - BearerAuth: []
       summary: API metadata
       tags:
       - Root

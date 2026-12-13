@@ -273,6 +273,13 @@ if ENV['OPENAPI']
         end
 
         if normalized == '/' && verb == 'get'
+          # The token is optional here (security allows anonymous), so the recorded header is not a required parameter.
+          normalized_paths[normalized][verb]['parameters']&.reject! do |parameter|
+            parameter['in'] == 'header' && parameter['name'] == 'Authorization'
+          end
+          if normalized_paths[normalized][verb]['parameters'] == []
+            normalized_paths[normalized][verb].delete('parameters')
+          end
           # Guests never see refine, so the recorded guest examples drop it; it is optional, never required.
           normalized_paths[normalized][verb]
             .dig('responses', '200', 'content', 'application/json', 'schema', 'properties', 'data', 'properties',
