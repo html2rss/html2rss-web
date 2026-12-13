@@ -185,7 +185,7 @@ if ENV['OPENAPI']
       }
     }.freeze
     strategy_property = { 'type' => 'string',
-                          'description' => 'Optional Refine fetch strategy; must be one GET /strategies lists.' }
+                          'description' => 'Optional fetch strategy; must be one GET /strategies lists.' }
     sample_item = object.call({ 'title' => string, 'url' => nullable.call(string),
                                 'published_at' => nullable.call({ 'type' => 'string', 'format' => 'date-time' }) })
     integer = { 'type' => 'integer' }

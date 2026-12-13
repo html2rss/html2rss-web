@@ -20,7 +20,6 @@ module Html2rss
             # @option return [Hash] :meta list metadata.
             # @option return [Integer] :total number of strategies.
             def index(_request)
-              available = PUBLIC_STRATEGIES.select { |name| RequestService.strategy_registered?(name) }
               strategies = available.map do |name|
                 {
                   id: name.to_s,
@@ -31,6 +30,13 @@ module Html2rss
 
               Response.success(data: { strategies: strategies }, meta: { total: strategies.size })
             end
+
+            # @return [Array<Symbol>] the public strategies this instance has registered
+            def available = PUBLIC_STRATEGIES.select { |name| RequestService.strategy_registered?(name) }
+
+            # @param name [String] a client-supplied strategy name
+            # @return [Boolean] whether {.index} publishes it
+            def published?(name) = available.any? { it.to_s == name }
 
             private
 

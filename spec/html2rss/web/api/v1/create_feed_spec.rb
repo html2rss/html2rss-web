@@ -328,14 +328,14 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
 
     describe 'options' do
       let(:options) { { filters: { exclude: [{ field: 'title', contains: 'Ad' }] }, channel: { language: 'de' } } }
-      let(:body) { { url: 'https://example.com/news', name: 'News', strategy: 'faraday', **options } }
+      let(:body) { { url: 'https://example.com/news', name: 'News', strategy: 'default', **options } }
 
       it 'signs the allow-listed top-level options and the strategy when refine is enabled' do
         allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(true)
         described_class.call(request)
 
         expect(Html2rss::Web::FeedToken).to have_received(:generate)
-          .with('alice', 'https://example.com/news', strategy: 'faraday', selectors: nil, options:)
+          .with('alice', 'https://example.com/news', strategy: 'default', selectors: nil, options:)
       end
 
       it 'forbids options while refine is disabled', :aggregate_failures do
@@ -358,32 +358,27 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
 
     describe 'strategy' do
       let(:body) { { url: 'https://example.com/news', strategy: } }
-      let(:strategy) { 'faraday' }
+      let(:strategy) { ' botasaurus ' }
 
-      before { allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(true) }
+      before { allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false) }
 
-      it 'signs a registered strategy' do
+      it 'signs a published strategy without Refine' do
         described_class.call(request)
 
         expect(Html2rss::Web::FeedToken).to have_received(:generate)
-          .with('alice', 'https://example.com/news', strategy: 'faraday', selectors: nil, options: nil)
+          .with('alice', 'https://example.com/news', strategy: 'botasaurus', selectors: nil, options: nil)
       end
 
-      it 'rejects an unregistered strategy before minting', :aggregate_failures do
-        body[:strategy] = 'nope'
+      %w[nope faraday].each do |name|
+        it "rejects #{name}, which GET /strategies does not publish, before minting", :aggregate_failures do
+          body[:strategy] = name
 
-        expect { described_class.call(request) }.to raise_error(Html2rss::Web::BadRequestError, 'Unsupported strategy')
-        expect(Html2rss::Web::FeedToken).not_to have_received(:generate)
+          expect { described_class.call(request) }.to raise_error(Html2rss::Web::BadRequestError, 'Unsupported strategy')
+          expect(Html2rss::Web::FeedToken).not_to have_received(:generate)
+        end
       end
 
-      it 'forbids a strategy while refine is disabled' do
-        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
-
-        expect { described_class.call(request) }.to raise_error(Html2rss::Web::ForbiddenError, 'Refine is disabled')
-      end
-
-      it 'treats a blank strategy as the gem default without consulting the flag', :aggregate_failures do
-        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+      it 'treats a blank strategy as the gem default', :aggregate_failures do
         body[:strategy] = '  '
         described_class.call(request)
 

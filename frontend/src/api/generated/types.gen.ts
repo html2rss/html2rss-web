@@ -198,7 +198,7 @@ export type CreateFeedData = {
             [key: string]: unknown;
         };
         /**
-         * Optional Refine fetch strategy; must be one GET /strategies lists.
+         * Optional fetch strategy; must be one GET /strategies lists.
          */
         strategy?: string;
         url: string;
@@ -503,7 +503,7 @@ export type PreviewRefineFeedData = {
             [key: string]: unknown;
         };
         /**
-         * Optional Refine fetch strategy; must be one GET /strategies lists.
+         * Optional fetch strategy; must be one GET /strategies lists.
          */
         strategy?: string;
         url: string;

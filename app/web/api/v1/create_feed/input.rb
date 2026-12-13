@@ -39,12 +39,14 @@ module Html2rss
                 selectors
               end
 
-              # A fetch strategy chosen in Refine, under the same kill switch, only from core's registered list.
+              # A fetch strategy predates Refine and is not under its kill switch: only the names
+              # GET /strategies publishes are accepted, then resolved by the one strategy gate.
               def validated_strategy(raw)
-                return if raw.to_s.strip.empty?
-                raise ForbiddenError, 'Refine is disabled' unless Flags.refine_enabled?
+                name = raw.to_s.strip
+                return if name.empty?
+                raise BadRequestError, 'Unsupported strategy' unless Strategies.published?(name)
 
-                Feeds::GeneratorInput.strategy_name(raw)
+                Feeds::GeneratorInput.strategy_name(name)
               end
 
               # Refine options sit at the top level, config-shaped, under the same mint-and-render kill switch.

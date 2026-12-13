@@ -35,6 +35,18 @@ RSpec.describe Html2rss::Web::Api::V1::Strategies do
     end
   end
 
+  describe '.published?' do
+    before do
+      allow(Html2rss::RequestService).to receive(:strategy_registered?) { |name| %i[default faraday].include?(name) }
+    end
+
+    it 'accepts only names the listing publishes', :aggregate_failures do
+      expect(described_class.published?('default')).to be(true)
+      expect(described_class.published?('faraday')).to be(false)
+      expect(described_class.published?('botasaurus')).to be(false)
+    end
+  end
+
   describe 'display names' do
     it 'humanizes unknown strategy names', :aggregate_failures do
       expect(described_class.send(:display_name_for, :my_cool_strategy)).to eq('My Cool Strategy')
