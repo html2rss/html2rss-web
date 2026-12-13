@@ -360,9 +360,9 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       let(:body) { { url: 'https://example.com/news', strategy: } }
       let(:strategy) { ' botasaurus ' }
 
-      before { allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false) }
+      before { allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(true) }
 
-      it 'signs a published strategy without Refine' do
+      it 'signs a published strategy with Refine' do
         described_class.call(request)
 
         expect(Html2rss::Web::FeedToken).to have_received(:generate)
@@ -375,6 +375,17 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
 
           expect { described_class.call(request) }.to raise_error(Html2rss::Web::BadRequestError, 'Unsupported strategy')
           expect(Html2rss::Web::FeedToken).not_to have_received(:generate)
+        end
+      end
+
+      %w[nope faraday default].each do |name|
+        it "ignores #{name} while refine is disabled, like create always did", :aggregate_failures do
+          allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+          body[:strategy] = name
+          described_class.call(request)
+
+          expect(Html2rss::Web::FeedToken).to have_received(:generate)
+            .with('alice', 'https://example.com/news', strategy: nil, selectors: nil, options: nil)
         end
       end
 

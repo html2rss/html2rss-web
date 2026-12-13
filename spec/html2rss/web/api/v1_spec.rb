@@ -923,16 +923,24 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         expect(Html2rss::Web::FeedToken.validate(token).options).to eq(options)
       end
 
-      it 'signs a published strategy into the minted token without Refine', :aggregate_failures, openapi: false do
-        post_with_refine('false', strategy: 'botasaurus')
+      it 'signs a published strategy into the minted token with Refine', :aggregate_failures, openapi: false do
+        post_with_refine('true', strategy: 'botasaurus')
 
         expect(last_response.status).to eq(201)
         token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
         expect(Html2rss::Web::FeedToken.validate(token).strategy).to eq('botasaurus')
       end
 
+      it 'ignores the strategy while refine is disabled', :aggregate_failures, openapi: false do
+        post_with_refine('false', strategy: 'default')
+
+        expect(last_response.status).to eq(201)
+        token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
+        expect(Html2rss::Web::FeedToken.validate(token).strategy).to be_nil
+      end
+
       it 'rejects a strategy GET /strategies does not publish', openapi: false do
-        post_with_refine('false', strategy: 'faraday')
+        post_with_refine('true', strategy: 'faraday')
 
         expect(last_response.status).to eq(400)
       end

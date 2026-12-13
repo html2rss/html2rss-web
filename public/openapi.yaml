@@ -429,8 +429,8 @@ paths:
                     config schema.
                   type: object
                 strategy:
-                  description: Optional fetch strategy; must be one GET /strategies
-                    lists.
+                  description: Optional Refine strategy GET /strategies lists; ignored
+                    with Refine off.
                   type: string
                 url:
                   type: string
@@ -1079,8 +1079,8 @@ paths:
                     config schema.
                   type: object
                 strategy:
-                  description: Optional fetch strategy; must be one GET /strategies
-                    lists.
+                  description: Optional Refine strategy GET /strategies lists; ignored
+                    with Refine off.
                   type: string
                 url:
                   type: string

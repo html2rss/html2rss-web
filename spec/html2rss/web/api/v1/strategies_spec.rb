@@ -46,6 +46,14 @@ RSpec.describe Html2rss::Web::Api::V1::Strategies do
       expect(described_class.published?('botasaurus')).to be(false)
     end
 
+    it 'returns a trimmed published name, nil when blank, and rejects others', :aggregate_failures do
+      expect(described_class.published_name(' default ')).to eq('default')
+      expect(described_class.published_name(nil)).to be_nil
+      expect(described_class.published_name('  ')).to be_nil
+      expect { described_class.published_name('faraday') }
+        .to raise_error(Html2rss::Web::BadRequestError, 'Unsupported strategy')
+    end
+
     it 'accepts any one of several published names' do
       allow(Html2rss::RequestService).to receive(:strategy_registered?).and_return(true)
 

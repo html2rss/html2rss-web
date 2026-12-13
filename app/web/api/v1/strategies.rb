@@ -38,6 +38,17 @@ module Html2rss
             # @return [Boolean] whether {.index} publishes it
             def published?(name) = available.any? { it.to_s == name }
 
+            # @param raw [Object] a client-supplied strategy
+            # @return [String, nil] the trimmed published name, or nil when blank
+            # @raise [Html2rss::Web::BadRequestError] when {.index} does not publish it
+            def published_name(raw)
+              name = raw.to_s.strip
+              return if name.empty?
+              raise BadRequestError, 'Unsupported strategy' unless published?(name)
+
+              name
+            end
+
             private
 
             def display_name_for(name)

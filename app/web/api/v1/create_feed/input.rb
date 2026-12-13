@@ -39,14 +39,10 @@ module Html2rss
                 selectors
               end
 
-              # A fetch strategy predates Refine and is not under its kill switch: only the names
-              # GET /strategies publishes are accepted, and those are registered by construction.
+              # A strategy is chosen in Refine. With Refine off, create ignores it as it always did, so the
+              # feed keeps the gem default; with Refine on, only a name GET /strategies publishes is signed.
               def validated_strategy(raw)
-                name = raw.to_s.strip
-                return if name.empty?
-                raise BadRequestError, 'Unsupported strategy' unless Strategies.published?(name)
-
-                name
+                Strategies.published_name(raw) if Flags.refine_enabled?
               end
 
               # Refine options sit at the top level, config-shaped, under the same mint-and-render kill switch.
