@@ -63,4 +63,50 @@ RSpec.describe Html2rss::Web::SelectorsDocument do
       expect(described_class.parse(selectors)).to eq(selectors)
     end
   end
+
+  describe '.assess' do
+    let(:selectors) { { items: { selector: 'article' } } }
+
+    it 'returns the passing report beside the selectors', :aggregate_failures do
+      report, parsed = described_class.assess(JSON.parse(selectors.to_json))
+
+      expect(report).to be_success
+      expect(parsed).to eq(selectors)
+    end
+
+    it 'judges nil and empty selectors as an empty subtree without returning them', :aggregate_failures do
+      allow(Html2rss::Config).to receive(:validate).and_call_original
+
+      [nil, {}].each do |raw|
+        report, parsed = described_class.assess(raw)
+        expect([report.success?, parsed]).to eq([true, nil])
+      end
+      expect(Html2rss::Config).to have_received(:validate).with(hash_including(selectors: {})).twice
+    end
+
+    it 'returns the failing report without selectors', :aggregate_failures do
+      report, parsed = described_class.assess(items: { selector: '' })
+
+      expect(report).not_to be_success
+      expect(parsed).to be_nil
+    end
+
+    it 'keeps non-object and oversized documents a 400', :aggregate_failures do
+      expect do
+        described_class.assess('x')
+      end.to raise_error(Html2rss::Web::BadRequestError, 'selectors must be an object')
+      expect { described_class.assess(items: { selector: 'a' * described_class::MAX_BYTES }) }
+        .to raise_error(Html2rss::Web::BadRequestError, /selectors exceed/)
+    end
+  end
+
+  describe '.parse with absent input' do
+    it 'returns nil for nil and empty selectors without validating', :aggregate_failures do
+      allow(Html2rss::Config).to receive(:validate)
+
+      expect(described_class.parse(nil)).to be_nil
+      expect(described_class.parse({})).to be_nil
+      expect(Html2rss::Config).not_to have_received(:validate)
+    end
+  end
 end

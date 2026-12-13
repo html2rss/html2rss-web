@@ -1,9 +1,6 @@
 # frozen_string_literal: true
 
-require 'timeout'
-require 'net/http'
 require 'async'
-require 'httpx'
 
 module Html2rss
   module Web
@@ -11,27 +8,27 @@ module Html2rss
     # Classifies exception chains into immutable HTTP error decisions and telemetry diagnostics.
     #
     # Acts as the single source of truth for error-to-HTTP mapping across both
-    # XML feed and JSON API endpoints.
+    # XML feed and JSON API endpoints. Core errors are mapped by their {Html2rss::Error#kind};
+    # core translates raw transport errors into that hierarchy, so web lists no transport classes.
     module ErrorClassifier
       QUEUE_OR_BOOT_PHASES = Set['queue', 'boot'].freeze
 
-      # Wall-clock / transport timeouts become {Decisions::GATEWAY_TIMEOUT} (or capacity {Decisions::SERVICE_UNAVAILABLE}).
-      TIMEOUT_ERRORS = [
-        Timeout::Error, Errno::ETIMEDOUT, Async::TimeoutError, HTTPX::TimeoutError
-      ].freeze
-
-      # Non-timeout transport failures become an internal network decision when unclassified.
-      NETWORK_ERRORS = [
-        SocketError, EOFError, Errno::ECONNREFUSED, Errno::EHOSTUNREACH,
-        HTTPX::ConnectionError, HTTPX::TLSError,
-        ::Html2rss::RequestService::ConnectionFailed
-      ].freeze
-
-      # Gem errors raised for invalid user-supplied values (config options, URLs).
-      CLIENT_VALIDATION_ERRORS = [::Html2rss::InvalidOption, ::Html2rss::InvalidUrl].freeze
-
       # NoItemsError surfaces that stay Decisions::EXTRACTION_EMPTY but must not be cached.
       SHELL_EMPTY_CATEGORIES = Set[:app_shell, :high_entropy_surface].freeze
+
+      # Core error kinds whose decision depends on the error; see {Html2rss::ErrorKind}.
+      CORE_KIND_HANDLERS = {
+        empty: :empty_items_decision, timeout: :timeout_decision, config: :input_decision, invalid_url: :input_decision
+      }.freeze
+      # Core error kinds with one fixed decision. Kind +:other+ has none and stays an internal error.
+      # Private-network denial is this instance's own policy, so it reads as a refusal, not a blocking
+      # site; the Botasaurus scraper is this instance's dependency, so its outage is not the target's.
+      CORE_KIND_DECISIONS = {
+        blocked: Decisions::BLOCKED_SURFACE, private_network: Decisions::PRIVATE_NETWORK_DENIED,
+        connection: Decisions::UPSTREAM_UNREACHABLE, scraper_unavailable: Decisions::SCRAPER_UNAVAILABLE,
+        upstream_status: Decisions::UPSTREAM_ERROR, budget: Decisions::FETCH_LIMIT_EXCEEDED,
+        environment: Decisions::SCRAPER_UNCONFIGURED
+      }.freeze
 
       class << self
         # Returns an immutable HTTP decision for any error.
@@ -41,7 +38,7 @@ module Html2rss
         def classify(error)
           case error
           in DecidedError then error.decision
-          else classify_special_error(error) || classify_http_error(error) || classify_unhandled_error(error)
+          else classify_special_error(error) || classify_http_error(error) || Decisions::INTERNAL_SERVER_ERROR
           end
         end
 
@@ -69,57 +66,49 @@ module Html2rss
           in BadRequestError | ForbiddenError then http_decision(error, Decisions::INPUT_META)
           in HealthCheckFailedError then http_decision(error,
                                                        Decisions::INPUT_META.merge(kind: 'server', next_action: 'none'))
-          in HttpError then http_decision(error, Decisions::RETRY_META.merge(kind: transport_kind(error)))
+          in HttpError then http_decision(error, Decisions::RETRY_META.merge(kind: 'server'))
           else nil
           end
         end
 
+        # The first core error on the cause chain decides by its kind; Async timeouts are web's own.
+        #
         # @param error [Exception]
         # @return [Decision, nil]
         def classify_special_error(error)
           chain = error_chain(error)
-          if (no_items = chain.grep(NoItemsError).first)
-            return empty_items_decision(no_items)
-          end
-          return Decisions::BLOCKED_SURFACE if chain.any?(RequestService::BlockedSurfaceDetected)
-          return Decisions::SCRAPER_UNAVAILABLE if chain.any?(RequestService::BotasaurusConnectionFailed)
-          return Decisions::PRIVATE_NETWORK_DENIED if chain.any?(RequestService::PrivateNetworkDenied)
+          core = chain.grep(::Html2rss::Error).first
+          return core_decision(core) if core
 
-          client_validation_decision(chain) || timeout_decision(chain)
+          Decisions::GATEWAY_TIMEOUT if chain.any?(Async::TimeoutError)
         end
 
-        # Gem rejections of caller-supplied values pass the gem message through as a 400.
-        #
-        # @param chain [Array<Exception>]
-        # @return [Decision, nil]
-        def client_validation_decision(chain)
-          invalid = chain.find { |err| kind_of_any?(err, CLIENT_VALIDATION_ERRORS) }
-          Decision.of(400, 'BAD_REQUEST', invalid.message, **Decisions::INPUT_META) if invalid
+        # @param error [Html2rss::Error]
+        # @return [Decision, nil] nil for kind +:other+, which stays an internal error
+        def core_decision(error)
+          kind = error.kind
+          handler = CORE_KIND_HANDLERS[kind]
+          handler ? send(handler, error) : CORE_KIND_DECISIONS[kind]
         end
 
-        # @param no_items [Html2rss::NoItemsError]
+        # @param error [Html2rss::ConfigError]
+        # @return [Decision] a 400 carrying core's message
+        def input_decision(error) = Decision.of(400, 'BAD_REQUEST', error.message, **Decisions::INPUT_META)
+
+        # @param error [Html2rss::NoItemsError]
         # @return [Decision]
-        def empty_items_decision(no_items)
-          case no_items.surface_category
+        def empty_items_decision(error)
+          case error.surface_category
           when :blocked_surface then Decisions::BLOCKED_SURFACE
           when SHELL_EMPTY_CATEGORIES then Decisions::EXTRACTION_EMPTY_UNCACHEABLE
           else Decisions::EXTRACTION_EMPTY
           end
         end
 
-        # @param chain [Array<Exception>]
-        # @return [Decision, nil]
-        def timeout_decision(chain)
-          timed_out = chain.grep(RequestService::RequestTimedOut).first
-          return Decisions::SERVICE_UNAVAILABLE if timed_out && QUEUE_OR_BOOT_PHASES.include?(timed_out.timeout_phase)
-
-          Decisions::GATEWAY_TIMEOUT if timed_out || chain.any? { kind_of_any?(it, TIMEOUT_ERRORS) }
-        end
-
-        # @param error [Exception]
+        # @param error [Html2rss::FetchError]
         # @return [Decision]
-        def classify_unhandled_error(error)
-          network_error?(error) ? Decisions::INTERNAL_NETWORK_ERROR : Decisions::INTERNAL_SERVER_ERROR
+        def timeout_decision(error)
+          QUEUE_OR_BOOT_PHASES.include?(error.timeout_phase) ? Decisions::SERVICE_UNAVAILABLE : Decisions::GATEWAY_TIMEOUT
         end
 
         # @param error [HttpError]
@@ -130,21 +119,6 @@ module Html2rss
           message = error.class::DEFAULT_MESSAGE if message.empty? || message == error.class.name
           Decision.of(error.status, error.code, message, **meta)
         end
-
-        # @param error [Exception]
-        # @return [String]
-        def transport_kind(error) = network_error?(error) ? 'network' : 'server'
-
-        # @param error [Exception]
-        # @return [Boolean]
-        def network_error?(error)
-          error_chain(error).any? { kind_of_any?(it, NETWORK_ERRORS) }
-        end
-
-        # @param error [Exception]
-        # @param classes [Array<Class>]
-        # @return [Boolean]
-        def kind_of_any?(error, classes) = classes.any? { error.is_a?(it) }
       end
     end
   end

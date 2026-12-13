@@ -21,7 +21,7 @@ module Html2rss
         # @param report [Html2rss::Config::ValidationReport]
         def initialize(report)
           @report = report
-          super(report.to_s)
+          super
         end
       end
 
@@ -37,16 +37,44 @@ module Html2rss
         # @return [Hash{Symbol=>Object}, nil] validated selectors, nil when absent
         # @raise [Html2rss::Web::BadRequestError] when not an object, too large, or schema-invalid
         def parse(raw)
-          return if raw.nil? || raw == {}
-          raise BadRequestError, 'selectors must be an object' unless raw.is_a?(Hash)
+          return if absent?(raw)
 
-          selectors = Html2rss::HashUtil.deep_symbolize_keys(raw, context: 'selectors')
-          enforce_size!(selectors)
-          validate!(selectors)
+          report, selectors = assess(raw)
+          raise SchemaInvalid, report unless report.success?
+
           selectors
         end
 
+        ##
+        # Runs the one schema validation and returns its report, so callers can render a failure
+        # as an outcome instead of an error.
+        #
+        # @param raw [Object] client selectors; nil or empty is judged as an empty selectors subtree
+        # @return [Array(Html2rss::Config::ValidationReport, Hash{Symbol=>Object}, nil)] the gem report, and the
+        #   selectors when they passed and are not empty
+        # @raise [Html2rss::Web::BadRequestError] when not an object or too large
+        def assess(raw)
+          selectors = absent?(raw) ? {} : normalize(raw)
+          report = Config.validate({ channel: { url: VALIDATION_CHANNEL_URL }, selectors: })
+          [report, (selectors if report.success? && !selectors.empty?)]
+        end
+
         private
+
+        # @param raw [Object]
+        # @return [Boolean]
+        def absent?(raw)
+          raw.nil? || raw == {}
+        end
+
+        # @param raw [Object]
+        # @return [Hash{Symbol=>Object}]
+        # @raise [Html2rss::Web::BadRequestError] when not an object or too large
+        def normalize(raw)
+          raise BadRequestError, 'selectors must be an object' unless raw.instance_of?(Hash)
+
+          HashUtil.deep_symbolize_keys(raw).tap { enforce_size!(it) }
+        end
 
         # @param selectors [Hash{Symbol=>Object}]
         # @return [void]
@@ -54,14 +82,6 @@ module Html2rss
           return if JSON.generate(selectors).bytesize <= MAX_BYTES
 
           raise BadRequestError, "selectors exceed #{MAX_BYTES} bytes"
-        end
-
-        # @param selectors [Hash{Symbol=>Object}]
-        # @return [void]
-        # @raise [SchemaInvalid]
-        def validate!(selectors)
-          report = Html2rss::Config.validate({ channel: { url: VALIDATION_CHANNEL_URL }, selectors: })
-          raise SchemaInvalid, report unless report.success?
         end
       end
     end

@@ -234,7 +234,7 @@ Stdout is one JSON object per line. Operators join app lines to proxy access log
 | `details.cache` | `hit` or `miss` on `feed.render` |
 | `duration_ms` | Whole-millisecond request age at emit time |
 | `request_id` | Correlation id; same value as `X-Request-Id` |
-| `route_group` | `health`, `catalog`, `feed_create`, `feed_render`, or `static` |
+| `route_group` | `health`, `catalog`, `feed_create`, `refine`, `feed_render`, or `static` |
 
 ### Sentry DSN separation
 
@@ -272,6 +272,10 @@ Start from the newest `feed.create`, `feed.render`, and `request.error` lines. F
 2. **Correlate** — copy `request_id` / `X-Request-Id` across web logs, proxy access logs, and scraper logs.
 3. **Decision tree**
    - `SCRAPER_UNAVAILABLE` → scraper down or unreachable
+   - `SCRAPER_UNCONFIGURED` → this instance lacks a fetch dependency (for example `BOTASAURUS_SCRAPER_URL`)
+   - `UPSTREAM_UNREACHABLE` → the target site could not be reached (retryable)
+   - `UPSTREAM_ERROR` → the target site answered with a status or body that cannot become a feed
+   - `FETCH_LIMIT_EXCEEDED` → the page exceeds the size, redirect or request budget
    - `SERVICE_UNAVAILABLE` with queue/boot timeout wording in `details.error_message` → our capacity or Chromium boot, not the target site
    - `BLOCKED_SURFACE` → site blocked automation (product signal; cached for feed TTL with `details.cacheable=true` to avoid hammering challenge pages)
    - `EXTRACTION_EMPTY` → selectors/config (product signal)

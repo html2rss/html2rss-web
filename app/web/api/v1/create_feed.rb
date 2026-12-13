@@ -47,14 +47,24 @@ module Html2rss
             def create_feed(params, account)
               raise AutoSourceDisabledError unless Flags.auto_source_enabled?
 
-              feed_token = FeedToken.generate(account.fetch(:username), params.url,
-                                              selectors: params.selectors, options: params.options)
-              raise InternalServerError, 'Failed to create feed' unless feed_token
-
+              feed_token = mint_token(params, account)
               result = Feeds::Service.call(resolved_source_for(feed_token))
               ensure_extractable!(result)
               name = resolve_feed_name(params.name, result, params.url)
               FeedMetadata.build(account:, name:, url: params.url, feed_token:)
+            end
+
+            # Signs the validated Refine claims (strategy, selectors, options) beside the URL.
+            #
+            # @param params [Html2rss::Web::Api::V1::FeedMetadata::CreateParams]
+            # @param account [Hash]
+            # @return [String]
+            # @raise [Html2rss::Web::InternalServerError] when no token could be minted
+            def mint_token(params, account)
+              FeedToken.generate(account.fetch(:username), params.url, strategy: params.strategy,
+                                                                       selectors: params.selectors,
+                                                                       options: params.options) or
+                raise InternalServerError, 'Failed to create feed'
             end
 
             # @param requested_name [String, nil]

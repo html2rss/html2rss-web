@@ -6,9 +6,8 @@ if ENV['OPENAPI']
   RSpec::OpenAPI.path = 'public/openapi.yaml'
   RSpec::OpenAPI.title = 'html2rss-web API'
   RSpec::OpenAPI.application_version = Html2rss::Web::VERSION
-  # Spectral `oas3-schema` validates OAS 3.0; pin so nullables use `nullable: true`
-  # instead of OAS 3.1+ `type: [..., null]` unions.
-  RSpec::OpenAPI.openapi_version = '3.0.3'
+  # 3.1 aligns with JSON Schema 2020-12; nullables become `type: [..., null]` unions.
+  RSpec::OpenAPI.openapi_version = '3.1.0'
   RSpec::OpenAPI.enable_example = false
   RSpec::OpenAPI.enable_example_summary = false
   RSpec::OpenAPI.example_types = [:request]
@@ -141,6 +140,125 @@ if ENV['OPENAPI']
       }.merge(token_feed_empty_examples.fetch('text/plain'))
     }.freeze
 
+    string = { 'type' => 'string' }
+    nullable = ->(schema) { { 'anyOf' => [schema, { 'type' => 'null' }] } }
+    object = lambda do |properties, required: properties.keys|
+      { 'type' => 'object', 'properties' => properties, 'required' => required.map(&:to_s) }
+    end
+    list = ->(item) { { 'type' => 'array', 'items' => item } }
+    envelope = ->(data) { object.call({ 'success' => { 'type' => 'boolean' }, 'data' => data }) }
+    selector_entry = object.call({ 'selector' => string, 'sample' => string, 'enhance' => { 'type' => 'boolean' } },
+                                 required: %w[selector])
+    issue = object.call({ 'path' => list.call(string), 'code' => string, 'message' => string,
+                          'expected' => {}, 'actual' => {} }, required: %w[path code message])
+    selectors_ref = { 'type' => 'object', 'additionalProperties' => true,
+                      'description' => 'Selectors document, validated against the html2rss config schema.' }
+    # Top-level refine options shared by feed creation and preview, see RefineOptionsDocument.
+    refine_option_properties = {
+      'filters' => {
+        'type' => 'object', 'additionalProperties' => false,
+        'description' => 'Optional refine item filters.',
+        'properties' => {
+          'exclude' => {
+            'type' => 'array',
+            'items' => {
+              'type' => 'object', 'additionalProperties' => false, 'required' => %w[field contains],
+              'properties' => { 'field' => { 'type' => 'string', 'enum' => %w[title url] },
+                                'contains' => { 'type' => 'string', 'minLength' => 1 } }
+            }
+          }
+        }
+      },
+      'auto_source' => {
+        'type' => 'object', 'additionalProperties' => false,
+        'description' => 'Optional refine auto-source options; rejected together with selectors.',
+        'properties' => {
+          'cleanup' => { 'type' => 'object', 'additionalProperties' => false,
+                         'properties' => { 'keep_sponsored' => { 'type' => 'boolean' } } }
+        }
+      },
+      'channel' => {
+        'type' => 'object', 'additionalProperties' => false,
+        'description' => 'Optional refine channel options; the channel URL stays bound to url.',
+        'properties' => { 'language' => nullable.call(string),
+                          'time_zone' => nullable.call(string).merge('description' => 'IANA time zone.') }
+      }
+    }.freeze
+    strategy_property = { 'type' => 'string',
+                          'description' => 'Optional Refine strategy GET /strategies lists; ignored with Refine off.' }
+    preview_strategy = { 'type' => 'string',
+                         'description' => 'Optional strategy GET /strategies lists; blank uses the gem default.' }
+    sample_item = object.call({ 'title' => string, 'url' => nullable.call(string),
+                                'published_at' => nullable.call({ 'type' => 'string', 'format' => 'date-time' }) })
+    integer = { 'type' => 'integer' }
+    metrics = {
+      'type' => 'object', 'additionalProperties' => true,
+      'properties' => {
+        'item_count' => integer,
+        'excluded_items' => integer.merge('description' => 'Items the signed filters dropped; present only when > 0.'),
+        'enhance_gains' => object.call({ 'items_probed' => integer,
+                                         'keys_added' => { 'type' => 'object', 'additionalProperties' => integer },
+                                         'descriptions_added' => integer, 'no_op' => { 'type' => 'boolean' } })
+      }
+    }
+    outline_entry = object.call({ 'selector' => string, 'count' => integer, 'sample' => string, 'href' => string },
+                                required: %w[selector count sample])
+    dom_outline = list.call(outline_entry).merge(
+      'description' => 'Repeated containers of the page, from core; empty unless no items were extracted.'
+    )
+    failure = object.call({ 'kind' => string, 'code' => string, 'message' => string }).merge(
+      'description' => 'Why a run that reached the page extracted nothing: core kind, classified code, message.'
+    )
+    quality_report = object.call({ 'warnings' => list.call(string),
+                                   'metrics' => metrics,
+                                   'native_feed' => { 'type' => 'string', 'format' => 'uri',
+                                                      'description' => 'The page\'s own feed, when core found one.' },
+                                   'defer_reason' => string.merge('description' => 'Why to prefer native_feed.') },
+                                 required: %w[warnings metrics])
+    candidate_buckets = %w[items title link published].to_h { |bucket| [bucket, list.call(selector_entry)] }
+    refine_contracts = {
+      '/refine/validate' => {
+        request: object.call({ 'url' => string, 'selectors' => selectors_ref }, required: %w[selectors]),
+        data: object.call({
+                            'report' => object.call({ 'success' => { 'type' => 'boolean' },
+                                                      'issues' => list.call(issue) }),
+                            'selectors' => nullable.call(selectors_ref),
+                            'yaml' => nullable.call(string)
+                          })
+      },
+      '/refine/preview' => {
+        request: object.call({ 'url' => string, 'selectors' => selectors_ref, 'strategy' => preview_strategy,
+                               **refine_option_properties }, required: %w[url]),
+        data: object.call({
+                            'item_count' => { 'type' => 'integer',
+                                              'description' => 'Full number of extracted items.' },
+                            'sample_items' => list.call(sample_item).merge(
+                              'maxItems' => 100,
+                              'description' => 'Extracted items, truncated at 100; item_count is the full count.'
+                            ),
+                            'quality_report' => nullable.call(quality_report),
+                            'failure_kind' => nullable.call({ 'enum' => %w[schema execution min_items quality] }),
+                            'validation_issues' => nullable.call(list.call(issue)),
+                            'failure' => nullable.call(failure),
+                            'dom_outline' => dom_outline
+                          })
+      },
+      '/refine/suggest_selectors' => {
+        request: object.call({ 'url' => string, 'items_selector' => string }, required: %w[url]),
+        data: object.call({
+                            'candidates' => object.call(candidate_buckets),
+                            'strategy' => nullable.call(string),
+                            'segment_strategy' => nullable.call(string),
+                            'admission_drops' => { 'type' => 'object',
+                                                   'additionalProperties' => { 'type' => 'integer' } },
+                            'dom_outline' => list.call(outline_entry).merge(
+                              'description' => 'Repeated containers of the page, from core; empty unless core ' \
+                                               'found no items selector candidate.'
+                            )
+                          })
+      }
+    }.freeze
+
     path_map = spec['paths'] || spec[:paths]
     next unless path_map.is_a?(Hash)
 
@@ -181,36 +299,32 @@ if ENV['OPENAPI']
             { 'type' => 'object', 'additionalProperties' => true,
               'description' => 'Optional refine selectors, validated against the html2rss config schema.' }
           )
-          body_properties&.merge!(
-            'filters' => {
-              'type' => 'object', 'additionalProperties' => false,
-              'description' => 'Optional refine item filters.',
-              'properties' => {
-                'exclude' => {
-                  'type' => 'array',
-                  'items' => {
-                    'type' => 'object', 'additionalProperties' => false, 'required' => %w[field contains],
-                    'properties' => { 'field' => { 'type' => 'string', 'enum' => %w[title url] },
-                                      'contains' => { 'type' => 'string', 'minLength' => 1 } }
-                  }
-                }
-              }
-            },
-            'auto_source' => {
-              'type' => 'object', 'additionalProperties' => false,
-              'description' => 'Optional refine auto-source options; rejected together with selectors.',
-              'properties' => {
-                'cleanup' => { 'type' => 'object', 'additionalProperties' => false,
-                               'properties' => { 'keep_sponsored' => { 'type' => 'boolean' } } }
-              }
-            },
-            'channel' => {
-              'type' => 'object', 'additionalProperties' => false,
-              'description' => 'Optional refine channel options; the channel URL stays bound to url.',
-              'properties' => { 'language' => { 'type' => 'string', 'nullable' => true },
-                                'time_zone' => { 'type' => 'string', 'nullable' => true,
-                                                 'description' => 'IANA time zone.' } }
-            }
+          body_properties&.merge!(refine_option_properties, 'strategy' => strategy_property)
+        end
+
+        if normalized == '/' && verb == 'get'
+          # The token is optional here (security allows anonymous), so the recorded header is not a required parameter.
+          normalized_paths[normalized][verb]['parameters']&.reject! do |parameter|
+            parameter['in'] == 'header' && parameter['name'] == 'Authorization'
+          end
+          if normalized_paths[normalized][verb]['parameters'] == []
+            normalized_paths[normalized][verb].delete('parameters')
+          end
+          # Guests never see refine, so the recorded guest examples drop it; it is optional, never required.
+          normalized_paths[normalized][verb]
+            .dig('responses', '200', 'content', 'application/json', 'schema', 'properties', 'data', 'properties',
+                 'instance', 'properties')
+            &.store('refine', object.call({ 'enabled' => { 'type' => 'boolean' } }).merge(
+                                'description' => 'Refine capability, present only for an authenticated caller.'
+                              ))
+        end
+
+        # Recorded examples overfit these to one sample (null failure kinds, single-key selectors).
+        if (contract = refine_contracts[normalized])
+          operation = normalized_paths[normalized][verb]
+          operation.dig('requestBody', 'content', 'application/json')&.store('schema', contract.fetch(:request))
+          operation.dig('responses', '200', 'content', 'application/json')&.store(
+            'schema', envelope.call(contract.fetch(:data))
           )
         end
 
@@ -270,7 +384,8 @@ if ENV['OPENAPI']
       { 'name' => 'Catalog', 'description' => 'Public feed-directory catalog metadata.' },
       { 'name' => 'Health', 'description' => 'Health and readiness endpoints.' },
       { 'name' => 'Strategies', 'description' => 'Feed extraction strategy discovery.' },
-      { 'name' => 'Feeds', 'description' => 'Feed creation and feed rendering operations.' }
+      { 'name' => 'Feeds', 'description' => 'Feed creation and feed rendering operations.' },
+      { 'name' => 'Refine', 'description' => 'Selector validation, preview and suggestions (REFINE_ENABLED).' }
     ]
 
     if spec.key?('tags')

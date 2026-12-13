@@ -5,7 +5,8 @@ module Html2rss
     module Api
       module V1
         ##
-        # Builds the public metadata payload for the API root endpoint.
+        # Builds the metadata payload for the API root endpoint; capabilities only authenticated callers may
+        # discover are added for them.
         module RootMetadata
           class << self
             # @param router [Roda::RodaRequest]
@@ -27,15 +28,21 @@ module Html2rss
             # @return [Hash{Symbol=>Object}]
             def instance_payload(router)
               {
-                feed_creation: {
-                  enabled: Flags.auto_source_enabled?,
-                  access_token_required: Flags.auto_source_enabled?
-                },
-                catalog: {
-                  enabled: Flags.config_catalog_enabled?,
-                  url: "#{router.base_url}/api/v1/configs"
-                }
+                feed_creation: { enabled: auto = Flags.auto_source_enabled?, access_token_required: auto },
+                **refine_payload(router),
+                catalog: { enabled: Flags.config_catalog_enabled?, url: "#{router.base_url}/api/v1/configs" }
               }
+            end
+
+            # Only an authenticated caller learns about Refine, as with {Refine::Access}; a guest without a
+            # token is not authenticated, so it is not logged as an auth failure.
+            #
+            # @param router [Roda::RodaRequest]
+            # @return [Hash{Symbol=>Object}]
+            def refine_payload(router)
+              return {} unless Auth.extract_token(router) && Auth.authenticate(router)
+
+              { refine: { enabled: Flags.refine_enabled? } }
             end
           end
         end

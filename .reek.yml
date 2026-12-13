@@ -43,6 +43,9 @@ detectors:
     max_methods: 30
   TooManyConstants:
     max_constants: 12
+    # Closed catalogue of HTTP decisions, one constant per decision.
+    exclude:
+      - Html2rss::Web::ErrorClassifier::Decisions
 
 exclude_paths:
   - spec/

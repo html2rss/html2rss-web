@@ -61,13 +61,11 @@ RSpec.describe Html2rss::Web::RefineOptionsDocument do
         .to eq('Unknown refine option: options.filters.exclude[].regex')
     end
 
-    it 'rejects wrongly shaped containers and non-boolean switches', :aggregate_failures do
+    it 'rejects wrongly shaped containers', :aggregate_failures do
       expect(rejection('de')).to eq('options must be an object')
       expect(rejection({ 'channel' => 'de' })).to eq('options.channel must be an object')
       expect(rejection({ 'filters' => { 'exclude' => {} } })).to eq('options.filters.exclude must be an array')
       expect(rejection({ 'filters' => { 'exclude' => ['x'] } })).to eq('options.filters.exclude[] must be an object')
-      expect(rejection({ 'auto_source' => { 'cleanup' => { 'keep_sponsored' => 'yes' } } }))
-        .to eq('options.auto_source.cleanup.keep_sponsored must be a boolean')
     end
 
     it 'rejects options over the byte cap, but not at it', :aggregate_failures do
@@ -82,6 +80,8 @@ RSpec.describe Html2rss::Web::RefineOptionsDocument do
       expect(rejection({ 'channel' => { 'language' => 'German' } })).to include('language')
       expect(rejection({ 'filters' => { 'exclude' => [{ 'field' => 'body', 'contains' => 'x' }] } }))
         .to include('field')
+      expect(rejection({ 'auto_source' => { 'cleanup' => { 'keep_sponsored' => 'yes' } } }))
+        .to include('keep_sponsored')
     end
 
     it 'rejects unknown time zones and accepts a null one', :aggregate_failures do

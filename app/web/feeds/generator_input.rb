@@ -25,18 +25,20 @@ module Html2rss
           # @raise [Html2rss::Web::BadRequestError] when the strategy is unsupported
           def for_token(url:, strategy: nil, selectors: nil, options: nil)
             expanded = LocalConfig.global.slice(:stylesheets, :headers).merge(
-              strategy: resolve_strategy(strategy).to_sym,
+              strategy: strategy_name(strategy).to_sym,
               **options,
               channel: { **options&.dig(:channel), url: }
             )
             selectors ? expanded.merge(selectors:) : expanded.merge(auto_source: expanded.fetch(:auto_source, {}))
           end
 
-          private
-
+          # The one gate for a client- or token-supplied strategy: blank means the gem default, anything
+          # else must be registered with core's RequestService.
+          #
           # @param strategy [String, nil]
           # @return [String]
-          def resolve_strategy(strategy)
+          # @raise [Html2rss::Web::BadRequestError] when the strategy is unsupported
+          def strategy_name(strategy)
             name = strategy.to_s.strip
             default = Config.default_strategy_name.to_s
             return default if name.empty? || name == default

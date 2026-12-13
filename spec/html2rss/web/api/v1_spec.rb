@@ -161,7 +161,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     summary: 'API metadata',
     operation_id: 'getApiMetadata',
     tags: ['Root'],
-    security: [{}]
+    security: [{}, { 'BearerAuth' => [] }]
   } do
     it 'returns API information', :aggregate_failures do
       get '/api/v1'
@@ -190,6 +190,26 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         'enabled' => true,
         'access_token_required' => true
       )
+    end
+
+    it 'hides the refine capability from guests' do
+      get '/api/v1'
+
+      expect(JSON.parse(last_response.body).dig('data', 'instance')).not_to have_key('refine')
+    end
+
+    it 'returns the refine capability to a token holder' do
+      header 'Authorization', "Bearer #{admin_token}"
+      get '/api/v1'
+
+      expect(JSON.parse(last_response.body).dig('data', 'instance', 'refine')).to eq('enabled' => true)
+    end
+
+    it 'hides the refine capability from an invalid token', openapi: false do
+      header 'Authorization', 'Bearer not-a-token'
+      get '/api/v1'
+
+      expect(JSON.parse(last_response.body).dig('data', 'instance')).not_to have_key('refine')
     end
 
     it 'returns catalog pointer metadata', :aggregate_failures do
@@ -576,6 +596,21 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       it 'still renders plain tokens', openapi: false do
         expect(render_status(valid_feed_token)).to eq(200)
       end
+
+      %w[false true].each do |enabled|
+        it "renders a token signed with t=faraday while REFINE_ENABLED=#{enabled}", :aggregate_failures,
+           openapi: false do
+          token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/faraday-#{enabled}", strategy: 'faraday')
+          stub_json_feed_success
+          ClimateControl.modify(REFINE_ENABLED: enabled) do
+            get "/api/v1/feeds/#{token}", {}, { 'HTTP_ACCEPT' => 'application/feed+json' }
+          end
+
+          expect(last_response.status).to eq(200)
+          expect(Html2rss::Web::Feeds::Service).to have_received(:call)
+            .with(having_attributes(generator_input: hash_including(strategy: :faraday)))
+        end
+      end
     end
 
     it 'prefers xml when Accept quality outranks json', :aggregate_failures do
@@ -738,12 +773,31 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     it 'returns 504 when the gateway times out', :aggregate_failures do
       token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/timeout-504", strategy: 'default')
 
-      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_raise(Timeout::Error.new('gateway timeout'))
+      allow(Html2rss::Web::Feeds::Service).to receive(:call)
+        .and_raise(Html2rss::RequestService::RequestTimedOut.new('gateway timeout'))
 
       get "/api/v1/feeds/#{token}.xml"
 
       expect(last_response.status).to eq(504)
       expect(last_response.headers['Retry-After']).not_to be_nil
+    end
+
+    {
+      Html2rss::RequestService::MalformedResponse => 502,
+      Html2rss::RequestService::UnsupportedResponseContentType => 502,
+      Html2rss::RequestService::ResponseTooLarge => 422
+    }.each do |error_class, status|
+      # The 422 entry already documents an empty extraction; this one only pins the status.
+      it "answers #{status} when core raises #{error_class.name.split('::').last}",
+         openapi: status == 422 ? false : {} do
+        name = error_class.name.split('::').last
+        token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/#{name}", strategy: 'default')
+        allow(Html2rss).to receive(:feed_result).and_raise(error_class.new('upstream response rejected'))
+
+        get "/api/v1/feeds/#{token}.xml"
+
+        expect(last_response.status).to eq(status)
+      end
     end
   end
 
@@ -814,6 +868,22 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       )
     end
 
+    {
+      Html2rss::RequestService::MalformedResponse => [502, 'UPSTREAM_ERROR'],
+      Html2rss::RequestService::UnsupportedResponseContentType => [502, 'UPSTREAM_ERROR'],
+      Html2rss::RequestService::ResponseTooLarge => [422, 'FETCH_LIMIT_EXCEEDED']
+    }.each do |error_class, (status, code)|
+      it "answers #{status} #{code} when core raises #{error_class.name.split('::').last}", :aggregate_failures do
+        allow(Html2rss::Web::Feeds::Service).to receive(:call).and_call_original
+        allow(Html2rss).to receive(:feed_result).and_raise(error_class.new('upstream response rejected'))
+
+        post_feed_request(url: "#{feed_url}/#{error_class.name.split('::').last}")
+
+        expect(last_response.status).to eq(status)
+        expect(JSON.parse(last_response.body).dig('error', 'code')).to eq(code)
+      end
+    end
+
     it 'adopts scraped site_title from Service execution when available', :aggregate_failures do
       allow(Html2rss::Web::Feeds::Service).to receive(:call)
         .and_return(feed_result_with_site_title('Live Scraped Site Title'))
@@ -870,6 +940,28 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         expect(Html2rss::Web::FeedToken.validate(token).options).to eq(options)
       end
 
+      it 'signs a published strategy into the minted token with Refine', :aggregate_failures, openapi: false do
+        post_with_refine('true', strategy: 'botasaurus')
+
+        expect(last_response.status).to eq(201)
+        token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
+        expect(Html2rss::Web::FeedToken.validate(token).strategy).to eq('botasaurus')
+      end
+
+      it 'ignores the strategy while refine is disabled', :aggregate_failures, openapi: false do
+        post_with_refine('false', strategy: 'default')
+
+        expect(last_response.status).to eq(201)
+        token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
+        expect(Html2rss::Web::FeedToken.validate(token).strategy).to be_nil
+      end
+
+      it 'rejects a strategy GET /strategies does not publish', openapi: false do
+        post_with_refine('true', strategy: 'faraday')
+
+        expect(last_response.status).to eq(400)
+      end
+
       it 'forbids options while refine is disabled', openapi: false do
         post_with_refine('false', channel: { language: 'de' })
 
@@ -879,7 +971,8 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       it 'rejects malformed options', :aggregate_failures, openapi: false do
         oversized = { filters: { exclude: [{ field: 'title', contains: 'x' * 1_100 }] } }
         [{ channel: { url: 'https://evil.test/' } }, { channel: { title: 'x' } }, { filters: { regex: 'x' } },
-         oversized, { channel: { language: 'German' } }, { channel: { time_zone: 'Mars/Olympus' } }].each do |payload|
+         oversized, { channel: { language: 'German' } }, { channel: { time_zone: 'Mars/Olympus' } },
+         { auto_source: { cleanup: { keep_sponsored: 'yes' } } }].each do |payload|
           post_with_refine('true', **payload)
 
           expect(last_response.status).to eq(400), payload.inspect
