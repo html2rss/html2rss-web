@@ -45,7 +45,7 @@ type CreateBody = NonNullable<CreateFeedData['body']>;
 
 /**
 What a refined feed token signs. Preview and create send the same value, so the minted token serves what
-preview showed. `strategy` is set only when the person chose a fetch method.
+preview showed, fetched the same way.
 */
 export type RefineFeedOptions = { selectors?: RefineSelectors; strategy?: string } & Pick<
   CreateBody,
@@ -121,10 +121,11 @@ function terms(text: string): string[] {
 }
 
 /**
-The one mapping from draft to wire options: empty choices are left out, so an untouched draft sends nothing
-and the automatic feed stays automatic.
+The one mapping from draft to wire options: empty choices are left out, so an untouched draft keeps the
+automatic feed. `fetchedWith` is the strategy that read the page (from suggest); it applies unless the
+person chose a fetch method.
 */
-export function optionsFromDraft(draft: RefineDraft): RefineFeedOptions {
+export function optionsFromDraft(draft: RefineDraft, fetchedWith?: string): RefineFeedOptions {
   const options: RefineFeedOptions = {};
   const selectors = isUsingSelectors(draft) ? selectorsFromDraft(draft) : undefined;
   if (selectors) options.selectors = selectors;
@@ -147,7 +148,8 @@ export function optionsFromDraft(draft: RefineDraft): RefineFeedOptions {
     };
   }
 
-  if (draft.fetchMethod) options.strategy = draft.fetchMethod;
+  const strategy = draft.fetchMethod || fetchedWith;
+  if (strategy) options.strategy = strategy;
   return options;
 }
 

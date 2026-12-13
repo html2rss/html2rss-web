@@ -21,7 +21,7 @@ export const CONTROL_IDS = {
 } as const;
 export type RefineControl = keyof typeof CONTROL_IDS;
 
-export const SELECTOR_CONTROLS: ReadonlySet<RefineControl> = new Set(['items', 'title', 'link']);
+export const SELECTOR_CONTROLS: ReadonlySet<RefineControl> = new Set(['items', 'title', 'link', 'enhance']);
 
 interface WarningCopy {
   readonly text: string;

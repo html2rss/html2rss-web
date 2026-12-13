@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { ResultDisplay } from './ResultDisplay';
 import { CreateFeedPanel, UtilityStrip } from './AppPanels';
 import { IosShortcutHelp } from './IosShortcutHelp';
-import { RefineWorkspace } from '../refine';
+import { REFINE_ENTRY_ID, RefineWorkspace, type RefineCandidates } from '../refine';
 import { Notice } from './Notice';
 import { COPY } from '../journey/copy';
 import { useSession } from '../session';
@@ -105,12 +105,13 @@ export function App() {
 
   // Back from Refine returns focus to the control that opened it, after the panel's own mount focus.
   const isReturningFromRefine = useRef(false);
+  // Suggestions outlive the workspace, so Back and reopen does not fetch the page again.
+  const refineSuggestions = useRef(new Map<string, RefineCandidates>());
   useEffect(() => {
     if (!isReturningFromRefine.current || viewModel.kind === 'refine') return;
     isReturningFromRefine.current = false;
     const focusHandle = requestAnimationFrame(() => {
-      const triggers = document.querySelectorAll<HTMLButtonElement>('main button');
-      [...triggers].find((button) => button.textContent === COPY.refineEntry)?.focus();
+      document.querySelector<HTMLElement>(`#${REFINE_ENTRY_ID}`)?.focus();
     });
     return () => cancelAnimationFrame(focusHandle);
   }, [viewModel.kind]);
@@ -162,6 +163,7 @@ export function App() {
         saveError={refineSaveError}
         onSave={(options) => void onRefineSave(options)}
         onCancel={onCancelRefine}
+        suggestions={refineSuggestions.current}
         onAuthFailure={onRefineAuthFailure}
       />
     );

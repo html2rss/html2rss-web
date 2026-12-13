@@ -93,6 +93,8 @@ describe('refineService', () => {
               { title: 'C', url: null, published_at: null },
             ],
             failure_kind: 'min_items',
+            failure: null,
+            dom_outline: [],
             quality_report: { warnings: [], metrics: {} },
             validation_issues: null,
           } satisfies PreviewData,
@@ -110,6 +112,7 @@ describe('refineService', () => {
       failureKind: 'min_items',
       warnings: [],
       lowWordCount: 0,
+      outline: [],
     });
   });
 
@@ -122,6 +125,8 @@ describe('refineService', () => {
             item_count: 0,
             sample_items: [],
             failure_kind: null,
+            failure: null,
+            dom_outline: [],
             quality_report: null,
             validation_issues: null,
           } satisfies PreviewData,
@@ -135,6 +140,7 @@ describe('refineService', () => {
       failureKind: undefined,
       warnings: [],
       lowWordCount: 0,
+      outline: [],
     });
   });
 
@@ -149,6 +155,8 @@ describe('refineService', () => {
             item_count: 0,
             sample_items: [],
             failure_kind: null,
+            failure: null,
+            dom_outline: [],
             quality_report: null,
             validation_issues: null,
           } satisfies PreviewData,
@@ -161,7 +169,7 @@ describe('refineService', () => {
       channel: { language: 'en', time_zone: 'Europe/Berlin' },
     };
 
-    await previewOptions('https://example.com/a', options, 'tok', undefined, 'browserless');
+    await previewOptions('https://example.com/a', { ...options, strategy: 'browserless' }, 'tok');
 
     expect(body).toEqual({ url: 'https://example.com/a', ...options, strategy: 'browserless' });
   });
@@ -175,18 +183,24 @@ describe('refineService', () => {
             item_count: 4,
             sample_items: [],
             failure_kind: 'quality',
-            failure: { kind: 'quality', message: 'Titles look like navigation' },
-            excluded_items: [{ title: 'Ad' }, { title: 'Ad 2' }],
+            failure: { code: 'QUALITY', kind: 'quality', message: 'Titles look like navigation' },
+            dom_outline: [{ selector: 'li.news', sample: 'Outlined', count: 9 }],
             quality_report: {
               warnings: ['low_word_count', 'native_feed_present'],
-              native_feed: { url: 'https://example.com/feed.xml' },
+              native_feed: 'https://example.com/feed.xml' as unknown as Record<string, unknown>,
               metrics: {
                 low_word_count: 3,
-                enhance_gains: { keys_added: { description: 4, published_at: 2 } },
+                excluded_items: 2,
+                enhance_gains: {
+                  descriptions_added: 4,
+                  items_probed: 4,
+                  no_op: false,
+                  keys_added: { description: 4, published_at: 2 },
+                },
               },
             },
             validation_issues: null,
-          },
+          } satisfies PreviewData,
         })
       )
     );
@@ -198,6 +212,7 @@ describe('refineService', () => {
       enhanceGains: { description: 4, published_at: 2 },
       excludedCount: 2,
       nativeFeedUrl: 'https://example.com/feed.xml',
+      outline: [{ selector: 'li.news', sample: 'Outlined', enhance: true }],
     });
   });
 

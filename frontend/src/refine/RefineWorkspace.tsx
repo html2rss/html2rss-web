@@ -17,7 +17,7 @@ import {
   isSevere,
   type RefineControl,
 } from './refineModel';
-import type { RefineCandidate, RefineFailure, RefinePreview } from './refineService';
+import type { RefineCandidate, RefineCandidates, RefineFailure, RefinePreview } from './refineService';
 import { MAX_PAGES, REFINE_FIELDS, withField, withItems, type RefineFeedOptions } from './refineDraft';
 import { useRefine } from './useRefine';
 
@@ -37,6 +37,10 @@ interface RefineWorkspaceProperties {
   onSave: (options: RefineFeedOptions) => void;
   onCancel: () => void;
   onAuthFailure: () => void;
+  /**
+  Suggestions by page URL; the caller keeps it across Back and reopen.
+  */
+  suggestions: Map<string, RefineCandidates>;
 }
 
 interface SelectFieldProperties {
@@ -295,8 +299,9 @@ export function RefineWorkspace({
   onSave,
   onCancel,
   onAuthFailure,
+  suggestions,
 }: RefineWorkspaceProperties) {
-  const refine = useRefine({ url, token, onAuthFailure });
+  const refine = useRefine({ url, token, suggestions, onAuthFailure });
   const { draft, setDraft, setPick, suggestion, candidates, issues, preview, saveOptions } = refine;
   const firstControl = useRef<HTMLDivElement>(null);
   const grouped = groupIssues(issues);
@@ -304,6 +309,7 @@ export function RefineWorkspace({
   const shown = preview.status === 'ready' ? preview.preview : undefined;
   const createLabel = shown && isSevere(shown) ? COPY.refineCreateAnyway : COPY.createFeed;
   const hasNoCandidates = candidates !== undefined && candidates.items.length === 0;
+  const pickSummary = useRef<HTMLElement>(null);
   const sponsoredDropped = candidates?.sponsoredDropped ?? 0;
   const gains = shown && draft.enhance && refine.isUsingSelectors ? describeGains(shown) : '';
   const dateGain = shown && draft.enhance && refine.isUsingSelectors ? describeDateGain(shown) : '';
@@ -312,9 +318,13 @@ export function RefineWorkspace({
     firstControl.current?.querySelector<HTMLElement>('input')?.focus();
   }, []);
 
+  // A selector-level fix on the automatic feed points at "Pick items yourself"; opening it stays the person's choice.
   const focusControl = (control: RefineControl) => {
-    if (control === 'enhance' || SELECTOR_CONTROLS.has(control)) setPick(true);
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`#${CONTROL_IDS[control]}`)?.focus());
+    if (!draft.pick && SELECTOR_CONTROLS.has(control)) {
+      pickSummary.current?.focus();
+      return;
+    }
+    document.querySelector<HTMLElement>(`#${CONTROL_IDS[control]}`)?.focus();
   };
 
   return (
@@ -401,7 +411,9 @@ export function RefineWorkspace({
               if (isOpen !== draft.pick) setPick(isOpen);
             }}
           >
-            <summary class="ui-eyebrow">{COPY.refinePickTitle}</summary>
+            <summary ref={pickSummary} class="ui-eyebrow">
+              {COPY.refinePickTitle}
+            </summary>
             <div class="field-stack">
               <p class="field-help refine-note">{COPY.refinePickHint}</p>
               {suggestion.status === 'loading' && (
@@ -416,7 +428,7 @@ export function RefineWorkspace({
                     id={CONTROL_IDS.items}
                     label={COPY.refineItemsLabel}
                     value={draft.items}
-                    candidates={candidates?.items ?? []}
+                    candidates={refine.itemChoices}
                     problems={problems('items')}
                     onChange={(value, candidate) => setDraft(withItems(draft, value, candidate?.enhance))}
                   />

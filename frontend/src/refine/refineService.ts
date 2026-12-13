@@ -17,15 +17,6 @@ type SuggestData = SuggestRefineSelectorsResponses[200]['data'];
 type ValidateData = ValidateRefineSelectorsResponses[200]['data'];
 type PreviewData = PreviewRefineFeedResponses[200]['data'];
 
-/**
-Preview fields the API is adding (#1219). Read through this one widened type so the UI lights up when they
-arrive and the generated contract stays untouched.
-*/
-type PreviewWire = PreviewData & {
-  failure?: { kind?: string; message?: string } | null;
-  excluded_items?: number | unknown[] | null;
-};
-
 export interface RefineCandidate {
   readonly selector: string;
   readonly sample: string;
@@ -77,6 +68,10 @@ export interface RefinePreview {
   readonly enhanceGains?: Readonly<Record<string, number>>;
   readonly excludedCount?: number;
   /**
+  Repeating blocks on the page, offered as items when suggest found none.
+  */
+  readonly outline: readonly RefineCandidate[];
+  /**
   URL of the site's own feed, when the page advertises one.
   */
   readonly nativeFeedUrl?: string;
@@ -117,19 +112,15 @@ export async function validateSelectors(selectors: RefineSelectors, token: strin
   return parseIssues((await post('validate', { selectors }, token, signal)) as ValidateData);
 }
 
-/**
-`fallbackStrategy` (from suggest) applies only when the options name no fetch method of their own.
-*/
 export async function previewOptions(
   url: string,
   options: RefineFeedOptions,
   token: string,
-  signal?: AbortSignal,
-  fallbackStrategy?: string
+  signal?: AbortSignal
 ) {
   type PreviewBody = NonNullable<PreviewRefineFeedData['body']>;
-  const body: PreviewBody = { url, ...options, strategy: options.strategy ?? fallbackStrategy };
-  return parsePreview((await post('preview', body, token, signal)) as PreviewWire);
+  const body: PreviewBody = { url, ...options };
+  return parsePreview((await post('preview', body, token, signal)) as PreviewData);
 }
 
 /**
@@ -201,22 +192,11 @@ function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-function enhanceGains(metrics: Record<string, unknown>): Record<string, number> | undefined {
-  const gains = metrics.enhance_gains as { keys_added?: Record<string, unknown> } | undefined;
-  return gains?.keys_added
-    ? Object.fromEntries(Object.entries(gains.keys_added).map(([key, value]) => [key, count(value)]))
-    : undefined;
-}
-
-function excludedCount(value: PreviewWire['excluded_items']): number | undefined {
-  if (Array.isArray(value)) return value.length;
-  return typeof value === 'number' ? value : undefined;
-}
-
-function parsePreview(data: PreviewWire | undefined): RefinePreview {
+function parsePreview(data: PreviewData | undefined): RefinePreview {
   const report = data?.quality_report ?? undefined;
   const metrics = report?.metrics ?? {};
-  const nativeUrl = report?.native_feed?.url;
+  // Core sends the native feed URL as a string; the published contract still types it as an object.
+  const nativeUrl: unknown = report?.native_feed;
   return {
     itemCount: data?.item_count ?? 0,
     items: (data?.sample_items ?? []).map((item) => ({
@@ -228,8 +208,9 @@ function parsePreview(data: PreviewWire | undefined): RefinePreview {
     failureMessage: data?.failure?.message || undefined,
     warnings: report?.warnings ?? [],
     lowWordCount: count(metrics.low_word_count),
-    enhanceGains: enhanceGains(metrics),
-    excludedCount: excludedCount(data?.excluded_items),
+    enhanceGains: metrics.enhance_gains?.keys_added,
+    excludedCount: metrics.excluded_items,
+    outline: (data?.dom_outline ?? []).map(({ selector, sample }) => ({ selector, sample, enhance: true })),
     nativeFeedUrl: typeof nativeUrl === 'string' ? nativeUrl : undefined,
   };
 }

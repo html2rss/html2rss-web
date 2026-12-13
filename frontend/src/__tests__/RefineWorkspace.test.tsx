@@ -1,11 +1,10 @@
 /* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
 import { COPY } from '../journey/copy';
 import { requestFeedCreation } from '../feeds/feedsService';
 import { RefineWorkspace } from '../refine';
-import { forgetSuggestions } from '../refine/useRefine';
 import { server } from './mocks/server';
 
 const URL_UNDER_REFINE = 'https://example.com/articles';
@@ -60,7 +59,7 @@ function stub({
           )
         : HttpResponse.json({
             success: true,
-            data: { candidates: suggest, strategy: 'botasaurus', admission_drops: { sponsored } },
+            data: { candidates: suggest, strategy: 'faraday', admission_drops: { sponsored } },
           });
     }),
     http.post('/api/v1/refine/validate', () =>
@@ -86,6 +85,7 @@ function renderWorkspace(overrides: Partial<Parameters<typeof RefineWorkspace>[0
       onSave={onSave}
       onCancel={onCancel}
       onAuthFailure={onAuthFailure}
+      suggestions={new Map()}
       {...overrides}
     />
   );
@@ -96,7 +96,7 @@ const createButton = () => screen.getByRole('button', { name: COPY.createFeed })
 const openPick = () => fireEvent.click(screen.getByText(COPY.refinePickTitle));
 
 describe('RefineWorkspace', () => {
-  beforeEach(() => forgetSuggestions());
+  afterEach(() => vi.useRealTimers());
 
   it('opens on the automatic feed with the hide filter focused, and creates it without selectors', async () => {
     const previews = stub();
@@ -105,11 +105,11 @@ describe('RefineWorkspace', () => {
     expect(screen.getByLabelText(COPY.refineHideTitleLabel)).toHaveFocus();
     expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
     expect(previews).toHaveLength(1);
-    expect(previews[0]).toEqual({ url: URL_UNDER_REFINE, strategy: 'botasaurus' });
+    expect(previews[0]).toEqual({ url: URL_UNDER_REFINE, strategy: 'faraday' });
 
     await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
     fireEvent.click(createButton());
-    expect(onSave).toHaveBeenCalledWith({});
+    expect(onSave).toHaveBeenCalledWith({ strategy: 'faraday' });
   });
 
   it('sends the hide filter and channel options to preview and to create, identically', async () => {
@@ -138,10 +138,9 @@ describe('RefineWorkspace', () => {
     fireEvent.click(createButton());
     await waitFor(() => expect(created).toHaveLength(1));
 
-    const { strategy, ...previewed } = previews[1]!;
-    expect(strategy).toBe('botasaurus');
-    expect(previewed).toEqual({
+    expect(previews[1]).toEqual({
       url: URL_UNDER_REFINE,
+      strategy: 'faraday',
       filters: {
         exclude: [
           { field: 'title', contains: 'Anzeige' },
@@ -151,20 +150,25 @@ describe('RefineWorkspace', () => {
       },
       channel: { language: 'de', time_zone: 'Europe/Berlin' },
     });
-    expect(created[0]).toEqual(previewed);
+    expect(created[0]).toEqual(previews[1]);
   });
 
   it('coalesces a burst of edits into one preview', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const previews = stub();
     renderWorkspace();
     await screen.findByText('First post', undefined, SLOW);
 
     const field = screen.getByLabelText(COPY.refineHideTitleLabel);
-    for (const value of ['A', 'An', 'Anz', 'Anzeige']) fireEvent.input(field, { target: { value } });
+    for (const value of ['A', 'An', 'Anz', 'Anzeige']) {
+      fireEvent.input(field, { target: { value } });
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    expect(previews).toHaveLength(1);
 
-    await waitFor(() => expect(previews).toHaveLength(2), SLOW);
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    expect(previews).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(5000);
+    await waitFor(() => expect(previews).toHaveLength(2));
+    expect(previews[1]).toHaveProperty('filters.exclude', [{ field: 'title', contains: 'Anzeige' }]);
   });
 
   it('reuses a preview already shown when the options return to it', async () => {
@@ -209,7 +213,67 @@ describe('RefineWorkspace', () => {
     expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
     await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
     fireEvent.click(createButton());
-    expect(onSave).toHaveBeenCalledWith({});
+    expect(onSave).toHaveBeenCalledWith({ strategy: 'faraday' });
+  });
+
+  it('offers the outlined repeating blocks as items when suggest found none', async () => {
+    stub({
+      suggest: { items: [], title: [], link: [], published: [] },
+      preview: { ...autoPreview, dom_outline: [{ selector: 'li.news', sample: 'Outlined', count: 9 }] },
+    });
+    renderWorkspace();
+    await screen.findByText('First post', undefined, SLOW);
+    openPick();
+
+    expect(await screen.findByRole('option', { name: /Outlined · li\.news/ })).toBeInTheDocument();
+  });
+
+  it('seeds the item when suggestions arrive while "Pick items yourself" is open', async () => {
+    stub();
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    server.use(
+      http.post('/api/v1/refine/suggest_selectors', async () => {
+        await gate;
+        return HttpResponse.json({
+          success: true,
+          data: { candidates, strategy: 'faraday', admission_drops: {} },
+        });
+      })
+    );
+    renderWorkspace();
+    openPick();
+    release();
+
+    expect(await screen.findByLabelText(COPY.refineItemsLabel, undefined, SLOW)).toHaveValue('article');
+  });
+
+  it('stops previewing after a rate-limited preview until Try again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const previews = stub();
+    server.use(
+      http.post(
+        '/api/v1/refine/preview',
+        async ({ request }) => {
+          previews.push((await request.json()) as Record<string, unknown>);
+          return HttpResponse.json(
+            { success: false, error: { kind: 'server', message: 'Too many requests' } },
+            { status: 429, headers: { 'Retry-After': '9' } }
+          );
+        },
+        { once: true }
+      )
+    );
+    renderWorkspace();
+
+    expect(await screen.findByText(COPY.refineRateLimited(9), undefined, SLOW)).toBeInTheDocument();
+    fireEvent.input(screen.getByLabelText(COPY.refineHideTitleLabel), { target: { value: 'Anzeige' } });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(previews).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.tryAgain }));
+    await vi.advanceTimersByTimeAsync(3000);
+    await waitFor(() => expect(previews).toHaveLength(2));
+    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
   });
 
   it('keeps the automatic preview when suggestions fail, showing the server message', async () => {
@@ -244,11 +308,12 @@ describe('RefineWorkspace', () => {
 
   it('reuses the suggestions after Back and reopen', async () => {
     const previews = stub();
-    const { view } = renderWorkspace();
+    const suggestions = new Map();
+    const { view } = renderWorkspace({ suggestions });
     await screen.findByText('First post', undefined, SLOW);
     view.unmount();
 
-    renderWorkspace();
+    renderWorkspace({ suggestions });
     await screen.findByText('First post', undefined, SLOW);
     expect(previews.calls.suggest).toBe(1);
   });
@@ -267,12 +332,19 @@ describe('RefineWorkspace', () => {
     const anyway = await screen.findByRole('button', { name: COPY.refineCreateAnyway }, SLOW);
     expect(screen.queryByRole('button', { name: COPY.createFeed })).not.toBeInTheDocument();
 
+    // On the automatic feed, Fix points at "Pick items yourself" without switching to selectors.
     fireEvent.click(screen.getByRole('button', { name: COPY.refineWarnFix }));
-    await waitFor(() => expect(screen.getByLabelText(COPY.refineLinkLabel)).toHaveFocus());
+    expect(screen.getByText(COPY.refinePickTitle)).toHaveFocus();
+    expect(screen.queryByLabelText(COPY.refineLinkLabel)).not.toBeInTheDocument();
 
     await waitFor(() => expect(anyway).toBeEnabled(), SLOW);
     fireEvent.click(anyway);
-    expect(onSave).toHaveBeenCalled();
+    expect(onSave).toHaveBeenCalledWith({ strategy: 'faraday' });
+
+    openPick();
+    await screen.findByLabelText(COPY.refineLinkLabel);
+    fireEvent.click(await screen.findByRole('button', { name: COPY.refineWarnFix }, SLOW));
+    expect(screen.getByLabelText(COPY.refineLinkLabel)).toHaveFocus();
   });
 
   it('offers a browser fetch only when the instance has it, and signs it on create', async () => {
