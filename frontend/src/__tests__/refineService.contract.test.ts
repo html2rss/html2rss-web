@@ -194,7 +194,7 @@ describe('refineService', () => {
             dom_outline: [{ selector: 'li.news', sample: 'Outlined', count: 9 }],
             quality_report: {
               warnings: ['low_word_count', 'native_feed_present'],
-              native_feed: 'https://example.com/feed.xml' as unknown as Record<string, unknown>,
+              native_feed: 'https://example.com/feed.xml',
               metrics: {
                 low_word_count: 3,
                 excluded_items: 2,

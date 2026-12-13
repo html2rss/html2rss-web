@@ -224,8 +224,6 @@ function count(value: unknown): number {
 function parsePreview(data: PreviewData | undefined): RefinePreview {
   const report = data?.quality_report ?? undefined;
   const metrics = report?.metrics ?? {};
-  // Core sends the native feed URL as a string; the published contract still types it as an object.
-  const nativeUrl: unknown = report?.native_feed;
   return {
     itemCount: data?.item_count ?? 0,
     items: (data?.sample_items ?? []).map((item) => ({
@@ -239,6 +237,6 @@ function parsePreview(data: PreviewData | undefined): RefinePreview {
     lowWordCount: count(metrics.low_word_count),
     enhanceGains: metrics.enhance_gains?.keys_added,
     excludedCount: metrics.excluded_items,
-    nativeFeedUrl: typeof nativeUrl === 'string' ? nativeUrl : undefined,
+    nativeFeedUrl: report?.native_feed ?? undefined,
   };
 }
