@@ -9,7 +9,9 @@ export const FIELD_LABELS: Record<'items' | RefineFieldId, string> = {
   published: COPY.refinePublishedLabel,
 };
 
-/** One plain sentence that names the problem and the next step. */
+/**
+One plain sentence that names the problem and the next step.
+*/
 export function describeFailure(kind: RefineFailureKind): string {
   switch (kind) {
     case 'schema': {
@@ -27,7 +29,9 @@ export function describeFailure(kind: RefineFailureKind): string {
   }
 }
 
-/** `host/path` without scheme, query or fragment: enough to recognise a page, short enough for one line. */
+/**
+`host/path` without scheme, query or fragment: enough to recognise a page, short enough for one line.
+*/
 export function compactUrl(url: string): string {
   try {
     const { host, pathname } = new URL(url);
@@ -39,6 +43,7 @@ export function compactUrl(url: string): string {
 
 export function groupIssues(issues: readonly RefineIssue[]) {
   const groups: Partial<Record<'items' | RefineFieldId | 'other', RefineIssue[]>> = {};
+  // eslint-disable-next-line unicorn/prefer-group-by -- Object.groupBy is outside the configured TypeScript lib.
   for (const issue of issues) {
     const place = issueField(issue.path) ?? 'other';
     (groups[place] ??= []).push(issue);

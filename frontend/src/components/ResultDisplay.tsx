@@ -9,7 +9,9 @@ interface ResultDisplayProperties {
   viewModel: Extract<AppViewModel, { kind: 'result' }>;
   onCreateAnother: () => void;
   onRetryPreview: () => void;
-  /** Present only when Refine is available to this session. */
+  /**
+  Present only when Refine is available to this session.
+  */
   onRefine?: () => void;
 }
 

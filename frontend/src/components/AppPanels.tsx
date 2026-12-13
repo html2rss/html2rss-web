@@ -37,7 +37,9 @@ interface CreateFeedPanelProperties {
   onSaveToken: () => void;
   onCancelTokenPrompt: () => void;
   onRetryCreate: () => void;
-  /** Present only when Refine is available; offered after an empty extraction. */
+  /**
+  Present only when Refine is available; offered after an empty extraction.
+  */
   onRefine?: () => void;
 }
 

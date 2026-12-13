@@ -7,7 +7,9 @@ export interface RefineDraft {
   readonly fields: Readonly<Record<RefineFieldId, string>>;
 }
 
-/** Selector map signed into the feed token; the server (SelectorsDocument) is the authority on shape. */
+/**
+Selector map signed into the feed token; the server (SelectorsDocument) is the authority on shape.
+*/
 export type RefineSelectors = {
   items: { selector: string; enhance: boolean };
 } & Partial<Record<'title' | 'url' | 'published_at', { selector: string; extractor: 'text' | 'href' }>>;
@@ -51,9 +53,10 @@ export function selectorsFromDraft(draft: RefineDraft): RefineSelectors {
   return selectors;
 }
 
-/** Which draft control a gem validation issue belongs to; unplaced issues are shown in the summary. */
+/**
+Which draft control a gem validation issue belongs to; unplaced issues are shown in the summary.
+*/
 export function issueField(path: readonly string[]): 'items' | RefineFieldId | undefined {
   const head = path[path.indexOf('selectors') + 1];
-  if (head === 'items') return 'items';
-  return REFINE_FIELDS.find((field) => FIELD_WIRE[field].key === head);
+  return head === 'items' ? 'items' : REFINE_FIELDS.find((field) => FIELD_WIRE[field].key === head);
 }

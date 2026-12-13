@@ -45,7 +45,9 @@ export function decideJourney({
   creationError?: FeedCreationError;
   feedFieldErrors: { url: string; form: string };
   isCreating: boolean;
-  /** URL being refined; set only while the Refine workspace is open. */
+  /**
+  URL being refined; set only while the Refine workspace is open.
+  */
   refineUrl?: string;
   route: AppRoute;
   tokenError: string;
