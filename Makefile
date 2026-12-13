@@ -3,7 +3,10 @@
 # On the host, every target re-runs inside the `dev` compose service; below `else` is the in-container Makefile.
 ifeq ($(wildcard /.dockerenv /run/.containerenv),)
 .DEFAULT_GOAL := help
-DEV_RUN = docker compose -f docker-compose.dev.yml run --rm $(if $(CI),-T) $(if $(filter dev%,$(MAKECMDGOALS)),--service-ports) $(if $(filter mutant%,$(MAKECMDGOALS)),-e SUBJECT -e MUTANT_JOBS) dev
+# A linked worktree's .git file points into the main checkout's .git; mount that at its host path so git works in the container.
+GIT_COMMON_DIR := $(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+GIT_MOUNT = $(if $(filter-out $(CURDIR)/.git,$(GIT_COMMON_DIR)),-v $(GIT_COMMON_DIR):$(GIT_COMMON_DIR))
+DEV_RUN = docker compose -f docker-compose.dev.yml run --rm $(GIT_MOUNT) $(if $(CI),-T) $(if $(filter dev%,$(MAKECMDGOALS)),--service-ports) $(if $(filter mutant%,$(MAKECMDGOALS)),-e SUBJECT -e MUTANT_JOBS) dev
 
 %:
 	@docker info >/dev/null 2>&1 || { echo "Docker is not running. Start Docker Desktop, OrbStack, Colima or Podman." >&2; exit 1; }

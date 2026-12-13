@@ -1,3 +1,6 @@
+# Fixed project name: every worktree shares one network and bundle cache instead of leaking one per directory.
+name: html2rss-web
+
 services:
   dev:
     image: html2rss/web:dev
