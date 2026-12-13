@@ -1562,6 +1562,25 @@ paths:
                         - link
                         - published
                         type: object
+                      dom_outline:
+                        description: Repeated containers of the page, from core; empty
+                          unless core found no items selector candidate.
+                        items:
+                          properties:
+                            count:
+                              type: integer
+                            href:
+                              type: string
+                            sample:
+                              type: string
+                            selector:
+                              type: string
+                          required:
+                          - selector
+                          - count
+                          - sample
+                          type: object
+                        type: array
                       segment_strategy:
                         anyOf:
                         - type: string
@@ -1575,6 +1594,7 @@ paths:
                     - strategy
                     - segment_strategy
                     - admission_drops
+                    - dom_outline
                     type: object
                   success:
                     type: boolean

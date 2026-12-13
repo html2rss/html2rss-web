@@ -864,6 +864,15 @@ export type SuggestRefineSelectorsResponses = {
                     selector: string;
                 }>;
             };
+            /**
+             * Repeated containers of the page, from core; empty unless core found no items selector candidate.
+             */
+            dom_outline: Array<{
+                count: number;
+                href?: string;
+                sample: string;
+                selector: string;
+            }>;
             segment_strategy: string | null;
             strategy: string | null;
         };

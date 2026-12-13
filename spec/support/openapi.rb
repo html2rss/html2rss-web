@@ -247,7 +247,11 @@ if ENV['OPENAPI']
                             'strategy' => nullable.call(string),
                             'segment_strategy' => nullable.call(string),
                             'admission_drops' => { 'type' => 'object',
-                                                   'additionalProperties' => { 'type' => 'integer' } }
+                                                   'additionalProperties' => { 'type' => 'integer' } },
+                            'dom_outline' => list.call(outline_entry).merge(
+                              'description' => 'Repeated containers of the page, from core; empty unless core ' \
+                                               'found no items selector candidate.'
+                            )
                           })
       }
     }.freeze

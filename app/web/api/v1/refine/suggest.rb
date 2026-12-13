@@ -33,13 +33,15 @@ module Html2rss
               private
 
               # @param captured [Html2rss::Curation::Capture::CaptureResult] the capture to publish
-              # @return [Hash{Symbol=>Object}] public candidate buckets plus the strategy that fetched the page
+              # @return [Hash{Symbol=>Object}] public candidate buckets plus the strategy that fetched the page, and
+              #   core's page outline when no items candidate was found
               def fields(captured)
                 {
                   candidates: BUCKETS.to_h { [it, entries(captured.candidates[it])] },
                   strategy: captured.selected_strategy&.to_s,
                   segment_strategy: captured.segment_strategy&.to_s,
-                  admission_drops: captured.admission_drops
+                  admission_drops: captured.admission_drops,
+                  dom_outline: captured.dom_outline
                 }
               end
 

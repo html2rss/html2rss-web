@@ -9,10 +9,12 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Suggest do
     { items: [{ selector: 'article', enhance: true, sample: 'Hi', roots: [:internal] }],
       title: [{ selector: 'h2', sample: 'Hi' }] }
   end
+  let(:outline) { [{ selector: 'li', count: 4, sample: 'Hi' }] }
   let(:captured) do
     instance_double(Html2rss::Curation::Capture::CaptureResult, candidates:, segment_strategy: :dom,
                                                                 selected_strategy: :botasaurus,
-                                                                admission_drops: { 'short' => 1 })
+                                                                admission_drops: { 'short' => 1 },
+                                                                dom_outline: outline)
   end
 
   before do
@@ -48,7 +50,8 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Suggest do
       items: [{ selector: 'article', enhance: true, sample: 'Hi' }],
       title: [{ selector: 'h2', sample: 'Hi' }], link: [], published: []
     )
-    expect(data).to include(strategy: 'botasaurus', segment_strategy: 'dom', admission_drops: { 'short' => 1 })
+    expect(data).to include(strategy: 'botasaurus', segment_strategy: 'dom', admission_drops: { 'short' => 1 },
+                            dom_outline: outline)
   end
 
   it 'is a successful response when the gem found nothing', :aggregate_failures do
