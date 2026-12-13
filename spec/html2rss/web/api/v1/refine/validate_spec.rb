@@ -21,6 +21,12 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Validate do
       )
     end
 
+    it 'normalizes a bare hostname like feed creation does' do
+      data = described_class.call(refine_request({ url: 'example.com/a', selectors: }))[:data]
+
+      expect(YAML.safe_load(data[:yaml]).dig('channel', 'url')).to eq('https://example.com/a')
+    end
+
     it 'exports YAML without a channel when no URL was sent', :aggregate_failures do
       data = described_class.call(refine_request({ selectors: }))[:data]
 

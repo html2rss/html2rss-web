@@ -19,7 +19,7 @@ module Html2rss
               def call(request)
                 account = Access.ensure_allowed!(request, live_fetch: true)
                 body = JsonBody.object(request)
-                url = Access.page_url!(body['url'], account)
+                url = PageUrl.required(body['url'], account)
                 captured = PageCache.within do
                   Html2rss.capture(url, strategy: :auto, items_selector: hint(body['items_selector']))
                 end

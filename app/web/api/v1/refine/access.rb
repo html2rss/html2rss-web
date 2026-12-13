@@ -6,7 +6,7 @@ module Html2rss
       module V1
         module Refine
           ##
-          # Authentication, feature gating and URL admission shared by refine endpoints.
+          # Authentication and feature gating shared by refine endpoints.
           module Access
             class << self
               ##
@@ -23,30 +23,6 @@ module Html2rss
                 raise AutoSourceDisabledError if live_fetch && !Flags.auto_source_enabled?
 
                 account
-              end
-
-              ##
-              # @param raw_url [Object]
-              # @param account [Hash]
-              # @return [String] canonical page URL the account may reach
-              # @raise [Html2rss::Web::BadRequestError, Html2rss::Web::ForbiddenError]
-              def page_url!(raw_url, account)
-                page_url(raw_url, account) or raise BadRequestError, 'URL parameter is required'
-              end
-
-              ##
-              # @param raw_url [Object]
-              # @param account [Hash]
-              # @return [String, nil] canonical page URL, nil when none was sent
-              # @raise [Html2rss::Web::BadRequestError, Html2rss::Web::ForbiddenError] when present but unusable
-              def page_url(raw_url, account)
-                stripped = raw_url.to_s.strip
-                return if stripped.empty?
-
-                url = UrlValidator.canonical_url(stripped) or raise BadRequestError, 'Invalid URL format'
-                raise ForbiddenError, 'URL not allowed for this account' unless UrlValidator.url_allowed?(account, url)
-
-                url
               end
             end
           end

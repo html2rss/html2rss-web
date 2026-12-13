@@ -41,39 +41,4 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Access do
         .to raise_error(Html2rss::Web::AutoSourceDisabledError)
     end
   end
-
-  describe '.page_url' do
-    it 'canonicalizes an allowed URL' do
-      expect(described_class.page_url(' https://example.com/a ', account)).to eq('https://example.com/a')
-    end
-
-    it 'trims trailing whitespace' do
-      expect(described_class.page_url('https://example.com/a   ', account)).to eq('https://example.com/a')
-    end
-
-    it 'treats blank input as absent', :aggregate_failures do
-      expect(described_class.page_url(nil, account)).to be_nil
-      expect(described_class.page_url('  ', account)).to be_nil
-    end
-
-    it 'rejects a malformed URL' do
-      expect { described_class.page_url('ftp://example.com', account) }
-        .to raise_error(Html2rss::Web::BadRequestError, 'Invalid URL format')
-    end
-
-    it 'rejects a URL the account may not reach' do
-      restricted = { username: 'alice', allowed_urls: ['https://other.example/*'] }
-
-      expect { described_class.page_url('https://example.com/a', restricted) }
-        .to raise_error(Html2rss::Web::ForbiddenError, 'URL not allowed for this account')
-    end
-  end
-
-  describe '.page_url!' do
-    it 'requires a URL', :aggregate_failures do
-      expect(described_class.page_url!('https://example.com/a', account)).to eq('https://example.com/a')
-      expect { described_class.page_url!('', account) }
-        .to raise_error(Html2rss::Web::BadRequestError, 'URL parameter is required')
-    end
-  end
 end

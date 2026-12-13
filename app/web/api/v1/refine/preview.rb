@@ -22,7 +22,7 @@ module Html2rss
               def call(request)
                 account = Access.ensure_allowed!(request, live_fetch: true)
                 body = JsonBody.object(request)
-                url = Access.page_url!(body['url'], account)
+                url = PageUrl.required(body['url'], account)
                 config = Feeds::GeneratorInput.for_token(url:, strategy: body['strategy'],
                                                          selectors: SelectorsDocument.parse(body['selectors']))
 

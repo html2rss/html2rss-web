@@ -14,7 +14,7 @@ module Html2rss
               def call(request)
                 account = Access.ensure_allowed!(request)
                 body = JsonBody.object(request)
-                url = Access.page_url(body['url'], account)
+                url = PageUrl.optional(body['url'], account)
                 raw = body.fetch('selectors') { raise BadRequestError, 'selectors is required' }
                 report, selectors = SelectorsDocument.assess(raw)
 
