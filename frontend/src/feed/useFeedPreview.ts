@@ -9,14 +9,14 @@ export type FeedPreview =
   | { readonly status: 'failed'; readonly message: string; readonly retryable: boolean };
 
 /**
-Every item the created feed serves, read from its JSON Feed. Fetches only while `enabled`.
+Every item the created feed serves, read from its JSON Feed. Fetches only while `isEnabled`.
 */
-export function useFeedPreview(jsonFeedUrl: string, enabled: boolean) {
+export function useFeedPreview(jsonFeedUrl: string, isEnabled: boolean) {
   const [preview, setPreview] = useState<FeedPreview>({ status: 'idle' });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!isEnabled) return;
     const controller = new AbortController();
     setPreview({ status: 'loading' });
     const load = async () => {
@@ -39,7 +39,7 @@ export function useFeedPreview(jsonFeedUrl: string, enabled: boolean) {
     };
     void load();
     return () => controller.abort();
-  }, [jsonFeedUrl, enabled, attempt]);
+  }, [jsonFeedUrl, isEnabled, attempt]);
 
   return { preview, retry: () => setAttempt((count) => count + 1) };
 }

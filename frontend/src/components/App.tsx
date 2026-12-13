@@ -134,7 +134,7 @@ export function App() {
         <p>{COPY.loadingInstanceBody}</p>
       </Notice>
     );
-  } else if (viewModel.kind === 'result' && !refineAvailable) {
+  } else if (!refineAvailable && viewModel.kind === 'result') {
     bodyContent = <FeedWorkspace feed={viewModel.feed} onCreateAnother={onCreateAnother} />;
   } else if (viewModel.kind === 'refine' || viewModel.kind === 'result') {
     // One instance across Update and the first save of a page without a feed, so the controls keep their draft.

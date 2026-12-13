@@ -120,7 +120,7 @@ async function mockRefine(page: Page, quality?: { warnings: string[] }) {
     route.fulfill(
       json({
         success: true,
-        data: { item_count: 140, sample_items: PREVIEW_ITEMS, quality_report: quality ?? null },
+        data: { item_count: 140, sample_items: PREVIEW_ITEMS, quality_report: quality },
       })
     )
   );
@@ -154,8 +154,8 @@ async function expectCopyActionClear(page: Page) {
   expect(actionFits).toBe(true);
 }
 
-async function expectCompactRow(page: Page, scope: string) {
-  const row = page.locator(`${scope} .ui-item`).first();
+async function expectCompactRow(page: Page) {
+  const row = page.locator('.feed-workspace__preview .ui-item').first();
   const title = row.getByRole('heading', { name: LONG_TITLE });
   await expect(title).toBeVisible();
   await expect(title.locator('a')).toHaveAttribute('title', LONG_TITLE);
@@ -195,8 +195,6 @@ async function expectWorkspaceFillsViewport(page: Page) {
     const side = document.querySelector<HTMLElement>('.feed-workspace__side')!;
     const preview = document.querySelector<HTMLElement>('.feed-workspace__preview')!;
     const inner = document.querySelector<HTMLElement>('.top-bar__inner')!;
-    const innerBox = inner.getBoundingClientRect();
-    const innerStyle = getComputedStyle(inner);
     return {
       gridBottom: grid.bottom,
       innerHeight: window.innerHeight,
@@ -205,8 +203,8 @@ async function expectWorkspaceFillsViewport(page: Page) {
       previewOverflow: getComputedStyle(preview).overflowY,
       sideLeft: side.getBoundingClientRect().left,
       previewRight: preview.getBoundingClientRect().right,
-      barLeft: innerBox.left + Number.parseFloat(innerStyle.paddingLeft),
-      barRight: innerBox.right - Number.parseFloat(innerStyle.paddingRight),
+      barLeft: inner.firstElementChild!.getBoundingClientRect().left,
+      barRight: inner.lastElementChild!.getBoundingClientRect().right,
     };
   });
   expect(metrics.gridBottom).toBeLessThanOrEqual(metrics.innerHeight);
@@ -243,11 +241,11 @@ async function expectFrameInvariants(page: Page) {
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
 }
 
-async function screenshot(page: Page, state: string, width: number | string, fullPage = true) {
+async function screenshot(page: Page, state: string, width: number | string, isFullPage = true) {
   const directory = process.env.SCREENSHOT_DIR;
   if (!directory) return;
   const prefix = process.env.SCREENSHOT_PREFIX ?? 'layout';
-  await page.screenshot({ path: path.join(directory, `${prefix}-${state}-${width}.png`), fullPage });
+  await page.screenshot({ path: path.join(directory, `${prefix}-${state}-${width}.png`), fullPage: isFullPage });
 }
 
 for (const viewport of VIEWPORTS) {
@@ -289,7 +287,7 @@ for (const viewport of VIEWPORTS) {
       // Without Refine the workspace lists every item the feed serves, uncapped, and no controls.
       await expect(page.locator('.feed-workspace__preview .ui-item')).toHaveCount(PREVIEW_ITEMS.length);
       await expect(page.getByLabel(COPY.refineHideTitleLabel)).toHaveCount(0);
-      await expectCompactRow(page, '.feed-workspace__preview');
+      await expectCompactRow(page);
       await expectCopyActionClear(page);
       await expectFrameInvariants(page);
       if (viewport.width >= 1024) await expectWorkspaceFillsViewport(page);
@@ -304,7 +302,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toBeFocused();
       await expect(page.locator('.feed-workspace__preview .ui-item')).toHaveCount(PREVIEW_ITEMS.length);
       await expect(page.getByText(COPY.previewItemCount(PREVIEW_ITEMS.length, 140))).toBeVisible();
-      await expectCompactRow(page, '.feed-workspace__preview');
+      await expectCompactRow(page);
       await expectFrameInvariants(page);
 
       if (viewport.width >= 1024) {
@@ -340,10 +338,9 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByText(COPY.unsavedChanges)).toBeVisible();
       await expect(page.getByRole('button', { name: COPY.updateAnyway })).toBeEnabled();
       await expectFrameInvariants(page);
-      if (viewport.width >= 1024) {
-        await expectWorkspaceFillsViewport(page);
-        await screenshot(page, 'workspace-issues', viewport.width, false);
-      }
+      if (viewport.width < 1024) return;
+      await expectWorkspaceFillsViewport(page);
+      await screenshot(page, 'workspace-issues', viewport.width, false);
     });
 
     test('top-bar task links are reachable', async ({ page }) => {

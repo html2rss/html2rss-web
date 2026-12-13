@@ -123,7 +123,7 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
   const options = optionsFromDraft(draft);
   const key = JSON.stringify(options);
   const cacheKey = JSON.stringify([url, key]);
-  const suggestWanted = suggestAttempt > 0;
+  const hasRequestedSuggest = suggestAttempt > 0;
 
   useEffect(() => {
     if (isBlocked) return;
@@ -184,7 +184,7 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
   const saveOptions = canSave ? previewed?.options : undefined;
 
   const setPick = (isOpen: boolean) => {
-    if (isOpen && !suggestWanted) {
+    if (isOpen && !hasRequestedSuggest) {
       // Loading from the first open frame, so the fields never render empty before suggestions arrive.
       setSuggestion({ status: 'loading' });
       setSuggestAttempt(1);
