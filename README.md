@@ -100,7 +100,7 @@ docker compose exec web bin/html2rss-web registry import-feeds-yml
 docker compose exec web bin/html2rss-web registry import-feeds-yml --apply
 ```
 
-If you bind-mount the file, mount it at `/app/config/config.yml`. A later 1.x release imports remaining `feeds:` entries on boot and ignores the key.
+If you bind-mount the file, mount it at `/app/config/config.yml`. `--apply` writes all feeds or none: an invalid feed, or an id that already exists without `--force`, aborts the import. A later 1.x release imports remaining `feeds:` entries on boot and ignores the key.
 
 ## Development (Docker)
 

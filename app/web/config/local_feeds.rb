@@ -60,6 +60,19 @@ module Html2rss
         end
 
         ##
+        # @param text [String] a feed's YAML
+        # @return [Hash{Symbol=>Object}]
+        # @raise [Html2rss::FeedsDirectory::InvalidFeedError] unless the text is a YAML mapping
+        def parse(text)
+          config = YAML.safe_load(text, symbolize_names: true)
+          return config if config.is_a?(Hash)
+
+          raise Html2rss::FeedsDirectory::InvalidFeedError, 'A feed config must be a YAML mapping.'
+        rescue Psych::Exception => error
+          raise Html2rss::FeedsDirectory::InvalidFeedError, "Feed config is not readable YAML: #{error.message}"
+        end
+
+        ##
         # @return [Hash{String=>Hash{Symbol=>Object}}] copies of every valid feed config by +registry.id+
         def configs = snapshot.configs.transform_values { ConfigSnapshot.deep_dup(it) }
 
@@ -134,7 +147,7 @@ module Html2rss
 
         # @param text [String]
         # @return [Hash{Symbol=>Object}]
-        def validated(text) = validate!(Html2rss::FeedsDirectory::Feed.parse!(text))
+        def validated(text) = validate!(parse(text))
 
         # @param loaded [Array<Array(String, Hash)>]
         # @param root [String]

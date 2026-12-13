@@ -137,6 +137,15 @@ RSpec.describe Html2rss::Web::CLI do
       expect(run('registry', 'import-feeds-yml', config_file, '--apply', '--force')).to eq(0)
     end
 
+    it 'writes none of a batch when one id already exists', :aggregate_failures do
+      run('registry', 'import-feeds-yml', config_file, '--apply')
+      batch = source_file("feeds:\n  fresh:\n    channel: { url: 'https://b.test/y' }\n  again:\n    " \
+                          "channel: { url: 'https://example.com/news' }\n")
+
+      expect(run('registry', 'import-feeds-yml', batch, '--apply')).to eq(1)
+      expect(Html2rss::Web::LocalFeeds.find('b.test/y')).to be_nil
+    end
+
     it 'leaves accounts, headers and stylesheets in the file without warning', :aggregate_failures do
       before = File.read(config_file)
 

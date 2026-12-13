@@ -29,32 +29,24 @@ module Html2rss
         end
 
         ##
-        # Writes every item or, when one is invalid or already stored (with +existing: :refuse+), none.
+        # Writes every item or, when one is invalid or already stored (without +force+), none: core
+        # validates every text, checks collisions and writes all under one lock.
         #
         # @param items [Array<Item>]
-        # @param existing [Symbol] +:refuse+ or +:replace+ for feeds that already exist
+        # @param force [Boolean] replace feeds that already exist
         # @return [Array<String>] the stored ids
-        # @raise [ArgumentError] when an item is invalid or an id exists and is not to be replaced
-        def apply(items, existing: :refuse)
+        # @raise [ArgumentError] when an item is invalid
+        # @raise [Html2rss::FeedsDirectory::IdCollisionError] when an id exists and +force+ is false
+        # :reek:BooleanParameter
+        def apply(items, force: false)
           invalid = items.select(&:error)
           raise ArgumentError, invalid.map { "#{it.key}: #{it.error}" }.join('; ') if invalid.any?
 
-          refuse_existing!(items) if existing == :refuse
-          directory = Html2rss::FeedsDirectory.new(LocalFeeds.directory)
-          items.map { |item| directory.save(item.config, id: item.id, force: true).id }
+          texts = items.map { Html2rss::Config.to_yaml(it.config) }
+          Html2rss::FeedsDirectory.new(LocalFeeds.directory).import(texts, force:)
         end
 
         private
-
-        # @param items [Array<Item>]
-        # @raise [ArgumentError] naming the ids that already have a feed file
-        def refuse_existing!(items)
-          root = LocalFeeds.directory
-          taken = items.map(&:id).select { File.exist?(File.join(root, Html2rss::FeedsDirectory::Feed.path(it))) }
-          return if taken.empty?
-
-          raise ArgumentError, "#{taken.join(', ')} already exist in the feeds directory; pass --force to replace"
-        end
 
         # @param key [String]
         # @param feed [Object]

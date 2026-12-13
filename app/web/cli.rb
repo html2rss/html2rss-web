@@ -6,7 +6,7 @@ module Html2rss
   module Web
     ##
     # Operator commands: +html2rss-web registry status|add|import-feeds-yml+.
-    module CLI
+    module CLI # rubocop:disable Metrics/ModuleLength
       USAGE = <<~TEXT
         Usage: html2rss-web registry <command>
 
@@ -43,8 +43,19 @@ module Html2rss
         else usage_error(err, USAGE)
         end
       rescue StandardError => error
-        err.puts "#{command} failed: #{error.message}"
+        err.puts failure_message(command, error)
         1
+      end
+
+      # Core's +StorageError+ message is already path-free, so it reads cleanly as is.
+      #
+      # @param command [String]
+      # @param error [StandardError]
+      # @return [String]
+      def failure_message(command, error)
+        return "#{command} failed: #{error.message}" unless error.is_a?(Html2rss::FeedsDirectory::IdCollisionError)
+
+        "Nothing written: #{error.message.delete_suffix('; pass force.')}. Re-run with --force to replace."
       end
 
       # @param out [IO]
@@ -91,7 +102,7 @@ module Html2rss
       # @param out [IO]
       # @return [String] the stored feed id
       def store(file, force:, out:)
-        config = Html2rss::FeedsDirectory::Feed.parse!(file == '-' ? $stdin.read : File.read(file))
+        config = LocalFeeds.parse(file == '-' ? $stdin.read : File.read(file))
         id = identify(config, file, out:)
         Html2rss::FeedsDirectory.new(LocalFeeds.directory).save(config, id:, force:)
         id
@@ -133,7 +144,7 @@ module Html2rss
         return preview_only(out) unless apply
         return import_failed(err, items) if items.any?(&:error)
 
-        out.puts imported_lines(FeedsYmlImport.apply(items, existing: args.include?('--force') ? :replace : :refuse))
+        out.puts imported_lines(FeedsYmlImport.apply(items, force: args.include?('--force')))
         0
       end
 
