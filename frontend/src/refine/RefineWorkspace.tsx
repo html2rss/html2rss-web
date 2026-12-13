@@ -343,153 +343,176 @@ export function RefineWorkspace({
           if (saveOptions) onSave(saveOptions);
         }}
       >
-        <div class="refine-fields field-stack" ref={firstControl}>
-          <TextField
-            id={CONTROL_IDS.hide}
-            label={COPY.refineHideTitleLabel}
-            value={draft.hideTitle}
-            hint={COPY.refineHideHint}
-            onInput={(hideTitle) => setDraft({ ...draft, hideTitle })}
-          />
-          <TextField
-            id="refine-hide-link"
-            label={COPY.refineHideLinkLabel}
-            value={draft.hideLink}
-            onInput={(hideLink) => setDraft({ ...draft, hideLink })}
-          />
-          {sponsoredDropped > 0 && !refine.isUsingSelectors && (
-            <CheckField
-              id="refine-keep-sponsored"
-              label={COPY.refineKeepSponsoredLabel}
-              hint={COPY.refineSponsoredHidden(sponsoredDropped)}
-              isChecked={draft.keepSponsored}
-              onChange={(keepSponsored) => setDraft({ ...draft, keepSponsored })}
+        <div class="refine-side">
+          <div class="refine-fields field-stack" ref={firstControl}>
+            <TextField
+              id={CONTROL_IDS.hide}
+              label={COPY.refineHideTitleLabel}
+              value={draft.hideTitle}
+              hint={COPY.refineHideHint}
+              onInput={(hideTitle) => setDraft({ ...draft, hideTitle })}
             />
-          )}
-
-          <details class="refine-more">
-            <summary class="ui-eyebrow">{COPY.refineMoreOptions}</summary>
-            <div class="field-stack">
-              <TextField
-                id="refine-language"
-                label={COPY.refineLanguageLabel}
-                value={draft.language}
-                hint={COPY.refineLanguageHint}
-                onInput={(language) => setDraft({ ...draft, language })}
+            <TextField
+              id="refine-hide-link"
+              label={COPY.refineHideLinkLabel}
+              value={draft.hideLink}
+              onInput={(hideLink) => setDraft({ ...draft, hideLink })}
+            />
+            {sponsoredDropped > 0 && !refine.isUsingSelectors && (
+              <CheckField
+                id="refine-keep-sponsored"
+                label={COPY.refineKeepSponsoredLabel}
+                hint={COPY.refineSponsoredHidden(sponsoredDropped)}
+                isChecked={draft.keepSponsored}
+                onChange={(keepSponsored) => setDraft({ ...draft, keepSponsored })}
               />
-              <TextField
-                id="refine-time-zone"
-                label={COPY.refineTimeZoneLabel}
-                value={draft.timeZone}
-                hint={COPY.refineTimeZoneHint}
-                onInput={(timeZone) => setDraft({ ...draft, timeZone })}
-              />
-              {refine.browserAvailable && (
-                <div class="field-block">
-                  <label class="ui-eyebrow" htmlFor="refine-fetch">
-                    {COPY.refineFetchLabel}
-                  </label>
-                  <select
-                    id="refine-fetch"
-                    class="input"
-                    value={draft.fetchMethod}
-                    onChange={(event) => setDraft({ ...draft, fetchMethod: event.currentTarget.value })}
-                  >
-                    <option value="">{COPY.refineFetchDefault}</option>
-                    <option value="botasaurus">{COPY.refineFetchBrowser}</option>
-                  </select>
-                </div>
-              )}
-            </div>
-          </details>
+            )}
 
-          <details
-            class="refine-more"
-            open={draft.pick}
-            onToggle={(event) => {
-              const isOpen = event.currentTarget.open;
-              if (isOpen !== draft.pick) setPick(isOpen);
-            }}
-          >
-            <summary ref={pickSummary} class="ui-eyebrow">
-              {COPY.refinePickTitle}
-            </summary>
-            <div class="field-stack">
-              <p class="field-help refine-note">{COPY.refinePickHint}</p>
-              {suggestion.status === 'loading' && (
-                <Notice state="loading" title={COPY.refineSuggesting} ariaLive="polite">
-                  <p>{COPY.refineSuggestingBody}</p>
-                </Notice>
-              )}
-              {hasNoCandidates && <p class="field-help refine-note">{COPY.refineNoSuggestions}</p>}
-              {draft.pick && suggestion.status !== 'loading' && (
-                <>
-                  <SelectField
-                    id={CONTROL_IDS.items}
-                    label={COPY.refineItemsLabel}
-                    value={draft.items}
-                    candidates={candidates?.items ?? []}
-                    problems={problems('items')}
-                    onChange={(value, candidate) => setDraft(withItems(draft, value, candidate?.enhance))}
-                  />
-                  <CheckField
-                    id={CONTROL_IDS.enhance}
-                    label={COPY.refineEnhanceLabel}
-                    hint={
-                      <>
-                        {COPY.refineEnhanceHint}
-                        {gains && <span class="refine-gain">{gains}</span>}
-                        {dateGain && <span class="refine-gain">{dateGain}</span>}
-                      </>
-                    }
-                    isChecked={draft.enhance}
-                    onChange={(enhance) => setDraft({ ...draft, enhance })}
-                  />
-                  {REFINE_FIELDS.map((field) => (
-                    <SelectField
-                      key={field}
-                      id={`refine-${field}`}
-                      label={FIELD_LABELS[field]}
-                      value={draft.fields[field]}
-                      candidates={candidates?.fields[field] ?? []}
-                      optional
-                      problems={problems(field)}
-                      onChange={(value) => setDraft(withField(draft, field, value))}
-                    />
-                  ))}
-                  <TextField
-                    id="refine-items-exclude"
-                    label={COPY.refineItemsExcludeLabel}
-                    value={draft.itemsExclude}
-                    isMono
-                    onInput={(itemsExclude) => setDraft({ ...draft, itemsExclude })}
-                  />
+            <details class="refine-more">
+              <summary class="ui-eyebrow">{COPY.refineMoreOptions}</summary>
+              <div class="field-stack">
+                <TextField
+                  id="refine-language"
+                  label={COPY.refineLanguageLabel}
+                  value={draft.language}
+                  hint={COPY.refineLanguageHint}
+                  onInput={(language) => setDraft({ ...draft, language })}
+                />
+                <TextField
+                  id="refine-time-zone"
+                  label={COPY.refineTimeZoneLabel}
+                  value={draft.timeZone}
+                  hint={COPY.refineTimeZoneHint}
+                  onInput={(timeZone) => setDraft({ ...draft, timeZone })}
+                />
+                {refine.browserAvailable && (
                   <div class="field-block">
-                    <label class="ui-eyebrow" htmlFor="refine-pages">
-                      {COPY.refinePagesLabel}
+                    <label class="ui-eyebrow" htmlFor="refine-fetch">
+                      {COPY.refineFetchLabel}
                     </label>
                     <select
-                      id="refine-pages"
+                      id="refine-fetch"
                       class="input"
-                      value={String(draft.pages)}
-                      onChange={(event) => setDraft({ ...draft, pages: Number(event.currentTarget.value) })}
+                      value={draft.fetchMethod}
+                      onChange={(event) => setDraft({ ...draft, fetchMethod: event.currentTarget.value })}
                     >
-                      {Array.from({ length: MAX_PAGES }, (_, index) => (
-                        <option key={index} value={String(index + 1)}>
-                          {index + 1}
-                        </option>
-                      ))}
+                      <option value="">{COPY.refineFetchDefault}</option>
+                      <option value="botasaurus">{COPY.refineFetchBrowser}</option>
                     </select>
                   </div>
-                  {problems('other').map((problem) => (
-                    <span key={problem} class="field-error">
-                      {problem}
-                    </span>
-                  ))}
-                </>
-              )}
+                )}
+              </div>
+            </details>
+
+            <details
+              class="refine-more"
+              open={draft.pick}
+              onToggle={(event) => {
+                const isOpen = event.currentTarget.open;
+                if (isOpen !== draft.pick) setPick(isOpen);
+              }}
+            >
+              <summary ref={pickSummary} class="ui-eyebrow">
+                {COPY.refinePickTitle}
+              </summary>
+              <div class="field-stack">
+                <p class="field-help refine-note">{COPY.refinePickHint}</p>
+                {suggestion.status === 'loading' && (
+                  <Notice state="loading" title={COPY.refineSuggesting} ariaLive="polite">
+                    <p>{COPY.refineSuggestingBody}</p>
+                  </Notice>
+                )}
+                {hasNoCandidates && <p class="field-help refine-note">{COPY.refineNoSuggestions}</p>}
+                {draft.pick && suggestion.status !== 'loading' && (
+                  <>
+                    <SelectField
+                      id={CONTROL_IDS.items}
+                      label={COPY.refineItemsLabel}
+                      value={draft.items}
+                      candidates={candidates?.items ?? []}
+                      problems={problems('items')}
+                      onChange={(value, candidate) => setDraft(withItems(draft, value, candidate?.enhance))}
+                    />
+                    <CheckField
+                      id={CONTROL_IDS.enhance}
+                      label={COPY.refineEnhanceLabel}
+                      hint={
+                        <>
+                          {COPY.refineEnhanceHint}
+                          {gains && <span class="refine-gain">{gains}</span>}
+                          {dateGain && <span class="refine-gain">{dateGain}</span>}
+                        </>
+                      }
+                      isChecked={draft.enhance}
+                      onChange={(enhance) => setDraft({ ...draft, enhance })}
+                    />
+                    {REFINE_FIELDS.map((field) => (
+                      <SelectField
+                        key={field}
+                        id={`refine-${field}`}
+                        label={FIELD_LABELS[field]}
+                        value={draft.fields[field]}
+                        candidates={candidates?.fields[field] ?? []}
+                        optional
+                        problems={problems(field)}
+                        onChange={(value) => setDraft(withField(draft, field, value))}
+                      />
+                    ))}
+                    <TextField
+                      id="refine-items-exclude"
+                      label={COPY.refineItemsExcludeLabel}
+                      value={draft.itemsExclude}
+                      isMono
+                      onInput={(itemsExclude) => setDraft({ ...draft, itemsExclude })}
+                    />
+                    <div class="field-block">
+                      <label class="ui-eyebrow" htmlFor="refine-pages">
+                        {COPY.refinePagesLabel}
+                      </label>
+                      <select
+                        id="refine-pages"
+                        class="input"
+                        value={String(draft.pages)}
+                        onChange={(event) => setDraft({ ...draft, pages: Number(event.currentTarget.value) })}
+                      >
+                        {Array.from({ length: MAX_PAGES }, (_, index) => (
+                          <option key={index} value={String(index + 1)}>
+                            {index + 1}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {problems('other').map((problem) => (
+                      <span key={problem} class="field-error">
+                        {problem}
+                      </span>
+                    ))}
+                  </>
+                )}
+              </div>
+            </details>
+          </div>
+
+          <div class="refine-actions layout-stack layout-stack--tight">
+            {saveError && (
+              <Notice tone="error" title={COPY.refineSaveFailed}>
+                <p>{saveError}</p>
+              </Notice>
+            )}
+            <div class="ui-actions">
+              <button type="submit" class="btn btn--primary" disabled={!refine.canSave || isSaving}>
+                {isSaving ? COPY.creating : createLabel}
+              </button>
+              <button
+                type="button"
+                class="btn btn--quiet btn--linkish"
+                onClick={onCancel}
+                disabled={isSaving}
+              >
+                {COPY.back}
+              </button>
             </div>
-          </details>
+          </div>
         </div>
 
         <div role="status" aria-live="polite" class="refine-result layout-stack layout-stack--tight">
@@ -531,22 +554,6 @@ export function RefineWorkspace({
               <PreviewList preview={shown} />
             </>
           )}
-        </div>
-
-        <div class="refine-actions layout-stack layout-stack--tight">
-          {saveError && (
-            <Notice tone="error" title={COPY.refineSaveFailed}>
-              <p>{saveError}</p>
-            </Notice>
-          )}
-          <div class="ui-actions">
-            <button type="submit" class="btn btn--primary" disabled={!refine.canSave || isSaving}>
-              {isSaving ? COPY.creating : createLabel}
-            </button>
-            <button type="button" class="btn btn--quiet btn--linkish" onClick={onCancel} disabled={isSaving}>
-              {COPY.back}
-            </button>
-          </div>
         </div>
       </form>
     </section>
