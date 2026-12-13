@@ -15,7 +15,8 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
       quality_report: instance_double(Html2rss::Curation::Test::QualityReport, to_h: { score: 1 }),
       failure_kind: :empty_extraction,
       validation_issues: [double(to_h: { code: 'x' })],
-      error: nil
+      error: nil,
+      dom_outline: []
     )
   end
 
@@ -76,17 +77,18 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
     expect(data).to eq(
       item_count: 2, sample_items: [{ title: 'A', url: 'https://example.com/a', published_at: nil }],
       quality_report: { score: 1 },
-      failure_kind: :empty_extraction, validation_issues: [{ code: 'x' }]
+      failure_kind: :empty_extraction, validation_issues: [{ code: 'x' }], failure: nil, dom_outline: []
     )
   end
 
   it 'tolerates a result without report, kind or issues' do
     bare = instance_double(Html2rss::Curation::Test::Result, item_count: 0, items: [], quality_report: nil, error: nil,
-                                                             failure_kind: nil, validation_issues: nil)
+                                                             failure_kind: nil, validation_issues: nil, dom_outline: [])
     allow(Html2rss).to receive(:test).and_return(bare)
 
     expect(described_class.call(refine_request({ url: }))[:data])
-      .to eq(item_count: 0, sample_items: [], quality_report: nil, failure_kind: nil, validation_issues: nil)
+      .to eq(item_count: 0, sample_items: [], quality_report: nil, failure_kind: nil, validation_issues: nil,
+             failure: nil, dom_outline: [])
   end
 
   it 'expands config through GeneratorInput with the signed-selectors shape', :aggregate_failures do
@@ -130,10 +132,14 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
     expect { described_class.call(refine_request({ url: })) }.to raise_error(timed_out)
   end
 
-  it 'keeps an empty extraction a preview outcome' do
-    allow(result).to receive(:error).and_return(Html2rss::NoItemsError.new('none'))
+  it 'explains an empty extraction in the classifier words, with the page outline', :aggregate_failures do
+    outline = [{ selector: 'div.card', count: 12, sample: 'Story' }]
+    allow(result).to receive_messages(error: Html2rss::NoItemsError.new('none'), dom_outline: outline)
+    data = described_class.call(refine_request({ url: }))[:data]
 
-    expect(described_class.call(refine_request({ url: }))[:data][:item_count]).to eq(2)
+    expect(data[:failure]).to eq(kind: 'empty', code: 'EXTRACTION_EMPTY',
+                                 message: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message)
+    expect(data[:dom_outline]).to eq(outline)
   end
 
   it 'requires a URL' do

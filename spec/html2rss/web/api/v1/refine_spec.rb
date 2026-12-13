@@ -156,20 +156,21 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       { items: { selector: 'article' }, title: { selector: 'h2' }, url: { selector: 'a', extractor: 'href' } }
     end
 
+    let(:page_html) do
+      <<~HTML
+        <html><body>
+          <article><h2>Kept story</h2><a href="/kept">Read</a></article>
+          <article><h2>Sponsored story</h2><a href="/sponsored">Read</a></article>
+        </body></html>
+      HTML
+    end
+
     around { |example| VCR.turned_off { example.run } }
 
     before do
       # Core also probes sibling URLs such as /feed; only the page itself exists.
       stub_request(:get, %r{\Ahttps://example\.com/}).to_return(status: 404)
-      stub_request(:get, page_url).to_return(
-        status: 200, headers: { 'Content-Type' => 'text/html' },
-        body: <<~HTML
-          <html><body>
-            <article><h2>Kept story</h2><a href="/kept">Read</a></article>
-            <article><h2>Sponsored story</h2><a href="/sponsored">Read</a></article>
-          </body></html>
-        HTML
-      )
+      stub_request(:get, page_url).to_return(status: 200, headers: { 'Content-Type' => 'text/html' }, body: page_html)
     end
 
     it 'drops items the signed filters exclude', :aggregate_failures do
@@ -178,6 +179,28 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
 
       expect(last_response.status).to eq(200)
       expect(data.fetch('sample_items').map { it.fetch('title') }).to eq(['Kept story'])
+    end
+
+    context 'without selectors' do
+      # Refine's page cache is process-wide, so this page needs a URL of its own.
+      let(:page_url) { 'https://example.com/listing' }
+      let(:page_html) do
+        stories = (1..8).map do |n|
+          "<li><h2><a href=\"/news/kept-story-#{n}\">Kept story number #{n} about the city</a></h2></li>"
+        end
+        sponsored = '<li><h2><a href="/news/sponsored-offer">Sponsored offer for the city readers</a></h2></li>'
+        "<html><body><main><ul>#{stories.join}#{sponsored}</ul></main></body></html>"
+      end
+
+      it 'previews automatic extraction with options', :aggregate_failures do
+        refine_post('preview', { url: page_url, strategy: 'faraday',
+                                 filters: { exclude: [{ field: 'title', contains: 'Sponsored' }] } })
+
+        expect(last_response.status).to eq(200)
+        titles = data.fetch('sample_items').map { it.fetch('title') }
+        expect(titles).to include('Kept story number 1 about the city')
+        expect(titles.grep(/Sponsored/)).to be_empty
+      end
     end
 
     it 'keeps every item without filters' do

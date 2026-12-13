@@ -611,6 +611,20 @@ export type PreviewRefineFeedResponses = {
      */
     200: {
         data: {
+            /**
+             * Repeated containers of the page, from core; empty unless no items were extracted.
+             */
+            dom_outline: Array<{
+                count: number;
+                href?: string;
+                sample: string;
+                selector: string;
+            }>;
+            failure: {
+                code: string;
+                kind: string;
+                message: string;
+            } | null;
             failure_kind: 'schema' | 'execution' | 'min_items' | 'quality' | null;
             /**
              * Full number of extracted items.
@@ -619,6 +633,19 @@ export type PreviewRefineFeedResponses = {
             quality_report: {
                 defer_reason?: string;
                 metrics: {
+                    enhance_gains?: {
+                        descriptions_added: number;
+                        items_probed: number;
+                        keys_added: {
+                            [key: string]: number;
+                        };
+                        no_op: boolean;
+                    };
+                    /**
+                     * Items the signed filters dropped; present only when > 0.
+                     */
+                    excluded_items?: number;
+                    item_count?: number;
                     [key: string]: unknown;
                 };
                 native_feed?: {

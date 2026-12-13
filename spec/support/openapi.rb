@@ -188,8 +188,27 @@ if ENV['OPENAPI']
                           'description' => 'Optional Refine fetch strategy; must be one GET /strategies lists.' }
     sample_item = object.call({ 'title' => string, 'url' => nullable.call(string),
                                 'published_at' => nullable.call({ 'type' => 'string', 'format' => 'date-time' }) })
+    integer = { 'type' => 'integer' }
+    metrics = {
+      'type' => 'object', 'additionalProperties' => true,
+      'properties' => {
+        'item_count' => integer,
+        'excluded_items' => integer.merge('description' => 'Items the signed filters dropped; present only when > 0.'),
+        'enhance_gains' => object.call({ 'items_probed' => integer,
+                                         'keys_added' => { 'type' => 'object', 'additionalProperties' => integer },
+                                         'descriptions_added' => integer, 'no_op' => { 'type' => 'boolean' } })
+      }
+    }
+    outline_entry = object.call({ 'selector' => string, 'count' => integer, 'sample' => string, 'href' => string },
+                                required: %w[selector count sample])
+    dom_outline = list.call(outline_entry).merge(
+      'description' => 'Repeated containers of the page, from core; empty unless no items were extracted.'
+    )
+    failure = object.call({ 'kind' => string, 'code' => string, 'message' => string }).merge(
+      'description' => 'Why a run that reached the page extracted nothing: core kind, classified code, message.'
+    )
     quality_report = object.call({ 'warnings' => list.call(string),
-                                   'metrics' => { 'type' => 'object', 'additionalProperties' => true },
+                                   'metrics' => metrics,
                                    'native_feed' => { 'type' => 'object', 'additionalProperties' => true },
                                    'defer_reason' => string },
                                  required: %w[warnings metrics])
@@ -216,7 +235,9 @@ if ENV['OPENAPI']
                             ),
                             'quality_report' => nullable.call(quality_report),
                             'failure_kind' => nullable.call({ 'enum' => %w[schema execution min_items quality] }),
-                            'validation_issues' => nullable.call(list.call(issue))
+                            'validation_issues' => nullable.call(list.call(issue)),
+                            'failure' => nullable.call(failure),
+                            'dom_outline' => dom_outline
                           })
       },
       '/refine/suggest_selectors' => {

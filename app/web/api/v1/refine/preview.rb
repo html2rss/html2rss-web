@@ -66,8 +66,21 @@ module Html2rss
                   sample_items: result.items.map { it.slice(*ITEM_KEYS) },
                   quality_report: result.quality_report&.to_h,
                   failure_kind: result.failure_kind&.to_sym,
-                  validation_issues: result.validation_issues&.map(&:to_h)
+                  validation_issues: result.validation_issues&.map(&:to_h),
+                  failure: failure(result.error),
+                  dom_outline: result.dom_outline
                 }
+              end
+
+              # Why a run that reached the page extracted nothing, in the classifier's words.
+              #
+              # @param error [Html2rss::Error, nil] only an empty extraction reaches a 200, see {.fetch_failure?}
+              # @return [Hash{Symbol=>String}, nil] core kind, classified code and message
+              def failure(error)
+                return unless error
+
+                decision = ErrorClassifier.classify(error)
+                { kind: error.kind.to_s, code: decision.code, message: decision.message }
               end
             end
           end
