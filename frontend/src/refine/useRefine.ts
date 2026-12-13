@@ -84,7 +84,8 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
   // The options the shown preview sent; saving sends exactly these, and only while the draft still maps to them.
   const [previewed, setPreviewed] = useState<{ readonly key: string; readonly options: RefineFeedOptions }>();
   const [recheckCount, setRecheckCount] = useState(0);
-  const lastPreview = useRef<{ key: string; recheck: number; preview: RefinePreview }>(undefined);
+  // Previews already shown, by options and Try again count, so toggling back costs no live fetch.
+  const previews = useRef(new Map<string, RefinePreview>());
 
   const fail = (error: unknown, onFailure: (failure: RefineFailure) => void) => {
     if (isAbortError(error)) return;
@@ -134,9 +135,10 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
 
   useEffect(() => {
     if (isBlocked) return;
-    const cached = lastPreview.current;
-    if (cached?.key === key && cached.recheck === recheckCount) {
-      setPreview({ status: 'ready', preview: cached.preview });
+    const cached = previews.current.get(`${recheckCount}:${key}`);
+    if (cached) {
+      setIssues([]);
+      setPreview({ status: 'ready', preview: cached });
       setPreviewed({ key, options });
       return;
     }
@@ -156,7 +158,7 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
         }
         setPreview({ status: 'loading' });
         const result = await previewOptions(url, options, token, controller.signal, candidates?.strategy);
-        lastPreview.current = { key, recheck: recheckCount, preview: result };
+        previews.current.set(`${recheckCount}:${key}`, result);
         setPreview({ status: 'ready', preview: result });
         setPreviewed({ key, options });
       } catch (error) {
@@ -164,7 +166,7 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
       }
     };
     // The first preview runs at once; later edits wait for a typing pause.
-    const timer = setTimeout(() => void run(), lastPreview.current ? PREVIEW_DELAY_MS : 0);
+    const timer = setTimeout(() => void run(), previews.current.size > 0 ? PREVIEW_DELAY_MS : 0);
 
     return () => {
       clearTimeout(timer);

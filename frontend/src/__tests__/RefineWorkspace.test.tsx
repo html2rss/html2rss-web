@@ -167,6 +167,20 @@ describe('RefineWorkspace', () => {
     expect(previews).toHaveLength(2);
   });
 
+  it('reuses a preview already shown when the options return to it', async () => {
+    const previews = stub();
+    renderWorkspace();
+    await screen.findByText('First post', undefined, SLOW);
+
+    const field = screen.getByLabelText(COPY.refineHideTitleLabel);
+    fireEvent.input(field, { target: { value: 'Anzeige' } });
+    await waitFor(() => expect(previews).toHaveLength(2), SLOW);
+    fireEvent.input(field, { target: { value: '' } });
+
+    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    expect(previews).toHaveLength(2);
+  });
+
   it('offers keep sponsored only when sponsored items were dropped, and hides it with selectors', async () => {
     const previews = stub({ sponsored: 2 });
     renderWorkspace();

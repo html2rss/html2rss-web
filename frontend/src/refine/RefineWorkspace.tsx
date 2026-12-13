@@ -168,7 +168,7 @@ function TextField({ id, label, value, hint, isMono = false, onInput }: TextFiel
         onInput={(event) => onInput(event.currentTarget.value)}
       />
       {hint && (
-        <span id={`${id}-hint`} class="field-help">
+        <span id={`${id}-hint`} class="field-help refine-note">
           {hint}
         </span>
       )}
