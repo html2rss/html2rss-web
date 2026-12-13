@@ -209,8 +209,9 @@ if ENV['OPENAPI']
     )
     quality_report = object.call({ 'warnings' => list.call(string),
                                    'metrics' => metrics,
-                                   'native_feed' => { 'type' => 'object', 'additionalProperties' => true },
-                                   'defer_reason' => string },
+                                   'native_feed' => { 'type' => 'string', 'format' => 'uri',
+                                                      'description' => 'The page\'s own feed, when core found one.' },
+                                   'defer_reason' => string.merge('description' => 'Why to prefer native_feed.') },
                                  required: %w[warnings metrics])
     candidate_buckets = %w[items title link published].to_h { |bucket| [bucket, list.call(selector_entry)] }
     refine_contracts = {

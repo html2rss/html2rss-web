@@ -635,7 +635,7 @@ export type PreviewRefineFeedError = PreviewRefineFeedErrors[keyof PreviewRefine
 
 export type PreviewRefineFeedResponses = {
     /**
-     * previews with the expansion serving uses, without leaking the RSS
+     * points at the native feed core found on the page
      */
     200: {
         data: {
@@ -659,6 +659,9 @@ export type PreviewRefineFeedResponses = {
              */
             item_count: number;
             quality_report: {
+                /**
+                 * Why to prefer native_feed.
+                 */
                 defer_reason?: string;
                 metrics: {
                     enhance_gains?: {
@@ -676,9 +679,10 @@ export type PreviewRefineFeedResponses = {
                     item_count?: number;
                     [key: string]: unknown;
                 };
-                native_feed?: {
-                    [key: string]: unknown;
-                };
+                /**
+                 * The page's own feed, when core found one.
+                 */
+                native_feed?: string;
                 warnings: Array<string>;
             } | null;
             /**

@@ -94,6 +94,18 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       expect(data).not_to have_key('rss')
     end
 
+    it 'points at the native feed core found on the page', :aggregate_failures do
+      report = Html2rss::Curation::Test::QualityReport.new(
+        warnings: [:native_feed_present], metrics: { item_count: 2 },
+        native_feed: 'https://example.com/feed.xml', defer_reason: :native_feed
+      )
+      allow(Html2rss).to receive(:test).and_return(result.with(quality_report: report))
+      refine_post('preview', { url: page_url, selectors: })
+
+      expect(data.fetch('quality_report')).to include('native_feed' => 'https://example.com/feed.xml',
+                                                      'defer_reason' => 'native_feed')
+    end
+
     it 'previews automatic extraction without selectors', :aggregate_failures, openapi: false do
       refine_post('preview', { url: page_url })
 

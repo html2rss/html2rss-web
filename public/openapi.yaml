@@ -1072,6 +1072,7 @@ paths:
                         anyOf:
                         - properties:
                             defer_reason:
+                              description: Why to prefer native_feed.
                               type: string
                             metrics:
                               additionalProperties: true
@@ -1102,8 +1103,9 @@ paths:
                                   type: integer
                               type: object
                             native_feed:
-                              additionalProperties: true
-                              type: object
+                              description: The page's own feed, when core found one.
+                              format: uri
+                              type: string
                             warnings:
                               items:
                                 type: string
@@ -1172,8 +1174,7 @@ paths:
                 - success
                 - data
                 type: object
-          description: previews with the expansion serving uses, without leaking the
-            RSS
+          description: points at the native feed core found on the page
         '400':
           content:
             application/json:
