@@ -26,7 +26,7 @@ GIT
 
 GIT
   remote: https://github.com/html2rss/html2rss-configs
-  revision: 56b7f301844e5b92d2536805837d24fd988230f3
+  revision: 959b68db5ab4672c28e8f6938b073f978bf5841e
   specs:
     html2rss-configs (0.3.0)
       html2rss (~> 0.37)
