@@ -40,7 +40,7 @@ RSpec.describe Html2rss::Web::CLI do
     end
 
     it 'falls back to the file name when the URL yields no id', :aggregate_failures do
-      allow(Html2rss::Registry::LocalBundle::FeedId).to receive(:default).and_return('')
+      allow(Html2rss::FeedsDirectory::FeedId).to receive(:default).and_return('')
 
       expect(run('registry', 'add', source_file(feed_yaml(id: nil), name: 'My Feed.yml'))).to eq(0)
       expect(out.string).to include('using my-feed')
@@ -57,6 +57,15 @@ RSpec.describe Html2rss::Web::CLI do
       run('registry', 'add', source_file(feed_yaml))
 
       expect(Html2rss::Web::LocalFeeds.find('example.com/news')).not_to be_nil
+    end
+
+    it 'refuses an existing id unless --force is given', :aggregate_failures do
+      path = source_file(feed_yaml)
+      run('registry', 'add', path)
+
+      expect(run('registry', 'add', path)).to eq(1)
+      expect(err.string).to include('Not added', 'example.com/news already exists', '--force')
+      expect(run('registry', 'add', path, '--force')).to eq(0)
     end
 
     it 'needs a file argument', :aggregate_failures do
@@ -117,6 +126,15 @@ RSpec.describe Html2rss::Web::CLI do
       expect(run('registry', 'import-feeds-yml', config_file, '--apply')).to eq(0)
       expect(Html2rss::Web::LocalFeeds.find('oldkey')).to eq(Html2rss::Web::LocalFeeds.find('example.com/news'))
       expect(Html2rss::Web::LocalFeeds.find('oldkey').dig(:registry, :aliases)).to eq(['oldkey'])
+    end
+
+    it 'refuses existing ids without --force and replaces them with it', :aggregate_failures do
+      run('registry', 'import-feeds-yml', config_file, '--apply')
+      err.truncate(0)
+
+      expect(run('registry', 'import-feeds-yml', config_file, '--apply')).to eq(1)
+      expect(err.string).to include('example.com/news already exist', '--force')
+      expect(run('registry', 'import-feeds-yml', config_file, '--apply', '--force')).to eq(0)
     end
 
     it 'leaves accounts, headers and stylesheets in the file without warning', :aggregate_failures do

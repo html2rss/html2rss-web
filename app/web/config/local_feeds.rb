@@ -6,7 +6,7 @@ module Html2rss
   module Web
     ##
     # Reads the local feeds directory: one YAML file per feed under +<dir>/configs/+, written by
-    # +html2rss-web registry add+ (core +LocalBundle+) or placed by hand.
+    # +html2rss-web registry add+ (core +FeedsDirectory+) or placed by hand.
     #
     # Each file is isolated: it is read once, parsed from those same bytes, validated, and its failure
     # is recorded as a {Problem} without touching the other feeds. A directory fingerprint (paths, mtimes,
@@ -16,7 +16,7 @@ module Html2rss
       DIRECTORY_ENV = 'HTML2RSS_FEEDS_DIR'
       # Directory used when {DIRECTORY_ENV} is unset.
       DEFAULT_DIRECTORY = 'data/feeds'
-      # Feed files live below this subdirectory (the core local bundle layout).
+      # Feed files live below this subdirectory (the core feeds directory layout).
       CONFIGS_DIR = 'configs'
       # A feed file that could not be served.
       Problem = Data.define(:path, :message)
@@ -43,19 +43,19 @@ module Html2rss
 
         ##
         # Raises unless +config+ may be stored in the feeds directory. Core owns the rules (a usable
-        # +registry.id+, no local files, a valid config); it also wants a directory title, which only the
-        # catalog needs, so a stand-in keeps untitled feeds servable.
+        # +registry.id+, no local files, a valid config). +directory.title+ is optional: untitled feeds are
+        # served and only left out of the catalog.
         #
         # @param config [Hash{Symbol=>Object}]
         # @return [Hash{Symbol=>Object}] +config+
         # @raise [Html2rss::InvalidOption] naming what is wrong
         def validate!(config)
-          bundle = Html2rss::Registry::LocalBundle
-          feed = bundle::Feed
-          raise bundle::InvalidIdError, 'registry.id is required' if config.dig(:registry, :id).to_s.empty?
+          feed = Html2rss::FeedsDirectory::Feed
+          id = config.dig(:registry, :id).to_s
+          raise Html2rss::FeedsDirectory::InvalidIdError, 'registry.id is required' if id.empty?
 
-          id = feed.valid_id!(config.dig(:registry, :id))
-          feed.validate!(config.merge(directory: { title: id }.merge(config[:directory] || {})))
+          feed.valid_id!(id)
+          feed.validate!(config)
           config
         end
 
@@ -134,7 +134,7 @@ module Html2rss
 
         # @param text [String]
         # @return [Hash{Symbol=>Object}]
-        def validated(text) = validate!(Html2rss::Registry::LocalBundle::Feed.parse!(text))
+        def validated(text) = validate!(Html2rss::FeedsDirectory::Feed.parse!(text))
 
         # @param loaded [Array<Array(String, Hash)>]
         # @param root [String]

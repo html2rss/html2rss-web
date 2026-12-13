@@ -11,8 +11,9 @@ module Html2rss
         Usage: html2rss-web registry <command>
 
           status                              List served feeds and files that failed to load
-          add FILE|-                          Validate FILE (or stdin) and serve it, no restart needed
-          import-feeds-yml [PATH] [--apply]   Move feeds: entries into the feeds directory (preview unless --apply)
+          add FILE|- [--force]                Validate FILE (or stdin) and serve it, no restart needed
+          import-feeds-yml [PATH] [--apply] [--force]
+                                      Move feeds: entries into the feeds directory (preview unless --apply)
       TEXT
 
       module_function
@@ -37,7 +38,7 @@ module Html2rss
         command, *rest = args
         case command
         when 'status' then status(out:)
-        when 'add' then add(rest.first, out:, err:)
+        when 'add' then add(rest, out:, err:)
         when 'import-feeds-yml' then import_feeds_yml(rest, out:, err:)
         else usage_error(err, USAGE)
         end
@@ -67,21 +68,33 @@ module Html2rss
       # @return [Array<String>] directory feed names that a +feeds:+ entry overrides
       def shadowed(snapshot) = snapshot.names.keys & LocalConfig.feeds.keys.map(&:to_s)
 
-      # @param file [String, nil]
+      # @param args [Array<String>] the file (or +-+) and an optional +--force+
       # @param out [IO]
       # @param err [IO]
       # @return [Integer]
-      def add(file, out:, err:)
-        return usage_error(err, 'registry add FILE') if file.to_s.strip.empty?
+      def add(args, out:, err:)
+        file = args.find { !it.start_with?('--') }
+        return usage_error(err, 'registry add FILE|- [--force]') if file.to_s.strip.empty?
 
-        config = Html2rss::Registry::LocalBundle::Feed.parse!(file == '-' ? $stdin.read : File.read(file))
-        id = identify(config, file, out:)
-        Html2rss::Registry::LocalBundle.new(LocalFeeds.directory).save(config, id:, force: true)
-        out.puts saved_lines(id)
+        out.puts saved_lines(store(file, force: args.include?('--force'), out:))
         0
+      rescue Html2rss::FeedsDirectory::IdCollisionError => error
+        err.puts "Not added: #{error.message.delete_suffix('; pass force.')}. Re-run with --force to replace it."
+        1
       rescue StandardError => error
         err.puts "Not added: #{error.message}"
         1
+      end
+
+      # @param file [String] path or +-+ for stdin
+      # @param force [Boolean] replace an existing feed with the same id
+      # @param out [IO]
+      # @return [String] the stored feed id
+      def store(file, force:, out:)
+        config = Html2rss::FeedsDirectory::Feed.parse!(file == '-' ? $stdin.read : File.read(file))
+        id = identify(config, file, out:)
+        Html2rss::FeedsDirectory.new(LocalFeeds.directory).save(config, id:, force:)
+        id
       end
 
       # @param id [String]
@@ -101,7 +114,7 @@ module Html2rss
         declared = config.dig(:registry, :id)
         return declared if declared
 
-        id = Html2rss::Registry::LocalBundle::FeedId.default(config.dig(:channel, :url))
+        id = Html2rss::FeedsDirectory::FeedId.default(config.dig(:channel, :url))
         id = File.basename(file, '.*').downcase.gsub(/[^a-z0-9._-]+/, '-') if id.empty? && file != '-'
         raise Html2rss::InvalidOption, 'The feed needs registry.id or channel.url.' if id.to_s.empty?
 
@@ -115,14 +128,27 @@ module Html2rss
       # @return [Integer]
       def import_feeds_yml(args, out:, err:)
         apply = args.delete('--apply')
-        items = FeedsYmlImport.plan(args.first || LocalConfig.config_path)
+        items = FeedsYmlImport.plan(args.find { !it.start_with?('--') } || LocalConfig.config_path)
         out.puts(*items.map { describe(it) })
-        return out.puts('Preview only. Re-run with --apply to write.').then { 0 } unless apply
+        return preview_only(out) unless apply
         return import_failed(err, items) if items.any?(&:error)
 
-        out.puts "Imported #{FeedsYmlImport.apply(items).size} feeds into #{LocalFeeds.directory}.",
-                 'Remove the feeds: key from the config file when you are done; the old URLs keep working.'
+        out.puts imported_lines(FeedsYmlImport.apply(items, existing: args.include?('--force') ? :replace : :refuse))
         0
+      end
+
+      # @param out [IO]
+      # @return [Integer]
+      def preview_only(out)
+        out.puts 'Preview only. Re-run with --apply to write.'
+        0
+      end
+
+      # @param ids [Array<String>]
+      # @return [Array<String>]
+      def imported_lines(ids)
+        ["Imported #{ids.size} feeds into #{LocalFeeds.directory}.",
+         'Remove the feeds: key from the config file when you are done; the old URLs keep working.']
       end
 
       # @param item [FeedsYmlImport::Item]

@@ -80,9 +80,9 @@ docker compose exec -T web bin/html2rss-web registry add - < feed.yml
 docker compose exec web bin/html2rss-web registry status
 ```
 
-- `registry add` validates the feed first. An invalid feed is rejected with a message and nothing is written. Without `registry.id`, the id is derived from the channel URL (or the file name) and printed.
+- `registry add` validates the feed first. An invalid feed is rejected with a message and nothing is written. Without `registry.id`, the id is derived from the channel URL (or the file name) and printed. An id that already exists is refused; pass `--force` to replace it.
 - Files you place in `<dir>/configs/*.yml` yourself are served too and need `registry.id`. One invalid file is logged and listed by `registry status`; every other feed keeps serving.
-- A feed with `directory.title` is listed in the public catalog (`GET /api/v1/configs`, off with `CONFIG_CATALOG_ENABLED=false`). `registry add` always sets one.
+- A feed with `directory.title` is listed in the public catalog (`GET /api/v1/configs`, off with `CONFIG_CATALOG_ENABLED=false`). A feed without it is still served at `/<id>.rss`, only unlisted.
 - On a name clash, the `feeds:` entry wins over the directory feed. `registry status` lists shadowed names.
 
 See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/) for the YAML format.
