@@ -326,7 +326,8 @@ test.describe('frontend smoke', () => {
     await expect(copy).toBeFocused();
     await expect(page.getByText(COPY.feedUrlUpdated)).toBeVisible();
     await expect(page.getByText(COPY.unsavedChanges)).toHaveCount(0);
-    await expect(hide).toHaveValue('Sponsored');
+    // Leaving the field turned the typed word into a chip.
+    await expect(page.getByRole('button', { name: COPY.refineRemoveWord('Sponsored') })).toBeVisible();
 
     await page.getByText(COPY.refinePickTitle).click();
     await expect.poll(() => suggestCalls).toBe(1);

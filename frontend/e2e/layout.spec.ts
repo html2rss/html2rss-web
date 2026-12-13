@@ -342,7 +342,7 @@ for (const viewport of VIEWPORTS) {
       await mockRefine(page, { warnings: ['items_without_url'] });
       await createFeed(page);
 
-      await expect(page.locator('.feed-workspace__preview .refine-warnings')).toBeVisible();
+      await expect(page.locator('.feed-workspace__preview .refine-diagnostics')).toBeVisible();
       await page.getByLabel(COPY.refineHideTitleLabel).fill('Sponsored');
       await expect(page.getByText(COPY.unsavedChanges)).toBeVisible();
       await expect(page.getByRole('button', { name: COPY.updateAnyway })).toBeEnabled();
@@ -350,6 +350,52 @@ for (const viewport of VIEWPORTS) {
       if (viewport.width < 1024) return;
       await expectWorkspaceFillsViewport(page);
       await screenshot(page, 'workspace-issues', viewport.width, false);
+    });
+
+    test('the customize column groups its controls and fits a wide screen with the groups folded', async ({
+      page,
+    }) => {
+      await mockApi(page);
+      await mockRefine(page);
+      await createFeed(page);
+      const shot = async (name: string) => {
+        const directory = process.env.SCREENSHOT_DIR;
+        if (directory) await page.screenshot({ path: path.join(directory, `${name}.png`) });
+      };
+
+      const hide = page.getByLabel(COPY.refineHideTitleLabel);
+      await hide.fill('Sponsored');
+      await hide.press('Enter');
+      await hide.fill('Anzeige');
+      await hide.press('Enter');
+      await expect(page.getByRole('button', { name: COPY.refineRemoveWord('Anzeige') })).toBeVisible();
+      await expect(page.locator('.chip')).toHaveCount(2);
+      await expect(page.locator('details.refine-group[open]')).toHaveCount(0);
+      await expectFrameInvariants(page);
+
+      if (viewport.width < 1024) {
+        await shot(`s4-workspace-${viewport.width}`);
+        return;
+      }
+
+      // Label and control share a row in the wide column.
+      const labelBox = await boxOf(page, `label[for="refine-hide-title"]`);
+      const inputBox = await boxOf(page, '.chip-field');
+      expect(labelBox.left + labelBox.width).toBeLessThanOrEqual(inputBox.left);
+      const sideFits = await page.evaluate(() => {
+        const side = document.querySelector<HTMLElement>('.feed-workspace__side')!;
+        return side.scrollHeight <= side.clientHeight;
+      });
+      expect(sideFits).toBe(true);
+      await expectWorkspaceFillsViewport(page);
+      await shot(`s4-workspace-${viewport.width}`);
+
+      await page.getByText(COPY.refinePickTitle).click();
+      await expect(page.getByLabel(COPY.refineItemsLabel)).toBeVisible();
+      await page.getByText(COPY.refineReadingTitle).click();
+      await expect(page.getByRole('combobox', { name: COPY.refineLanguageLabel })).toBeVisible();
+      await expectFrameInvariants(page);
+      await shot(`s4-workspace-groups-open-${viewport.width}`);
     });
 
     test('top-bar task links are reachable', async ({ page }) => {
