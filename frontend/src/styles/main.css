@@ -5,7 +5,7 @@
 /* Shared frame: in-flow top bar, top-aligned content, in-flow footer. Every state (create, token prompt,
    result, refine) starts at the same top edge; nothing is fixed over content. */
 .page-shell {
-  --frame-top-bar-height: 3rem;
+  --top-bar-height: 3rem;
   --frame-content-gap: var(--space-5);
 
   min-height: 100vh;
@@ -55,7 +55,7 @@
 
   position: relative;
   z-index: 2;
-  height: var(--frame-top-bar-height);
+  height: var(--top-bar-height);
   border-bottom: var(--border-default);
 }
 
@@ -67,13 +67,6 @@
   max-width: var(--layout-page-max-width);
   margin: 0 auto;
   padding-inline: clamp(var(--space-3), 3vw, var(--space-4));
-}
-
-/* Inline lockup for the bar; shared-ui.css only ships the stacked, centered lockup. */
-.top-bar__brand {
-  grid-auto-flow: column;
-  align-items: center;
-  margin-inline: 0;
 }
 
 .top-bar__nav {
@@ -182,7 +175,7 @@
 /* The modal token prompt sits on the shared top edge instead of the viewport center. */
 .token-dialog:modal {
   position: absolute;
-  inset-block-start: calc(var(--frame-top-bar-height) + var(--frame-content-gap));
+  inset-block-start: calc(var(--top-bar-height) + var(--frame-content-gap));
   margin-block: 0 auto;
 }
 

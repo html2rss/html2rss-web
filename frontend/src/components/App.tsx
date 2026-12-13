@@ -2,7 +2,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { ResultDisplay } from './ResultDisplay';
 import { CreateFeedPanel, ProjectLinks, TaskLinks } from './AppPanels';
-import { TopBar } from './TopBar';
+import { focusTopBarControl, TopBar } from './TopBar';
 import { IosShortcutHelp } from './IosShortcutHelp';
 import { REFINE_ENTRY_ID, RefineWorkspace, type RefineCandidates, type RefinePreview } from '../refine';
 import { Notice } from './Notice';
@@ -115,6 +115,10 @@ export function App() {
     setTokenError('');
     clearError();
     navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
+    // Logout unmounts its own button; keep focus in the top bar unless the remounted create took it.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) focusTopBarControl(undefined);
+    });
   };
   const onShowBookmarkletHelp = () => setUtilityHelp('bookmarklet');
   const onShowIosShortcutHelp = () => setUtilityHelp('iosShortcut');
@@ -123,8 +127,7 @@ export function App() {
     setUtilityHelp(undefined);
     requestAnimationFrame(() => {
       if (!invoker) return;
-      const control = document.querySelector<HTMLElement>(`#${utilityHelpControlId(invoker)}`);
-      control?.focus();
+      focusTopBarControl(document.querySelector<HTMLElement>(`#${utilityHelpControlId(invoker)}`));
     });
   };
 
@@ -209,7 +212,10 @@ export function App() {
 
   return (
     <div class="page-shell">
-      <TopBar onNavigateHome={() => navigate({ kind: 'create' })}>
+      <TopBar
+        onNavigateHome={() => navigate({ kind: 'create' })}
+        routeKey={`${route.kind}:${createEntryKey}`}
+      >
         <TaskLinks
           hasAccessToken={hasToken}
           catalogCount={catalogEntries.length}

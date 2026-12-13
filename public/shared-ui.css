@@ -473,6 +473,13 @@ textarea {
   text-decoration: none;
 }
 
+/* Inline lockup: mark beside the wordmark, start-aligned (app top bar). */
+.brand-lockup--inline {
+  grid-auto-flow: column;
+  align-items: center;
+  margin-inline: 0;
+}
+
 .brand-lockup__mark {
   width: var(--brand-lockup-mark-size);
   height: var(--brand-lockup-mark-size);

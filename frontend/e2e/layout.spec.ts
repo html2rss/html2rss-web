@@ -164,6 +164,26 @@ for (const viewport of VIEWPORTS) {
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await expect(bookmarklet).toBeHidden();
       await expect(toggle).toBeFocused();
+
+      // Activating an item closes the menu, so nothing covers the help Notice's focused Close.
+      await toggle.click();
+      await bookmarklet.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(bookmarklet).toBeHidden();
+      const close = page.getByRole('button', { name: COPY.close });
+      await expect(close).toBeFocused();
+      const closeIsTopmost = await close.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return hit !== null && element.contains(hit);
+      });
+      expect(closeIsTopmost).toBe(true);
+      await screenshot(page, 'help', viewport.width);
+
+      // The invoker is hidden in the closed menu, so focus returns to the toggle.
+      await page.keyboard.press('Enter');
+      await expect(close).toHaveCount(0);
+      await expect(toggle).toBeFocused();
     });
   });
 }
