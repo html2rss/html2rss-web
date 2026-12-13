@@ -3,6 +3,7 @@
 Canonical references:
 - Contributor guide, setup, architecture, security, observability: [docs/README.md](docs/README.md)
 - Domain glossary and seam ownership: [CONTEXT.md](CONTEXT.md)
+- Layering rule (html2rss gem owns every capability; this app sits on top): [workspace AGENTS.md#layering](https://github.com/html2rss/workspace/blob/main/AGENTS.md#layering)
 - Visual, CSS primitive, and journey grammar contracts: [docs/design-system.md](docs/design-system.md)
 
 ## Execution & Coding Contracts
