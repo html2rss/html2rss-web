@@ -327,7 +327,8 @@ function TokenGateSection({
             if (event.key !== 'Enter') return;
 
             event.preventDefault();
-            void onSaveToken();
+            // Same rule as the disabled Save button: a repeat submit would supersede the pending create.
+            if (!isCreating) void onSaveToken();
           }}
           onInput={(event) => onTokenDraftChange(event.currentTarget.value)}
         />

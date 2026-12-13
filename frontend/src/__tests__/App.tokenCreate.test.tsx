@@ -9,6 +9,7 @@ const PAGE_URL = 'https://example.com/articles';
 const FEED_TOKEN = 'token-gated-feed';
 
 function stubCreateApi(delayMs = 0) {
+  const creates = { count: 0 };
   server.use(
     // Like the server: Refine is published only to an authenticated caller.
     http.get('/api/v1', ({ request }) =>
@@ -25,6 +26,7 @@ function stubCreateApi(delayMs = 0) {
       })
     ),
     http.post('/api/v1/feeds', async ({ request }) => {
+      creates.count += 1;
       const body = (await request.json()) as { url: string };
       expect(request.headers.get('authorization')).toBe('Bearer valid-token');
       if (delayMs) await delay(delayMs);
@@ -40,6 +42,7 @@ function stubCreateApi(delayMs = 0) {
     }),
     http.get(`/api/v1/feeds/${FEED_TOKEN}.json`, () => HttpResponse.json({ items: [] }))
   );
+  return creates;
 }
 
 async function submitToken() {
@@ -83,5 +86,20 @@ describe('App token-gated create', () => {
     await submitToken();
 
     await expectWorkspace();
+  });
+
+  it('ignores a repeat Enter in the token field while the create is in flight', async () => {
+    history.replaceState({}, '', `http://localhost:3000/#/create?url=${encodeURIComponent(PAGE_URL)}`);
+    const creates = stubCreateApi(500);
+    render(<App />);
+
+    const tokenInput = await screen.findByPlaceholderText(COPY.tokenPlaceholder);
+    fireEvent.input(tokenInput, { target: { value: 'valid-token' } });
+    fireEvent.keyDown(tokenInput, { key: 'Enter' });
+    await screen.findByRole('button', { name: COPY.creating });
+    fireEvent.keyDown(tokenInput, { key: 'Enter' });
+
+    await expectWorkspace();
+    expect(creates.count).toBe(1);
   });
 });
