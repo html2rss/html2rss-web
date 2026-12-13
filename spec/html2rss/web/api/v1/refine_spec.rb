@@ -153,6 +153,19 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       end
     end
 
+    it 'answers a fetch timeout with the JSON envelope in development too', :aggregate_failures, openapi: false do
+      allow(Html2rss::Web::RuntimeEnv).to receive(:development?).and_return(true)
+      allow(Html2rss).to receive(:test).and_return(
+        result.with(success: false, failure_kind: :execution,
+                    error: Html2rss::RequestService::RequestTimedOut.new('Request timed out'))
+      )
+      refine_post('preview', { url: page_url, strategy: 'default' })
+
+      expect(last_response.status).to eq(504)
+      expect(last_response.content_type).to include('application/json')
+      expect(JSON.parse(last_response.body).dig('error', 'code')).to eq('GATEWAY_TIMEOUT')
+    end
+
     it 'requires a URL', openapi: false do
       refine_post('preview', { selectors: })
 

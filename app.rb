@@ -50,6 +50,10 @@ module Html2rss
       def self.development? = RuntimeEnv.development?
 
       def development? = self.class.development?
+
+      # @param error [Exception]
+      # @return [Boolean] whether nothing maps the error to an expected HTTP outcome
+      def unclassified?(error) = !error.is_a?(HttpError) && ErrorClassifier.classify(error).status == 500
       opts.merge!(check_dynamic_arity: false, check_arity: :warn)
       use RequestContextMiddleware
       use RateLimiter
@@ -88,8 +92,10 @@ module Html2rss
       plugin :head
       plugin :not_allowed
       plugin :exception_page
+      # Development shows the exception page only for errors nothing classifies (a 500); expected outcomes
+      # such as a core fetch timeout keep their JSON envelope so the frontend can handle them.
       plugin :error_handler do |error|
-        next exception_page(error) if development? && !error.is_a?(HttpError)
+        next exception_page(error) if development? && unclassified?(error)
 
         ErrorResponder.respond(request: request, response: response, error: error)
       end
