@@ -100,13 +100,13 @@ export const getReadinessProbe = <ThrowOnError extends boolean = false>(options?
  * Preview an extraction
  */
 export const previewRefineFeed = <ThrowOnError extends boolean = false>(options: Options<PreviewRefineFeedData, ThrowOnError>): RequestResult<PreviewRefineFeedResponses, unknown, ThrowOnError> => (options.client ?? client).post<PreviewRefineFeedResponses, unknown, ThrowOnError>({
-  security: [{ scheme: 'bearer', type: 'http' }],
-  url: '/refine/preview',
-  ...options,
-  headers: {
-    'Content-Type': 'application/json',
-    ...options.headers
-  }
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/refine/preview',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -115,13 +115,13 @@ export const previewRefineFeed = <ThrowOnError extends boolean = false>(options:
  * Suggest selectors
  */
 export const suggestRefineSelectors = <ThrowOnError extends boolean = false>(options: Options<SuggestRefineSelectorsData, ThrowOnError>): RequestResult<SuggestRefineSelectorsResponses, unknown, ThrowOnError> => (options.client ?? client).post<SuggestRefineSelectorsResponses, unknown, ThrowOnError>({
-  security: [{ scheme: 'bearer', type: 'http' }],
-  url: '/refine/suggest_selectors',
-  ...options,
-  headers: {
-    'Content-Type': 'application/json',
-    ...options.headers
-  }
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/refine/suggest_selectors',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -130,13 +130,13 @@ export const suggestRefineSelectors = <ThrowOnError extends boolean = false>(opt
  * Validate refine selectors
  */
 export const validateRefineSelectors = <ThrowOnError extends boolean = false>(options: Options<ValidateRefineSelectorsData, ThrowOnError>): RequestResult<ValidateRefineSelectorsResponses, unknown, ThrowOnError> => (options.client ?? client).post<ValidateRefineSelectorsResponses, unknown, ThrowOnError>({
-  security: [{ scheme: 'bearer', type: 'http' }],
-  url: '/refine/validate',
-  ...options,
-  headers: {
-    'Content-Type': 'application/json',
-    ...options.headers
-  }
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/refine/validate',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

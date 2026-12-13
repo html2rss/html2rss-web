@@ -928,6 +928,224 @@ paths:
       summary: Readiness probe
       tags:
       - Health
+  "/refine/preview":
+    post:
+      description: Preview an extraction
+      operationId: previewRefineFeed
+      parameters:
+      - in: header
+        name: Authorization
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                selectors:
+                  additionalProperties: true
+                  description: Selectors document, validated against the html2rss
+                    config schema.
+                  type: object
+                strategy:
+                  type: string
+                url:
+                  type: string
+              required:
+              - url
+              - selectors
+              - strategy
+              type: object
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    properties:
+                      failure_kind:
+                        anyOf:
+                        - enum:
+                          - schema
+                          - execution
+                          - min_items
+                          - quality
+                        - type: 'null'
+                      item_count:
+                        type: integer
+                      quality_report:
+                        anyOf:
+                        - additionalProperties: true
+                          type: object
+                        - type: 'null'
+                      sample_items:
+                        items:
+                          additionalProperties: true
+                          type: object
+                        type: array
+                      validation_issues:
+                        anyOf:
+                        - items:
+                            properties:
+                              actual: {}
+                              code:
+                                type: string
+                              expected: {}
+                              message:
+                                type: string
+                              path:
+                                items:
+                                  type: string
+                                type: array
+                            required:
+                            - path
+                            - code
+                            - message
+                            type: object
+                          type: array
+                        - type: 'null'
+                    required:
+                    - item_count
+                    - sample_items
+                    - quality_report
+                    - failure_kind
+                    - validation_issues
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - data
+                type: object
+          description: previews with the expansion serving uses, without leaking the
+            RSS
+      security:
+      - BearerAuth: []
+      summary: Preview an extraction
+      tags:
+      - Refine
+  "/refine/suggest_selectors":
+    post:
+      description: Suggest selectors
+      operationId: suggestRefineSelectors
+      parameters:
+      - in: header
+        name: Authorization
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                items_selector:
+                  type: string
+                url:
+                  type: string
+              required:
+              - url
+              type: object
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    properties:
+                      admission_drops:
+                        additionalProperties:
+                          type: integer
+                        type: object
+                      candidates:
+                        properties:
+                          items:
+                            items:
+                              properties:
+                                enhance:
+                                  type: boolean
+                                sample:
+                                  type: string
+                                selector:
+                                  type: string
+                              required:
+                              - selector
+                              type: object
+                            type: array
+                          link:
+                            items:
+                              properties:
+                                enhance:
+                                  type: boolean
+                                sample:
+                                  type: string
+                                selector:
+                                  type: string
+                              required:
+                              - selector
+                              type: object
+                            type: array
+                          published:
+                            items:
+                              properties:
+                                enhance:
+                                  type: boolean
+                                sample:
+                                  type: string
+                                selector:
+                                  type: string
+                              required:
+                              - selector
+                              type: object
+                            type: array
+                          title:
+                            items:
+                              properties:
+                                enhance:
+                                  type: boolean
+                                sample:
+                                  type: string
+                                selector:
+                                  type: string
+                              required:
+                              - selector
+                              type: object
+                            type: array
+                        required:
+                        - items
+                        - title
+                        - link
+                        - published
+                        type: object
+                      segment_strategy:
+                        anyOf:
+                        - type: string
+                        - type: 'null'
+                      strategy:
+                        anyOf:
+                        - type: string
+                        - type: 'null'
+                    required:
+                    - candidates
+                    - strategy
+                    - segment_strategy
+                    - admission_drops
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - data
+                type: object
+          description: returns ranked buckets, empty when the gem found none
+      security:
+      - BearerAuth: []
+      summary: Suggest selectors
+      tags:
+      - Refine
   "/refine/validate":
     post:
       description: Validate refine selectors
@@ -944,29 +1162,13 @@ paths:
             schema:
               properties:
                 selectors:
-                  properties:
-                    items:
-                      properties:
-                        selector:
-                          type: string
-                      required:
-                      - selector
-                      type: object
-                    title:
-                      properties:
-                        selector:
-                          type: string
-                      required:
-                      - selector
-                      type: object
-                  required:
-                  - items
-                  - title
+                  additionalProperties: true
+                  description: Selectors document, validated against the html2rss
+                    config schema.
                   type: object
                 url:
                   type: string
               required:
-              - url
               - selectors
               type: object
       responses:
@@ -980,7 +1182,23 @@ paths:
                       report:
                         properties:
                           issues:
-                            items: {}
+                            items:
+                              properties:
+                                actual: {}
+                                code:
+                                  type: string
+                                expected: {}
+                                message:
+                                  type: string
+                                path:
+                                  items:
+                                    type: string
+                                  type: array
+                              required:
+                              - path
+                              - code
+                              - message
+                              type: object
                             type: array
                           success:
                             type: boolean
@@ -989,27 +1207,16 @@ paths:
                         - issues
                         type: object
                       selectors:
-                        properties:
-                          items:
-                            properties:
-                              selector:
-                                type: string
-                            required:
-                            - selector
-                            type: object
-                          title:
-                            properties:
-                              selector:
-                                type: string
-                            required:
-                            - selector
-                            type: object
-                        required:
-                        - items
-                        - title
-                        type: object
+                        anyOf:
+                        - additionalProperties: true
+                          description: Selectors document, validated against the html2rss
+                            config schema.
+                          type: object
+                        - type: 'null'
                       yaml:
-                        type: string
+                        anyOf:
+                        - type: string
+                        - type: 'null'
                     required:
                     - report
                     - selectors
