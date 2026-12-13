@@ -36,6 +36,7 @@ describe('refineService', () => {
             strategy: null,
             segment_strategy: null,
             admission_drops: {},
+            dom_outline: [],
           } satisfies SuggestData,
         });
       })
@@ -112,7 +113,6 @@ describe('refineService', () => {
       failureKind: 'min_items',
       warnings: [],
       lowWordCount: 0,
-      outline: [],
     });
   });
 
@@ -140,7 +140,6 @@ describe('refineService', () => {
       failureKind: undefined,
       warnings: [],
       lowWordCount: 0,
-      outline: [],
     });
   });
 
@@ -212,7 +211,6 @@ describe('refineService', () => {
       enhanceGains: { description: 4, published_at: 2 },
       excludedCount: 2,
       nativeFeedUrl: 'https://example.com/feed.xml',
-      outline: [{ selector: 'li.news', sample: 'Outlined', enhance: true }],
     });
   });
 

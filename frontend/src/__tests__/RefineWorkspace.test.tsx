@@ -216,18 +216,6 @@ describe('RefineWorkspace', () => {
     expect(onSave).toHaveBeenCalledWith({ strategy: 'faraday' });
   });
 
-  it('offers the outlined repeating blocks as items when suggest found none', async () => {
-    stub({
-      suggest: { items: [], title: [], link: [], published: [] },
-      preview: { ...autoPreview, dom_outline: [{ selector: 'li.news', sample: 'Outlined', count: 9 }] },
-    });
-    renderWorkspace();
-    await screen.findByText('First post', undefined, SLOW);
-    openPick();
-
-    expect(await screen.findByRole('option', { name: /Outlined · li\.news/ })).toBeInTheDocument();
-  });
-
   it('seeds the item when suggestions arrive while "Pick items yourself" is open', async () => {
     stub();
     const { promise: gate, resolve: release } = Promise.withResolvers<void>();

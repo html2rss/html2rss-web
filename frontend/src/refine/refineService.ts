@@ -68,10 +68,6 @@ export interface RefinePreview {
   readonly enhanceGains?: Readonly<Record<string, number>>;
   readonly excludedCount?: number;
   /**
-  Repeating blocks on the page, offered as items when suggest found none.
-  */
-  readonly outline: readonly RefineCandidate[];
-  /**
   URL of the site's own feed, when the page advertises one.
   */
   readonly nativeFeedUrl?: string;
@@ -210,7 +206,6 @@ function parsePreview(data: PreviewData | undefined): RefinePreview {
     lowWordCount: count(metrics.low_word_count),
     enhanceGains: metrics.enhance_gains?.keys_added,
     excludedCount: metrics.excluded_items,
-    outline: (data?.dom_outline ?? []).map(({ selector, sample }) => ({ selector, sample, enhance: true })),
     nativeFeedUrl: typeof nativeUrl === 'string' ? nativeUrl : undefined,
   };
 }

@@ -78,7 +78,6 @@ export function useRefine({ url, token, suggestions, onAuthFailure }: UseRefineO
   const [preview, setPreview] = useState<PreviewState>({ status: 'idle' });
   // The options the shown preview sent; saving sends exactly these, and only while the draft still maps to them.
   const [previewed, setPreviewed] = useState<{ readonly key: string; readonly options: RefineFeedOptions }>();
-  const [outline, setOutline] = useState<RefinePreview['outline']>([]);
   const [recheckCount, setRecheckCount] = useState(0);
   // Previews already shown, by options and Try again count, so toggling back costs no live fetch.
   const previews = useRef(new Map<string, RefinePreview>());
@@ -159,7 +158,6 @@ export function useRefine({ url, token, suggestions, onAuthFailure }: UseRefineO
         const result = await previewOptions(url, options, token, signal);
         if (signal.aborted) return;
         previews.current.set(`${recheckCount}:${key}`, result);
-        if (result.outline.length > 0) setOutline(result.outline);
         setPreview({ status: 'ready', preview: result });
         setPreviewed({ key, options });
       } catch (error) {
@@ -198,10 +196,6 @@ export function useRefine({ url, token, suggestions, onAuthFailure }: UseRefineO
     setPick,
     suggestion,
     candidates,
-    /**
-    Item choices: suggestions, else the repeating blocks the last preview outlined.
-    */
-    itemChoices: candidates?.items.length ? candidates.items : outline,
     isUsingSelectors: isUsingSelectors(draft),
     browserAvailable: strategies.includes(BROWSER_STRATEGY),
     issues,

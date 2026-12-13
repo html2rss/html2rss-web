@@ -428,7 +428,7 @@ export function RefineWorkspace({
                     id={CONTROL_IDS.items}
                     label={COPY.refineItemsLabel}
                     value={draft.items}
-                    candidates={refine.itemChoices}
+                    candidates={candidates?.items ?? []}
                     problems={problems('items')}
                     onChange={(value, candidate) => setDraft(withItems(draft, value, candidate?.enhance))}
                   />
