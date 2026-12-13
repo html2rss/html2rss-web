@@ -40,8 +40,9 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Access do
         .to raise_error(Html2rss::Web::AutoSourceDisabledError)
     end
 
-    it 'returns the account for a live fetch when auto-source is enabled' do
+    it 'returns the account for a live fetch when auto-source is enabled', :aggregate_failures do
       expect(described_class.ensure_live_fetch_allowed!(request)).to eq(account)
+      expect(Html2rss::Web::Auth).to have_received(:authenticate).with(request)
     end
 
     it 'authenticates a live fetch before revealing that auto-source is disabled' do

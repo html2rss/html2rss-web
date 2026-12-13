@@ -9,6 +9,7 @@ RSpec.describe Html2rss::Web::Api::V1::PageUrl do
     it 'canonicalizes an allowed URL, trimming whitespace', :aggregate_failures do
       expect(described_class.optional(' https://example.com/a ', account)).to eq('https://example.com/a')
       expect(described_class.optional('https://example.com/a   ', account)).to eq('https://example.com/a')
+      expect(described_class.optional("example.com \n", account)).to eq('https://example.com/')
     end
 
     it 'prefixes https to bare hostnames and protocol-relative URLs', :aggregate_failures do

@@ -17,7 +17,7 @@ module Html2rss
               # @return [Hash] authenticated account
               # @raise [Html2rss::Web::UnauthorizedError, Html2rss::Web::ForbiddenError]
               def ensure_allowed!(request)
-                account = Auth.authenticate(request) or raise UnauthorizedError, 'Authentication required'
+                account = Auth.authenticate(request) or raise UnauthorizedError
                 raise ForbiddenError, 'Refine is disabled' unless Flags.refine_enabled?
 
                 account

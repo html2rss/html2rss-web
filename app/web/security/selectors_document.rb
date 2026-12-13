@@ -21,7 +21,7 @@ module Html2rss
         # @param report [Html2rss::Config::ValidationReport]
         def initialize(report)
           @report = report
-          super(report.to_s)
+          super
         end
       end
 
@@ -55,7 +55,7 @@ module Html2rss
         # @raise [Html2rss::Web::BadRequestError] when not an object or too large
         def assess(raw)
           selectors = absent?(raw) ? {} : normalize(raw)
-          report = Html2rss::Config.validate({ channel: { url: VALIDATION_CHANNEL_URL }, selectors: })
+          report = Config.validate({ channel: { url: VALIDATION_CHANNEL_URL }, selectors: })
           [report, (selectors if report.success? && !selectors.empty?)]
         end
 
@@ -71,9 +71,9 @@ module Html2rss
         # @return [Hash{Symbol=>Object}]
         # @raise [Html2rss::Web::BadRequestError] when not an object or too large
         def normalize(raw)
-          raise BadRequestError, 'selectors must be an object' unless raw.is_a?(Hash)
+          raise BadRequestError, 'selectors must be an object' unless raw.instance_of?(Hash)
 
-          Html2rss::HashUtil.deep_symbolize_keys(raw, context: 'selectors').tap { enforce_size!(it) }
+          HashUtil.deep_symbolize_keys(raw).tap { enforce_size!(it) }
         end
 
         # @param selectors [Hash{Symbol=>Object}]

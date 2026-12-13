@@ -30,7 +30,7 @@ module Html2rss
               def export_yaml(selectors, url)
                 return unless selectors
 
-                Html2rss::Config.to_yaml(url ? { channel: { url: }, selectors: } : { selectors: })
+                Config.to_yaml(url ? { channel: { url: }, selectors: } : { selectors: })
               end
             end
           end

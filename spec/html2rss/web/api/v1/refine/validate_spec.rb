@@ -30,7 +30,7 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Validate do
     it 'exports YAML without a channel when no URL was sent', :aggregate_failures do
       data = described_class.call(refine_request({ selectors: }))[:data]
 
-      expect(YAML.safe_load(data[:yaml]).keys).to eq(['selectors'])
+      expect(YAML.safe_load(data[:yaml])).to eq('selectors' => JSON.parse(selectors.to_json))
       expect(data[:report][:success]).to be(true)
     end
 
