@@ -70,7 +70,7 @@ module Html2rss
                 url
               end
 
-              # Selectors are authored through Refine, so the refine kill switch applies to them.
+              # Selectors are authored through Refine, so the refine kill switch (mint and render) applies to them.
               def validated_selectors(raw)
                 selectors = SelectorsDocument.parse(raw)
                 raise ForbiddenError, 'Refine is disabled' if selectors && !Flags.refine_enabled?
@@ -78,7 +78,7 @@ module Html2rss
                 selectors
               end
 
-              # Refine options sit at the top level, config-shaped, under the same kill switch as selectors.
+              # Refine options sit at the top level, config-shaped, under the same mint-and-render kill switch.
               def validated_options(params, selectors)
                 options = RefineOptionsDocument.parse(params.slice(*REFINE_OPTION_KEYS), selectors:)
                 raise ForbiddenError, 'Refine is disabled' if options && !Flags.refine_enabled?

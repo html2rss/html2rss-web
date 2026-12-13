@@ -560,6 +560,24 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(vary).to include('Accept', 'Host')
     end
 
+    describe 'refined tokens while refine is disabled' do
+      def render_status(token)
+        ClimateControl.modify(REFINE_ENABLED: 'false') { json_feed_response_for(token).first }
+      end
+
+      it 'forbids tokens carrying signed selectors or options before any fetch', :aggregate_failures, openapi: false do
+        selectors_token = Html2rss::Web::FeedToken.generate('admin', feed_url, selectors: { items: { selector: 'a' } })
+        options_token = Html2rss::Web::FeedToken.generate('admin', feed_url, options: { channel: { language: 'de' } })
+
+        expect([render_status(selectors_token), render_status(options_token)]).to eq([403, 403])
+        expect(Html2rss::Web::Feeds::Service).not_to have_received(:call)
+      end
+
+      it 'still renders plain tokens', openapi: false do
+        expect(render_status(valid_feed_token)).to eq(200)
+      end
+    end
+
     it 'prefers xml when Accept quality outranks json', :aggregate_failures do
       token = Html2rss::Web::FeedToken.generate('admin', feed_url, strategy: 'default')
 

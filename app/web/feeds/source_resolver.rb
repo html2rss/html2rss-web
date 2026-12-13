@@ -56,6 +56,7 @@ module Html2rss
           def resolve_token(feed_request)
             ensure_auto_source_enabled!
             feed_token = authorize_feed_token!(feed_request.token)
+            ensure_refine_enabled!(feed_token)
             build_token_source(feed_request, feed_token)
           end
 
@@ -124,6 +125,19 @@ module Html2rss
             return if Flags.auto_source_enabled?
 
             raise AutoSourceDisabledError
+          end
+
+          # The refine kill switch covers render as well as mint: a token carrying signed selectors or
+          # options stops here, before any fetch, while plain tokens pass.
+          #
+          # @param feed_token [Html2rss::Web::FeedToken]
+          # @return [void]
+          # @raise [Html2rss::Web::ForbiddenError] when refine is disabled and the token carries refine claims
+          def ensure_refine_enabled!(feed_token)
+            return unless feed_token.selectors || feed_token.options
+            return if Flags.refine_enabled?
+
+            raise ForbiddenError, 'Refine is disabled'
           end
 
           # @param token [String]

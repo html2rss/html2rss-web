@@ -321,6 +321,15 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
         )
       end
 
+      it 'forbids selectors or options alone while refine is disabled, but not plain tokens', :aggregate_failures do
+        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+
+        [{ selectors: }, { options: }].each do |claims|
+          expect { resolve_signed(**claims) }.to raise_error(Html2rss::Web::ForbiddenError, 'Refine is disabled')
+        end
+        expect(resolve_signed.generator_input).to include(auto_source: {})
+      end
+
       it 'rejects verified claims whose refine version is unsupported' do
         token = Html2rss::Web::FeedToken.generate('alice', url, selectors:)
         unversioned = Html2rss::Web::FeedToken.validate(token).with(refine_version: nil)
