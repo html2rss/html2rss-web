@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FeedRecord } from '../api/contracts';
 import {
   CreateAnotherLink,
@@ -35,7 +35,13 @@ import {
   type RefineFeedOptions,
 } from './refineDraft';
 import { CheckField, ChipField, ComboField, NativeSelectField, SelectField, TextField } from './RefineFields';
-import { isLanguageTag, isTimeZone, languageOptions, timeZoneOptions } from './channelChoices';
+import {
+  canonicalLanguage,
+  canonicalTimeZone,
+  languageOptions,
+  timeZoneOptions,
+  type ComboOption,
+} from './channelChoices';
 import { useRefine } from './useRefine';
 
 const PULSE_MS = 1200;
@@ -98,6 +104,10 @@ function FailureNotice({
 
 interface DiagnosticsProperties {
   preview: RefinePreview;
+  /**
+  Whether a warning's own fix may apply; enhance fixes need the person's selectors on.
+  */
+  canFix: boolean;
   onFix: (fix: (draft: RefineDraft) => RefineDraft) => void;
   onShow: (control: RefineControl) => void;
 }
@@ -106,7 +116,7 @@ interface DiagnosticsProperties {
 Quality checks atop the preview. Two or more rows fold behind one summary line; a single row shows inline.
 Each problem offers Fix when one change clears it, else Show, which brings its control into view.
 */
-function Diagnostics({ preview, onFix, onShow }: DiagnosticsProperties) {
+function Diagnostics({ preview, canFix, onFix, onShow }: DiagnosticsProperties) {
   const [isOpen, setIsOpen] = useState(false);
   const rows = preview.warnings.map((code) => ({ code, ...describeWarning(code) }));
   const hidden = preview.excludedCount ?? 0;
@@ -149,7 +159,7 @@ function Diagnostics({ preview, onFix, onShow }: DiagnosticsProperties) {
                   {COPY.refineNativeFeedLink}
                 </a>
               )}
-              {fix ? (
+              {fix && canFix ? (
                 <button
                   type="button"
                   class="btn btn--quiet btn--linkish"
@@ -214,19 +224,38 @@ export function RefineWorkspace({
     feed !== undefined && preview.status === 'failed' && preview.failure.kind !== 'rate_limited';
   const fallback = useFeedPreview(feed?.json_public_url ?? '', canFallBack);
   const hasNoCandidates = candidates !== undefined && candidates.items.length === 0;
+  // "Choose items" folds as plain UI state; only its switch changes the draft.
+  const [isPickOpen, setIsPickOpen] = useState(false);
   // A Show waiting for its control to mount (Choose items renders its fields once suggestions settle).
   const [pendingShow, setPendingShow] = useState<RefineControl>();
+  const pulseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const languages = useMemo(() => languageOptions(navigator.language), []);
   const timeZones = useMemo(() => timeZoneOptions(new Intl.DateTimeFormat().resolvedOptions().timeZone), []);
+  // Core judges typed channel values; listed ones are known good, so a rejected preview belongs to a typed one.
+  const rejection =
+    preview.status === 'failed' && preview.failure.kind === 'message' ? preview.failure.message : undefined;
+  const channelErrors = (listed: readonly ComboOption[], value: string) =>
+    rejection && listed.every((option) => option.value !== value) ? [rejection] : [];
   const sponsoredDropped = candidates?.sponsoredDropped ?? 0;
   const gains = shown && draft.enhance && refine.isUsingSelectors ? describeGains(shown) : '';
   const dateGain = shown && draft.enhance && refine.isUsingSelectors ? describeDateGain(shown) : '';
 
-  // Show unfolds the control's group, then focuses and briefly highlights the control once it exists.
-  const show = (control: RefineControl) => {
-    if (SELECTOR_CONTROLS.has(control) && !draft.pick) setPick(true);
-    setPendingShow(control);
+  const openPick = (isOpen: boolean) => {
+    setIsPickOpen(isOpen);
+    if (isOpen) refine.requestSuggest();
   };
+
+  // Show unfolds the control's group, then focuses and briefly highlights the control once it exists. On the
+  // automatic feed a selector control does not exist yet, so Show lands on the switch and leaves the draft alone.
+  const show = (control: RefineControl) => {
+    if (!SELECTOR_CONTROLS.has(control)) {
+      setPendingShow(control);
+      return;
+    }
+    openPick(true);
+    setPendingShow(draft.pick ? control : 'pick');
+  };
+  useEffect(() => () => clearTimeout(pulseTimer.current), []);
   useEffect(() => {
     if (!pendingShow) return;
     const control = document.querySelector<HTMLElement>(`#${CONTROL_IDS[pendingShow]}`);
@@ -236,8 +265,9 @@ export function RefineWorkspace({
     const row = control.closest<HTMLElement>('.field-row, .refine-check');
     if (!row) return;
     row.dataset.pulse = '';
-    setTimeout(() => delete row.dataset.pulse, PULSE_MS);
-  }, [pendingShow, draft.pick, suggestion.status]);
+    clearTimeout(pulseTimer.current);
+    pulseTimer.current = setTimeout(() => delete row.dataset.pulse, PULSE_MS);
+  }, [pendingShow, isPickOpen, suggestion.status]);
 
   const save = async () => {
     if (!saveOptions || isSaving || (feed && !isDirty)) return;
@@ -309,10 +339,10 @@ export function RefineWorkspace({
 
         <details
           class="refine-group"
-          open={draft.pick}
+          open={isPickOpen}
           onToggle={(event) => {
             const isOpen = event.currentTarget.open;
-            if (isOpen !== draft.pick) setPick(isOpen);
+            if (isOpen !== isPickOpen) openPick(isOpen);
           }}
         >
           <summary class="refine-group__summary">
@@ -329,6 +359,12 @@ export function RefineWorkspace({
               </Notice>
             )}
             {hasNoCandidates && <p class="field-help refine-note">{COPY.refineNoSuggestions}</p>}
+            <CheckField
+              id={CONTROL_IDS.pick}
+              label={COPY.refinePickSwitch}
+              isChecked={draft.pick}
+              onChange={setPick}
+            />
             {draft.pick && suggestion.status !== 'loading' && (
               <>
                 <SelectField
@@ -415,8 +451,8 @@ export function RefineWorkspace({
               value={draft.language}
               hint={COPY.refineLanguageHint}
               options={languages}
-              isValid={isLanguageTag}
-              invalidMessage={COPY.refineLanguageInvalid}
+              canonical={canonicalLanguage}
+              errors={channelErrors(languages, draft.language)}
               onChange={(language) => setDraft({ ...draft, language })}
             />
             <ComboField
@@ -425,8 +461,8 @@ export function RefineWorkspace({
               value={draft.timeZone}
               hint={COPY.refineTimeZoneHint}
               options={timeZones}
-              isValid={isTimeZone}
-              invalidMessage={COPY.refineTimeZoneInvalid}
+              canonical={canonicalTimeZone}
+              errors={channelErrors(timeZones, draft.timeZone)}
               onChange={(timeZone) => setDraft({ ...draft, timeZone })}
             />
           </div>
@@ -507,7 +543,12 @@ export function RefineWorkspace({
       </div>
       {shown && !shown.failureKind && (
         <>
-          <Diagnostics preview={shown} onFix={(fix) => setDraft(fix(draft))} onShow={show} />
+          <Diagnostics
+            preview={shown}
+            canFix={refine.isUsingSelectors}
+            onFix={(fix) => setDraft(fix(draft))}
+            onShow={show}
+          />
           <ItemList items={shown.items} total={shown.itemCount} />
         </>
       )}

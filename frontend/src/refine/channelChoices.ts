@@ -9,7 +9,7 @@ export interface ComboOption {
 }
 
 /**
-Common BCP 47 tags; any other well-formed tag can still be typed.
+Common tags in the shape core accepts (`ll`, `ll-RR`, `ll-Ssss-RR`); other text can still be typed.
 */
 const LANGUAGE_TAGS = [
   'en',
@@ -62,7 +62,6 @@ const LANGUAGE_TAGS = [
   'vi',
   'id',
   'ms',
-  'fil',
   'zh',
   'zh-CN',
   'zh-TW',
@@ -98,18 +97,21 @@ export function timeZoneOptions(own: string): ComboOption[] {
   ];
 }
 
-export function isLanguageTag(text: string): boolean {
+/*
+Free text only gets its casing canonicalized; core validates it, and a rejected value comes back on the field.
+*/
+export function canonicalLanguage(text: string): string {
   try {
-    return Intl.getCanonicalLocales(text).length === 1;
+    return Intl.getCanonicalLocales(text)[0] ?? text;
   } catch {
-    return false;
+    return text;
   }
 }
 
-export function isTimeZone(text: string): boolean {
+export function canonicalTimeZone(text: string): string {
   try {
-    return Boolean(new Intl.DateTimeFormat('en', { timeZone: text }));
+    return new Intl.DateTimeFormat('en', { timeZone: text }).resolvedOptions().timeZone;
   } catch {
-    return false;
+    return text;
   }
 }

@@ -647,7 +647,6 @@
   --control-height: 2rem;
   --control-padding-block: 0;
   --control-padding-inline: var(--space-2);
-  --radius-pill: 6px;
 
   container: refine-fields / inline-size;
   gap: var(--space-3);
@@ -703,6 +702,8 @@
 }
 
 .field-row__control {
+  --radius-pill: 6px;
+
   display: grid;
   gap: var(--space-1);
   min-width: 0;
@@ -859,15 +860,17 @@
   display: none;
 }
 
-.combo-field__option,
-.combo-field__empty {
+.combo-field__option {
   padding: var(--space-1) var(--space-2);
   color: var(--text-body);
   font-size: var(--font-size-00);
+  cursor: pointer;
 }
 
-.combo-field__option {
-  cursor: pointer;
+.combo-field__empty {
+  display: block;
+  text-align: start;
+  font-size: var(--font-size-00);
 }
 
 .combo-field__option[data-current] {

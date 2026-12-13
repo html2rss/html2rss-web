@@ -13,6 +13,7 @@ export const FIELD_LABELS: Record<'items' | RefineFieldId, string> = {
 Control ids a warning can send the person to. Selector controls live in "Choose items".
 */
 export const CONTROL_IDS = {
+  pick: 'refine-pick',
   hide: 'refine-hide-title',
   enhance: 'refine-enhance',
   items: 'refine-items',

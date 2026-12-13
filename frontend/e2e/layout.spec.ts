@@ -391,6 +391,7 @@ for (const viewport of VIEWPORTS) {
       await shot(`s4-workspace-${viewport.width}`);
 
       await page.getByText(COPY.refinePickTitle, { exact: true }).click();
+      await page.getByLabel(COPY.refinePickSwitch).check();
       await expect(page.locator('#refine-items')).toBeVisible();
       await page.getByText(COPY.refineReadingTitle, { exact: true }).click();
       await expect(page.getByRole('combobox', { name: COPY.refineLanguageLabel })).toBeVisible();

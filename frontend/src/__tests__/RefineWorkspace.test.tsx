@@ -130,7 +130,13 @@ const badGateway = () => new HttpResponse('', { status: 502, headers: { 'Content
 const createButton = () => screen.getByRole('button', { name: COPY.createFeed });
 // Past the typing pause, so a debounced preview starts; tests that call it use fake timers.
 const pastTypingPause = () => vi.advanceTimersByTimeAsync(1000);
-const openPick = () => fireEvent.click(screen.getByText(COPY.refinePickTitle));
+const unfoldPick = () => fireEvent.click(screen.getByText(COPY.refinePickTitle));
+const pickSwitch = () => screen.getByLabelText(COPY.refinePickSwitch);
+// Unfolds "Choose items" and turns on the person's own selectors.
+const openPick = () => {
+  unfoldPick();
+  fireEvent.click(pickSwitch());
+};
 
 const copyButton = () => screen.getByRole('button', { name: COPY.copyFeedUrl });
 const updateButton = () => screen.getByRole('button', { name: COPY.updateFeedUrl });
@@ -253,7 +259,7 @@ describe('RefineWorkspace', () => {
     expect(screen.queryByLabelText(new RegExp(COPY.refineKeepSponsoredLabel))).not.toBeInTheDocument();
     openPick();
     await screen.findByLabelText(COPY.refineItemsLabel);
-    openPick();
+    fireEvent.click(pickSwitch());
     await waitFor(() => expect(screen.queryByLabelText(COPY.refineItemsLabel)).not.toBeInTheDocument());
 
     const keep = await screen.findByLabelText(new RegExp(COPY.refineKeepSponsoredLabel));
@@ -264,7 +270,7 @@ describe('RefineWorkspace', () => {
       expect(previews.at(-1)).toMatchObject({ auto_source: { cleanup: { keep_sponsored: true } } })
     );
 
-    openPick();
+    fireEvent.click(pickSwitch());
     expect(await screen.findByLabelText(COPY.refineItemsLabel)).toHaveValue('article');
     expect(screen.queryByLabelText(new RegExp(COPY.refineKeepSponsoredLabel))).not.toBeInTheDocument();
     await pastTypingPause();
@@ -464,16 +470,49 @@ describe('RefineWorkspace', () => {
     expect(await screen.findByRole('button', { name: COPY.refineCreateAnyway })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: COPY.createFeed })).not.toBeInTheDocument();
 
-    // Show opens "Choose items" and focuses the link control once it mounts.
-    const showButton = screen.getByRole('button', { name: COPY.refineWarnShowLabel(COPY.refineWarnNoUrl) });
-    expect(showButton).toHaveTextContent(COPY.refineWarnShow);
-    fireEvent.click(showButton);
-    await waitFor(() => expect(screen.getByLabelText(COPY.refineLinkLabel)).toHaveFocus());
+    // On the automatic feed, Show unfolds "Choose items" onto its switch and leaves the draft alone.
+    const show = () => screen.getByRole('button', { name: COPY.refineWarnShowLabel(COPY.refineWarnNoUrl) });
+    expect(show()).toHaveTextContent(COPY.refineWarnShow);
+    fireEvent.click(show());
+    await waitFor(() => expect(pickSwitch()).toHaveFocus());
+    expect(pickSwitch()).not.toBeChecked();
     expect(screen.getByText(COPY.refinePickTitle).closest('details')).toHaveAttribute('open');
+    expect(screen.queryByLabelText(COPY.refineLinkLabel)).not.toBeInTheDocument();
 
-    await waitFor(() => expect(screen.getByRole('button', { name: COPY.refineCreateAnyway })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: COPY.refineCreateAnyway }));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ selectors: expect.anything() }));
+    const anyway = screen.getByRole('button', { name: COPY.refineCreateAnyway });
+    await waitFor(() => expect(anyway).toBeEnabled());
+    fireEvent.click(anyway);
+    expect(onSave).toHaveBeenCalledWith({});
+
+    // With selectors on, Show reaches the link control itself.
+    fireEvent.click(pickSwitch());
+    await screen.findByLabelText(COPY.refineLinkLabel);
+    fireEvent.click(show());
+    await waitFor(() => expect(screen.getByLabelText(COPY.refineLinkLabel)).toHaveFocus());
+  });
+
+  it('keeps the draft unchanged when Show unfolds the group, and keeps selectors when it folds', async () => {
+    stub({ preview: { ...autoPreview, quality_report: { warnings: ['duplicate_urls'] } } });
+    const { onSave } = renderWorkspace({ feed: FEED });
+    await screen.findByText(COPY.refineWarnDuplicateUrls);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: COPY.refineWarnShowLabel(COPY.refineWarnDuplicateUrls) })
+    );
+    await waitFor(() => expect(pickSwitch()).toHaveFocus());
+    expect(screen.queryByText(COPY.unsavedChanges)).not.toBeInTheDocument();
+
+    fireEvent.click(pickSwitch());
+    expect(await screen.findByLabelText(COPY.refineItemsLabel)).toHaveValue('article');
+    unfoldPick();
+    expect(screen.getByText(COPY.refinePickTitle).closest('details')).not.toHaveAttribute('open');
+    expect(pickSwitch()).toBeChecked();
+    expect(screen.getByText(COPY.refinePickCustom('article'))).toBeInTheDocument();
+    await waitFor(() => expect(updateButton()).toBeEnabled());
+    fireEvent.click(updateButton());
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ selectors: expect.anything() }))
+    );
   });
 
   it('offers a browser fetch only when the instance has it, and sends the pick on preview and create', async () => {
@@ -800,6 +839,11 @@ describe('RefineWorkspace', () => {
   it('fixes a no-op enhance by turning it off, which previews again without enhance', async () => {
     const previews = stub({ preview: { ...autoPreview, quality_report: { warnings: ['enhance_no_op'] } } });
     renderWorkspace();
+    // On the automatic feed there is no enhance to turn off, so the row offers Show.
+    await screen.findByText(COPY.refineWarnEnhanceNoOp);
+    expect(
+      screen.queryByRole('button', { name: COPY.refineWarnFixLabel(COPY.refineWarnEnhanceNoOp) })
+    ).toBeNull();
     openPick();
     await waitFor(() => expect(previews.at(-1)).toHaveProperty('selectors.items.enhance', true));
 
@@ -830,5 +874,31 @@ describe('RefineWorkspace', () => {
     expect(readingState()).toHaveTextContent(
       `${COPY.refineFetchDefaultSummary} · de-AT · ${COPY.refineAutoTimeZone}`
     );
+  });
+  it("shows core's rejection of a typed language on the language field", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stub();
+    const rejection = 'channel.language is in invalid format';
+    server.use(
+      http.post('/api/v1/refine/preview', async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        return body.channel
+          ? HttpResponse.json(
+              { success: false, error: { kind: 'server', message: rejection } },
+              { status: 400 }
+            )
+          : HttpResponse.json({ success: true, data: autoPreview });
+      })
+    );
+    renderWorkspace();
+    await screen.findByText('First post');
+
+    const language = screen.getByLabelText(COPY.refineLanguageLabel);
+    fireEvent.input(language, { target: { value: 'xq-zz-1' } });
+    fireEvent.keyDown(language, { key: 'Enter' });
+    await pastTypingPause();
+    await waitFor(() => expect(language).toHaveAttribute('aria-invalid', 'true'));
+    expect(language.closest('.field-row')).toHaveTextContent(rejection);
+    expect(screen.getByLabelText(COPY.refineTimeZoneLabel)).not.toHaveAttribute('aria-invalid');
   });
 });

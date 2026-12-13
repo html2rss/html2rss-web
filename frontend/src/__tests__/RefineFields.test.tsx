@@ -3,7 +3,13 @@ import { fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { COPY } from '../journey/copy';
 import { ChipField, ComboField } from '../refine/RefineFields';
-import { isLanguageTag, languageOptions } from '../refine/channelChoices';
+import {
+  canonicalLanguage,
+  canonicalTimeZone,
+  languageOptions,
+  timeZoneOptions,
+  type ComboOption,
+} from '../refine/channelChoices';
 import { emptyDraft, optionsFromDraft } from '../refine/refineDraft';
 
 const LABEL = 'Hide titles';
@@ -70,7 +76,10 @@ describe('ChipField', () => {
   });
 });
 
-function renderCombo() {
+function renderCombo(
+  options: ComboOption[] = languageOptions('en'),
+  canonical: (text: string) => string = canonicalLanguage
+) {
   const seen = { value: 'unset' };
   function Harness() {
     const [value, setValue] = useState('');
@@ -79,9 +88,8 @@ function renderCombo() {
         id="lang"
         label="Language"
         value={value}
-        options={languageOptions('en')}
-        isValid={isLanguageTag}
-        invalidMessage={COPY.refineLanguageInvalid}
+        options={options}
+        canonical={canonical}
         onChange={(next) => {
           seen.value = next;
           setValue(next);
@@ -150,16 +158,63 @@ describe('ComboField', () => {
     expect(optionsFromDraft({ ...emptyDraft(), language: seen.value })).not.toHaveProperty('channel');
   });
 
-  it('keeps a well-formed tag outside the list and rejects malformed text with a field error', () => {
+  it('sends typed text with its casing canonicalized and leaves judging it to core', () => {
     const { input, seen } = renderCombo();
-    fireEvent.input(input, { target: { value: 'gsw-CH' } });
+    fireEvent.input(input, { target: { value: 'de-de' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(seen.value).toBe('gsw-CH');
+    expect(seen.value).toBe('de-DE');
 
-    fireEvent.input(input, { target: { value: 'not a tag' } });
+    fireEvent.input(input, { target: { value: 'pt-ao' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(seen.value).toBe('gsw-CH');
-    expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText(COPY.refineLanguageInvalid)).toBeInTheDocument();
+    expect(seen.value).toBe('pt-AO');
+  });
+
+  it('canonicalizes a typed time zone', () => {
+    const { input, seen } = renderCombo(timeZoneOptions('Europe/Berlin'), canonicalTimeZone);
+    fireEvent.input(input, { target: { value: 'us/pacific' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(seen.value).toMatch(/^(US\/Pacific|America\/Los_Angeles)$/);
+  });
+
+  it('commits only an exact match on blur, and keeps other text with a note', () => {
+    const { input, seen } = renderCombo();
+    fireEvent.input(input, { target: { value: 'germ' } });
+    fireEvent.blur(input);
+    expect(seen.value).toBe('unset');
+    expect(input).toHaveValue('germ');
+    expect(screen.getByText(COPY.refineComboUnsent)).toBeInTheDocument();
+
+    fireEvent.input(input, { target: { value: 'German — de' } });
+    fireEvent.blur(input);
+    expect(seen.value).toBe('de');
+
+    fireEvent.input(input, { target: { value: 'auto' } });
+    fireEvent.blur(input);
+    expect(seen.value).toBe('');
+  });
+
+  it('announces an empty filter outside the listbox', () => {
+    const { input } = renderCombo();
+    fireEvent.input(input, { target: { value: 'zzzz' } });
+    const empty = screen.getByText(COPY.refineNoMatches);
+    expect(empty.closest('[role="listbox"]')).toBeNull();
+    expect(empty).toHaveAttribute('aria-live', 'polite');
+  });
+});
+
+describe('channel choices', () => {
+  // Core's rule (html2rss Config::Validator): the list may only offer tags it accepts.
+  const CORE_LANGUAGE = /^[a-z]{2}(-[A-Z][a-z]{3})?(-[A-Z]{2})?$/;
+
+  it('lists only languages core accepts, Auto first', () => {
+    const [auto, ...tags] = languageOptions('en');
+    expect(auto?.value).toBe('');
+    for (const { value } of tags) expect(value).toMatch(CORE_LANGUAGE);
+  });
+
+  it("pins the reader's own zone right after Auto, once", () => {
+    const zones = timeZoneOptions('Europe/Berlin');
+    expect(zones[1]).toEqual({ value: 'Europe/Berlin', label: COPY.refineYourTimeZone('Europe/Berlin') });
+    expect(zones.filter((zone) => zone.value === 'Europe/Berlin')).toHaveLength(1);
   });
 });

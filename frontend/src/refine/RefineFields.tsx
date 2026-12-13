@@ -228,12 +228,12 @@ export function CheckField({ id, label, hint, isChecked, onChange }: CheckFieldP
 The comma-separated draft as chips: every term before the last comma is a word; the text after it is what
 the person is typing, and already counts.
 */
-export function chipView(text: string): { words: string[]; pending: string } {
+function chipView(text: string): { words: string[]; pending: string } {
   const cut = text.lastIndexOf(',');
   return { words: terms(text.slice(0, Math.max(cut, 0))), pending: text.slice(cut + 1).trimStart() };
 }
 
-export function joinWords(words: readonly string[], pending = ''): string {
+function joinWords(words: readonly string[], pending = ''): string {
   return words.map((word) => `${word}, `).join('') + pending;
 }
 
@@ -338,10 +338,13 @@ interface ComboFieldProperties {
   */
   options: readonly ComboOption[];
   /**
-  Whether typed text that matches no option may still be used.
+  Canonical casing for typed text that matches no option; core judges the value itself.
   */
-  isValid: (text: string) => boolean;
-  invalidMessage: string;
+  canonical: (text: string) => string;
+  /**
+  Core's validation issues for this value.
+  */
+  errors?: readonly string[];
   onChange: (value: string) => void;
 }
 
@@ -350,7 +353,7 @@ const matches = (option: ComboOption, query: string) =>
 
 /**
 Editable combobox with a filtered listbox (WAI-ARIA APG, list autocomplete). Typing filters; the draft changes
-only on a pick, Enter or leaving the field, so half-typed text never reaches the preview.
+only on a pick or Enter, or on leaving the field with an exact match, so half-typed text never reaches the preview.
 */
 export function ComboField({
   id,
@@ -358,19 +361,20 @@ export function ComboField({
   value,
   hint,
   options,
-  isValid,
-  invalidMessage,
+  canonical,
+  errors = [],
   onChange,
 }: ComboFieldProperties) {
   const [query, setQuery] = useState<string>();
   const [isOpen, setIsOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [error, setError] = useState('');
+  // Set when the person left the field with text that is not an option and was not confirmed with Enter.
+  const [isUnsent, setIsUnsent] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const listId = `${id}-listbox`;
   const needle = query?.trim().toLowerCase() ?? '';
   const shown = needle ? options.filter((option) => matches(option, needle)) : options;
-  const errors = error ? [error] : [];
+  const notes = isUnsent ? [...errors, COPY.refineComboUnsent] : errors;
 
   useEffect(() => {
     const option = list.current?.children[active] as HTMLElement | undefined;
@@ -381,6 +385,12 @@ export function ComboField({
       list.current.scrollTop = offsetTop + offsetHeight - list.current.clientHeight;
   }, [active, isOpen]);
 
+  // The popup lives in a scrolling pane; bring it into view when it opens near the pane's bottom.
+  useEffect(() => {
+    if (isOpen && typeof list.current?.scrollIntoView === 'function')
+      list.current.scrollIntoView({ block: 'nearest' });
+  }, [isOpen]);
+
   const close = () => {
     setIsOpen(false);
     setActive(-1);
@@ -388,24 +398,24 @@ export function ComboField({
   const choose = (option: ComboOption) => {
     onChange(option.value);
     setQuery(undefined);
-    setError('');
+    setIsUnsent(false);
     close();
   };
-  // The arrowed option wins, then an exact value or label, then the first match, then well-formed free text.
+  const exactMatch = (text: string) => {
+    const lower = text.toLowerCase();
+    return options.find(
+      (option) => option.value.toLowerCase() === lower || option.label.toLowerCase() === lower
+    );
+  };
+  // Enter: the arrowed option wins, then an exact value or label, then the first match, then the typed text.
   const commit = (arrowed?: ComboOption) => {
     if (query === undefined) {
       if (arrowed) choose(arrowed);
       return;
     }
     const text = query.trim();
-    const lower = text.toLowerCase();
-    const exact = options.find(
-      (option) => option.value.toLowerCase() === lower || option.label.toLowerCase() === lower
-    );
-    const picked = arrowed ?? exact ?? shown[0];
-    if (picked) choose(picked);
-    else if (isValid(text)) choose({ value: text, label: text });
-    else setError(invalidMessage);
+    const picked = arrowed ?? exactMatch(text) ?? shown[0];
+    choose(picked ?? { value: canonical(text), label: text });
   };
   const move = (step: number) => {
     setIsOpen(true);
@@ -418,7 +428,7 @@ export function ComboField({
   };
 
   return (
-    <FieldRow id={id} label={label} hint={hint} errors={errors}>
+    <FieldRow id={id} label={label} hint={hint} errors={notes}>
       <div class="combo-field">
         <input
           id={id}
@@ -433,11 +443,11 @@ export function ComboField({
           aria-expanded={isOpen}
           aria-controls={listId}
           aria-activedescendant={isOpen && active >= 0 ? `${id}-option-${active}` : undefined}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy(id, hint, errors)}
+          aria-invalid={errors.length > 0 || undefined}
+          aria-describedby={describedBy(id, hint, notes)}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
-            setError('');
+            setIsUnsent(false);
             setIsOpen(true);
             setActive(-1);
           }}
@@ -467,15 +477,18 @@ export function ComboField({
                 if (isOpen) close();
                 else {
                   setQuery(undefined);
-                  setError('');
+                  setIsUnsent(false);
                 }
                 break;
               }
             }
           }}
           onBlur={() => {
-            commit();
             close();
+            if (query === undefined) return;
+            const exact = exactMatch(query.trim());
+            if (exact) choose(exact);
+            else setIsUnsent(true);
           }}
         />
         <ul
@@ -500,8 +513,10 @@ export function ComboField({
               {option.label}
             </li>
           ))}
-          {shown.length === 0 && <li class="combo-field__empty">{COPY.refineNoMatches}</li>}
         </ul>
+        <span class="combo-field__empty field-help" aria-live="polite">
+          {isOpen && shown.length === 0 ? COPY.refineNoMatches : ''}
+        </span>
       </div>
     </FieldRow>
   );

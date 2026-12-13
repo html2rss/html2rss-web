@@ -183,13 +183,22 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
   */
   const saveOptions = canSave ? previewed?.options : undefined;
 
-  const setPick = (isOpen: boolean) => {
-    if (isOpen && !hasRequestedSuggest) {
-      // Loading from the first open frame, so the fields never render empty before suggestions arrive.
-      setSuggestion({ status: 'loading' });
-      setSuggestAttempt(1);
-    }
-    setDraft((current) => ({ ...(isOpen ? seedSelectors(current, candidates) : current), pick: isOpen }));
+  /**
+  Starts the one lazy suggest call; later calls do nothing. Loading shows from the first frame, so the fields
+  never render empty before suggestions arrive.
+  */
+  const requestSuggest = () => {
+    if (hasRequestedSuggest) return;
+    setSuggestion({ status: 'loading' });
+    setSuggestAttempt(1);
+  };
+
+  /**
+  Switches between the automatic feed and the person's own selectors, seeded from the best suggestions.
+  */
+  const setPick = (isOn: boolean) => {
+    if (isOn) requestSuggest();
+    setDraft((current) => ({ ...(isOn ? seedSelectors(current, candidates) : current), pick: isOn }));
   };
 
   return {
@@ -200,6 +209,7 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
     key,
     setDraft,
     setPick,
+    requestSuggest,
     suggestion,
     candidates,
     isUsingSelectors: isUsingSelectors(draft),
