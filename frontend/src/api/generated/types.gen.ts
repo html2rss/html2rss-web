@@ -588,6 +588,34 @@ export type PreviewRefineFeedErrors = {
         success: boolean;
     };
     /**
+     * answers a ConnectionFailed fetch failure like create does
+     */
+    502: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers a BotasaurusConnectionFailed fetch failure like create does
+     */
+    503: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
      * answers a RequestTimedOut fetch failure like create does
      */
     504: {
@@ -732,9 +760,51 @@ export type SuggestRefineSelectorsErrors = {
         success: boolean;
     };
     /**
+     * answers a RequestBudgetExceeded capture failure
+     */
+    422: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
      * is rate limited
      */
     429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers a ConnectionFailed capture failure
+     */
+    502: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers a BotasaurusConnectionFailed capture failure
+     */
+    503: {
         error: {
             code: string;
             kind: string;

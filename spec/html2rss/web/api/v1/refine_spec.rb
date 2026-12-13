@@ -125,7 +125,11 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     {
       Html2rss::RequestService::PrivateNetworkDenied => [403, 'FORBIDDEN'],
       Html2rss::RequestService::BlockedSurfaceDetected => [422, 'BLOCKED_SURFACE'],
-      Html2rss::RequestService::RequestTimedOut => [504, 'GATEWAY_TIMEOUT']
+      Html2rss::RequestService::RequestTimedOut => [504, 'GATEWAY_TIMEOUT'],
+      Html2rss::RequestService::DeterministicHttpStatus => [502, 'UPSTREAM_ERROR'],
+      Html2rss::RequestService::ConnectionFailed => [502, 'UPSTREAM_UNREACHABLE'],
+      Html2rss::RequestService::BotasaurusNotConfigured => [503, 'SCRAPER_UNCONFIGURED'],
+      Html2rss::RequestService::BotasaurusConnectionFailed => [503, 'SCRAPER_UNAVAILABLE']
     }.each do |error_class, (status, code)|
       it "answers a #{error_class.name.split('::').last} fetch failure like create does", :aggregate_failures do
         allow(Html2rss).to receive(:test).and_return(result.with(success: false, failure_kind: :execution,
@@ -270,6 +274,22 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       refine_post('suggest_selectors', { url: page_url, items_selector: 'a' * 257 })
 
       expect(last_response.status).to eq(400)
+    end
+
+    {
+      Html2rss::RequestService::DeterministicHttpStatus => [502, 'UPSTREAM_ERROR'],
+      Html2rss::RequestService::ConnectionFailed => [502, 'UPSTREAM_UNREACHABLE'],
+      Html2rss::RequestService::BotasaurusNotConfigured => [503, 'SCRAPER_UNCONFIGURED'],
+      Html2rss::RequestService::BotasaurusConnectionFailed => [503, 'SCRAPER_UNAVAILABLE'],
+      Html2rss::RequestService::RequestBudgetExceeded => [422, 'FETCH_LIMIT_EXCEEDED']
+    }.each do |error_class, (status, code)|
+      it "answers a #{error_class.name.split('::').last} capture failure", :aggregate_failures do
+        allow(Html2rss).to receive(:capture).and_raise(error_class.new('fetch failed'))
+        refine_post('suggest_selectors', { url: page_url })
+
+        expect(last_response.status).to eq(status)
+        expect(JSON.parse(last_response.body).dig('error', 'code')).to eq(code)
+      end
     end
   end
 
