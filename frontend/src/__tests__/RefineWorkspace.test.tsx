@@ -92,6 +92,7 @@ function renderWorkspace(overrides: Partial<Parameters<typeof RefineWorkspace>[0
   return { onSave, onCancel, onAuthFailure, view };
 }
 
+const badGateway = () => new HttpResponse('', { status: 502, headers: { 'Content-Type': 'text/plain' } });
 const createButton = () => screen.getByRole('button', { name: COPY.createFeed });
 const openPick = () => fireEvent.click(screen.getByText(COPY.refinePickTitle));
 
@@ -292,6 +293,20 @@ describe('RefineWorkspace', () => {
 
     fireEvent.click(screen.getByRole('button', { name: COPY.tryAgain }));
     expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
+  });
+
+  it('shows one card when suggestions and preview fail for the same reason', async () => {
+    stub();
+    server.use(
+      http.post('/api/v1/refine/suggest_selectors', badGateway),
+      http.post('/api/v1/refine/preview', badGateway)
+    );
+    renderWorkspace();
+
+    expect(await screen.findByText(COPY.refineServerFailed(502), undefined, SLOW)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText(COPY.refineServerFailed(502))).toHaveLength(1), SLOW);
+    expect(screen.getByText(COPY.refineSuggestFailed)).toBeInTheDocument();
+    expect(screen.queryByText(COPY.refineOffline)).not.toBeInTheDocument();
   });
 
   it('reuses the suggestions after Back and reopen', async () => {

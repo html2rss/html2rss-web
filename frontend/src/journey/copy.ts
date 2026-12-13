@@ -103,6 +103,10 @@ export const COPY = {
   refineUntitled: '(no title found)',
   refineCustomSelector: (label: string) => `Selector for ${label}`,
   refineOffline: "Couldn't reach the server. Check your connection and try again.",
+  refineTimedOut: 'Reading the page took too long. Try again; a second attempt is often faster.',
+  refineServerFailed: (status: number) =>
+    `The server could not finish this request (HTTP ${status}). Try again.`,
+  refineReadingHint: 'Reading the page. This can take up to a minute when a browser fetch is needed.',
   refineRateLimited: (seconds: number) => `Too many requests. Wait ${seconds} s, then try again.`,
   refinePreviewFailed: "Couldn't update the preview",
   refineSuggestFailed: "Couldn't read the page",

@@ -76,24 +76,38 @@ export type RefineFailure =
   | { readonly kind: 'rate_limited'; readonly retryAfter: number }
   | { readonly kind: 'auth' }
   | { readonly kind: 'offline' }
+  | { readonly kind: 'timeout' }
+  | { readonly kind: 'server'; readonly status: number }
   | { readonly kind: 'message'; readonly message: string };
 
 interface ThrownFailure {
+  name?: string;
   kind?: string;
   nextAction?: string;
-  message?: unknown;
   status?: number;
   retryAfter?: number;
+  /**
+  The server's own sentence, absent when the body was not an API envelope (for example a proxy error page).
+  */
+  wireMessage?: string;
 }
 
 const DEFAULT_RETRY_AFTER_SECONDS = 30;
+/**
+Reading a page through a browser fetch can take most of a minute; past this, say it took too long.
+*/
+const REQUEST_TIMEOUT_MS = 90_000;
 
+/**
+Only a request that got no response is "offline"; any HTTP answer is described by its message or status.
+*/
 export function classifyFailure(error: unknown): RefineFailure {
-  const { kind, nextAction, message, status, retryAfter } = (error ?? {}) as ThrownFailure;
+  const { name, kind, nextAction, status, retryAfter, wireMessage } = (error ?? {}) as ThrownFailure;
+  if (name === 'TimeoutError') return { kind: 'timeout' };
   if (kind === 'auth' || nextAction === 'enter_token') return { kind: 'auth' };
   if (status === 429) return { kind: 'rate_limited', retryAfter: retryAfter ?? DEFAULT_RETRY_AFTER_SECONDS };
-  if (kind === undefined || kind === 'network') return { kind: 'offline' };
-  return typeof message === 'string' && message ? { kind: 'message', message } : { kind: 'offline' };
+  if (status === undefined) return { kind: 'offline' };
+  return wireMessage ? { kind: 'message', message: wireMessage } : { kind: 'server', status };
 }
 
 export async function suggestSelectors(url: string, token: string, signal?: AbortSignal) {
@@ -129,19 +143,43 @@ export async function listStrategies(signal?: AbortSignal): Promise<string[]> {
 }
 
 async function post(path: string, body: object, token: string, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetch(resolveApiUrl(`refine/${path}`), {
-    method: 'POST',
-    headers: buildCreateHeaders(token),
-    body: JSON.stringify(body),
-    signal,
-  });
-  const payload = await readJsonResponse<{ data?: unknown; error?: unknown }>(response);
+  // One controller carries both the caller's abort and the timeout, so either cancels the request.
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(signal?.reason);
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(
+    () => controller.abort(new DOMException('Request timed out', 'TimeoutError')),
+    REQUEST_TIMEOUT_MS
+  );
+  let response: Response;
+  let payload: { data?: unknown; error?: { message?: unknown } } | undefined;
+  try {
+    response = await fetch(resolveApiUrl(`refine/${path}`), {
+      method: 'POST',
+      headers: buildCreateHeaders(token),
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    payload = await readJsonResponse<{ data?: unknown; error?: { message?: unknown } }>(response);
+  } catch (error) {
+    throw controller.signal.reason instanceof DOMException && controller.signal.reason.name === 'TimeoutError'
+      ? controller.signal.reason
+      : error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
 
   if (!response.ok) {
     const error = normalizeFeedCreationErrorFromResponse(response.status, payload?.error, payload);
     const header = response.headers.get('Retry-After');
     const retryAfter = header ? Number(header) : NaN;
-    throw Number.isFinite(retryAfter) ? { ...error, retryAfter } : error;
+    const wireMessage = typeof payload?.error?.message === 'string' ? payload.error.message : undefined;
+    throw {
+      ...error,
+      ...(Number.isFinite(retryAfter) && { retryAfter }),
+      ...(wireMessage && { wireMessage }),
+    };
   }
 
   return payload?.data;

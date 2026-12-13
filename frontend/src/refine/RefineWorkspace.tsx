@@ -307,6 +307,11 @@ export function RefineWorkspace({
   const grouped = groupIssues(issues);
   const problems = (place: keyof typeof grouped) => (grouped[place] ?? []).map((issue) => issue.message);
   const shown = preview.status === 'ready' ? preview.preview : undefined;
+  // Suggest and preview read the same page; one cause gets one card.
+  const isSameCause =
+    suggestion.status === 'failed' &&
+    preview.status === 'failed' &&
+    describeRequestFailure(suggestion.failure) === describeRequestFailure(preview.failure);
   const createLabel = shown && isSevere(shown) ? COPY.refineCreateAnyway : COPY.createFeed;
   const hasNoCandidates = candidates !== undefined && candidates.items.length === 0;
   const pickSummary = useRef<HTMLElement>(null);
@@ -516,7 +521,7 @@ export function RefineWorkspace({
         </div>
 
         <div role="status" aria-live="polite" class="refine-result layout-stack layout-stack--tight">
-          {suggestion.status === 'failed' && (
+          {suggestion.status === 'failed' && !isSameCause && (
             <FailureNotice
               title={COPY.refineSuggestFailed}
               failure={suggestion.failure}
@@ -524,13 +529,18 @@ export function RefineWorkspace({
             />
           )}
           {(preview.status === 'idle' || preview.status === 'loading') && suggestion.status !== 'failed' && (
-            <Notice state="loading" title={COPY.previewChecking} />
+            <Notice state="loading" title={COPY.previewChecking}>
+              <p>{COPY.refineReadingHint}</p>
+            </Notice>
           )}
           {preview.status === 'failed' && (
             <FailureNotice
-              title={COPY.refinePreviewFailed}
+              title={isSameCause ? COPY.refineSuggestFailed : COPY.refinePreviewFailed}
               failure={preview.failure}
-              onRetry={refine.recheck}
+              onRetry={() => {
+                if (isSameCause) refine.retrySuggest();
+                refine.recheck();
+              }}
             />
           )}
           {shown?.failureKind && (

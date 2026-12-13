@@ -120,6 +120,12 @@ export function describeRequestFailure(failure: RefineFailure): string {
     case 'message': {
       return failure.message;
     }
+    case 'server': {
+      return COPY.refineServerFailed(failure.status);
+    }
+    case 'timeout': {
+      return COPY.refineTimedOut;
+    }
     case 'offline':
     case 'auth': {
       return COPY.refineOffline;

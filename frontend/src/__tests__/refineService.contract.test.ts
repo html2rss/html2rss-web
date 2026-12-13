@@ -16,6 +16,15 @@ import { buildStructuredErrorResponse, server } from './mocks/server';
 
 const selectors = { items: { selector: 'article', enhance: false } };
 
+async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected a rejection');
+}
+
 describe('refineService', () => {
   type PreviewData = PreviewRefineFeedResponses[200]['data'];
   it('posts the page URL with bearer auth and parses ranked candidates', async () => {
@@ -234,6 +243,46 @@ describe('refineService', () => {
       error = error_;
     }
     expect(classifyFailure(error)).toEqual({ kind: 'rate_limited', retryAfter: 42 });
+  });
+
+  it('describes an empty-bodied 5xx by its status, not as offline', async () => {
+    server.use(
+      http.post(
+        '/api/v1/refine/preview',
+        () => new HttpResponse('', { status: 502, headers: { 'Content-Type': 'text/plain' } })
+      )
+    );
+
+    const error = await rejectionOf(previewOptions('https://example.com/a', {}, 'tok'));
+    expect(classifyFailure(error)).toEqual({ kind: 'server', status: 502 });
+  });
+
+  it("shows the server's own message for a failed request", async () => {
+    server.use(
+      http.post('/api/v1/refine/preview', () =>
+        HttpResponse.json(
+          buildStructuredErrorResponse({
+            code: 'INTERNAL',
+            message: 'Upstream page timed out',
+            kind: 'server',
+          }),
+          {
+            status: 504,
+          }
+        )
+      )
+    );
+
+    const error = await rejectionOf(previewOptions('https://example.com/a', {}, 'tok'));
+    expect(classifyFailure(error)).toEqual({ kind: 'message', message: 'Upstream page timed out' });
+  });
+
+  it('calls only a request that got no response offline, and a timeout too slow', async () => {
+    server.use(http.post('/api/v1/refine/preview', () => HttpResponse.error()));
+
+    const error = await rejectionOf(previewOptions('https://example.com/a', {}, 'tok'));
+    expect(classifyFailure(error)).toEqual({ kind: 'offline' });
+    expect(classifyFailure(new DOMException('slow', 'TimeoutError'))).toEqual({ kind: 'timeout' });
   });
 
   it('throws a structured error for rejected requests', async () => {
