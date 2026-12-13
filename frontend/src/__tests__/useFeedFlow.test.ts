@@ -319,7 +319,7 @@ describe('useFeedFlow', () => {
   });
 
   describe('Refine', () => {
-    const selectors = { items: { selector: 'article', enhance: false } };
+    const refineOptions = { selectors: { items: { selector: 'article', enhance: false } } };
 
     it('closes the workspace when the route changes underneath it', async () => {
       const { result, rerender } = renderHook((properties: FeedFlowDependencies) => useFeedFlow(properties), {
@@ -357,7 +357,7 @@ describe('useFeedFlow', () => {
       const { result } = renderHook(() => useFeedFlow(feedFlowProperties({ token: 'stale' })));
 
       act(() => result.current.onOpenRefine('https://example.com/articles'));
-      await act(() => result.current.onRefineSave(selectors));
+      await act(() => result.current.onRefineSave(refineOptions));
 
       expect(mockClearToken).toHaveBeenCalled();
       expect(mockNavigate).toHaveBeenCalledWith({
@@ -368,11 +368,11 @@ describe('useFeedFlow', () => {
     });
 
     it('keeps the workspace open with the failure message for other errors', async () => {
-      await stubFeedCreationFailure('Upstream failed');
+      await stubFeedCreationFailure();
       const { result } = renderHook(() => useFeedFlow(feedFlowProperties({ token: 'tok' })));
 
       act(() => result.current.onOpenRefine('https://example.com/articles'));
-      await act(() => result.current.onRefineSave(selectors));
+      await act(() => result.current.onRefineSave(refineOptions));
 
       expect(result.current.viewModel.kind).toBe('refine');
       expect(result.current.refineSaveError).toBe('Upstream failed');

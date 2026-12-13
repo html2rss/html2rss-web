@@ -7,7 +7,7 @@ import {
 } from './feedErrors';
 import { normalizeString } from './feedParsers';
 import { readJsonResponse } from './feedPreviewClient';
-import type { RefineSelectors } from '../refine';
+import type { RefineFeedOptions } from '../refine';
 
 export * from './feedErrors';
 export * from './feedParsers';
@@ -35,12 +35,12 @@ interface RawFeedApiResponse extends RawApiResponse {
 export async function requestFeedCreation(
   url: string,
   token: string,
-  selectors?: RefineSelectors
+  refineOptions?: RefineFeedOptions
 ): Promise<FeedRecord> {
   const response = await fetch(resolveApiUrl('feeds'), {
     method: 'POST',
     headers: buildCreateHeaders(token),
-    body: JSON.stringify(selectors ? { url, selectors } : { url }),
+    body: JSON.stringify({ url, ...refineOptions }),
   });
 
   const payload = await readJsonResponse<RawFeedApiResponse>(response);

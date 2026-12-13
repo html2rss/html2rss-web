@@ -3,15 +3,8 @@ import { Notice } from '../components/Notice';
 import { PreviewItem } from '../components/PreviewItem';
 import { COPY } from '../journey/copy';
 import { FIELD_LABELS, compactUrl, describeFailure, describeIssue, groupIssues } from './refineModel';
-import type { RefineCandidate } from './refineService';
-import {
-  REFINE_FIELDS,
-  selectorsFromDraft,
-  withEnhance,
-  withField,
-  withItems,
-  type RefineSelectors,
-} from './selectorDraft';
+import type { RefineCandidate, RefineFeedOptions } from './refineService';
+import { REFINE_FIELDS, withEnhance, withField, withItems } from './selectorDraft';
 import { useRefine } from './useRefine';
 
 const MAX_CHOICES = 5;
@@ -24,7 +17,10 @@ interface RefineWorkspaceProperties {
   token: string;
   isSaving: boolean;
   saveError?: string;
-  onSave: (selectors: RefineSelectors) => void;
+  /**
+  Receives exactly the options the shown preview sent.
+  */
+  onSave: (options: RefineFeedOptions) => void;
   onCancel: () => void;
   onAuthFailure: () => void;
 }
@@ -34,7 +30,9 @@ interface SelectFieldProperties {
   label: string;
   value: string;
   candidates: readonly RefineCandidate[];
-  /** Offers a "None" choice. */
+  /**
+  Offers a "None" choice.
+  */
   optional?: boolean;
   problems: readonly string[];
   onChange: (value: string, candidate?: RefineCandidate) => void;
@@ -45,7 +43,9 @@ function optionLabel({ sample, selector }: RefineCandidate): string {
   return text ? `${text} · ${selector}` : selector;
 }
 
-/** One part of an item: pick a suggestion, or fall back to a custom selector. */
+/**
+One part of an item: pick a suggestion, or fall back to a custom selector.
+*/
 function SelectField({
   id,
   label,
@@ -117,7 +117,9 @@ function SelectField({
   );
 }
 
-/** Correction loop on an almost-right result: choose each part of an item, watch the result, create a new feed. */
+/**
+Correction loop on an almost-right result: choose each part of an item, watch the result, create a new feed.
+*/
 export function RefineWorkspace({
   url,
   token,
@@ -127,7 +129,7 @@ export function RefineWorkspace({
   onCancel,
   onAuthFailure,
 }: RefineWorkspaceProperties) {
-  const { draft, setDraft, suggestion, issues, preview, canSave, recheck } = useRefine({
+  const { draft, setDraft, suggestion, issues, preview, canSave, saveOptions, recheck } = useRefine({
     url,
     token,
     onAuthFailure,
@@ -170,7 +172,7 @@ export function RefineWorkspace({
         class="refine-grid"
         onSubmit={(event) => {
           event.preventDefault();
-          if (canSave) onSave(selectorsFromDraft(draft));
+          if (saveOptions) onSave(saveOptions);
         }}
       >
         <div class="refine-fields field-stack">

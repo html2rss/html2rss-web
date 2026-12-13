@@ -144,7 +144,7 @@ export function App() {
         token={token ?? ''}
         isSaving={isCreating}
         saveError={refineSaveError}
-        onSave={(selectors) => void onRefineSave(selectors)}
+        onSave={(options) => void onRefineSave(options)}
         onCancel={onCloseRefine}
         onAuthFailure={onRefineAuthFailure}
       />

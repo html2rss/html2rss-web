@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
@@ -73,7 +74,13 @@ function stubRefineApi(suggestedUrls: unknown[] = []) {
     http.post('/api/v1/refine/preview', () =>
       HttpResponse.json({
         success: true,
-        data: { item_count: 1, sample_items: [{ title: 'First post', url: 'https://example.com/1' }] },
+        data: {
+          item_count: 1,
+          sample_items: [{ title: 'First post', url: 'https://example.com/1', published_at: null }],
+          failure_kind: null,
+          quality_report: null,
+          validation_issues: null,
+        },
       })
     )
   );
@@ -219,7 +226,7 @@ describe('App Refine entry points', () => {
 
     await waitFor(() =>
       expect(mockCreateFeed).toHaveBeenCalledWith(PAGE, 'tok', {
-        items: { selector: 'article', enhance: false },
+        selectors: { items: { selector: 'article', enhance: false } },
       })
     );
     await waitFor(() => expect(location.hash).toBe('#/result/refined-token'));

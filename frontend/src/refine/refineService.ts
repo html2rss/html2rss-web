@@ -4,7 +4,19 @@ import {
   readJsonResponse,
   resolveApiUrl,
 } from '../feeds/feedsService';
+import type {
+  CreateFeedData,
+  PreviewRefineFeedData,
+  PreviewRefineFeedResponses,
+  SuggestRefineSelectorsResponses,
+  ValidateRefineSelectorsResponses,
+} from '../api/generated';
 import type { RefineFieldId, RefineSelectors } from './selectorDraft';
+
+type SuggestData = SuggestRefineSelectorsResponses[200]['data'];
+type ValidateData = ValidateRefineSelectorsResponses[200]['data'];
+type PreviewData = PreviewRefineFeedResponses[200]['data'];
+type CreateBody = NonNullable<CreateFeedData['body']>;
 
 export interface RefineCandidate {
   readonly selector: string;
@@ -13,23 +25,33 @@ export interface RefineCandidate {
 }
 
 export interface RefineCandidates {
-  /** The request strategy that fetched the page; replayed on previews so they do not re-run the fallback chain. */
+  /**
+  The request strategy that fetched the page; replayed on previews so they do not re-run the fallback chain.
+  */
   readonly strategy?: string;
   readonly items: readonly RefineCandidate[];
   readonly fields: Readonly<Record<RefineFieldId, readonly RefineCandidate[]>>;
 }
 
-export interface RefineIssue {
-  readonly path: readonly string[];
-  readonly message: string;
-}
+export type RefineIssue = Pick<ValidateData['report']['issues'][number], 'path' | 'message'>;
 
-export type RefineFailureKind = 'schema' | 'execution' | 'min_items' | 'quality';
+export type RefineFailureKind = NonNullable<PreviewData['failure_kind']>;
+
+/**
+What a refined feed token signs. Preview and create send the same value, so the minted token serves what
+preview showed; only preview adds the fetch `strategy`.
+*/
+export type RefineFeedOptions = { selectors?: RefineSelectors } & Pick<
+  CreateBody,
+  'filters' | 'auto_source' | 'channel'
+>;
 
 interface RefineSampleItem {
   readonly title: string;
   readonly url: string;
-  /** Locale date of `published_at`, empty when the item has none. */
+  /**
+  Locale date of `published_at`, empty when the item has none.
+  */
   readonly publishedLabel: string;
 }
 
@@ -39,24 +61,24 @@ export interface RefinePreview {
   readonly failureKind?: RefineFailureKind;
 }
 
-const FAILURE_KINDS = new Set<string>(['schema', 'execution', 'min_items', 'quality']);
-
 export async function suggestSelectors(url: string, token: string, signal?: AbortSignal) {
-  return parseCandidates(await post('suggest_selectors', { url }, token, signal));
+  return parseCandidates((await post('suggest_selectors', { url }, token, signal)) as SuggestData);
 }
 
 export async function validateSelectors(selectors: RefineSelectors, token: string, signal?: AbortSignal) {
-  return parseIssues(await post('validate', { selectors }, token, signal));
+  return parseIssues((await post('validate', { selectors }, token, signal)) as ValidateData);
 }
 
 export async function previewSelectors(
   url: string,
-  selectors: RefineSelectors,
+  options: RefineFeedOptions,
   token: string,
   signal?: AbortSignal,
   strategy?: string
 ) {
-  return parsePreview(await post('preview', { url, selectors, strategy }, token, signal));
+  type PreviewBody = NonNullable<PreviewRefineFeedData['body']>;
+  const body: PreviewBody = { url, ...options, strategy };
+  return parsePreview((await post('preview', body, token, signal)) as PreviewData);
 }
 
 async function post(path: string, body: object, token: string, signal?: AbortSignal): Promise<unknown> {
@@ -73,62 +95,46 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
   return payload?.data;
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+function toCandidates(list: SuggestData['candidates']['items'] = []): RefineCandidate[] {
+  return list.map((candidate) => ({
+    selector: candidate.selector,
+    sample: candidate.sample ?? '',
+    enhance: candidate.enhance === true,
+  }));
 }
 
-function asList(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
-function parseCandidateList(value: unknown): RefineCandidate[] {
-  return asList(value).flatMap((entry) => {
-    const { selector, sample, enhance } = asRecord(entry);
-    if (typeof selector !== 'string' || !selector) return [];
-    return [{ selector, sample: typeof sample === 'string' ? sample : '', enhance: enhance === true }];
-  });
-}
-
-function parseCandidates(data: unknown): RefineCandidates {
-  const { candidates, strategy } = asRecord(data);
-  const buckets = asRecord(candidates);
+function parseCandidates(data: SuggestData | undefined): RefineCandidates {
+  const candidates = data?.candidates;
   return {
-    strategy: typeof strategy === 'string' ? strategy : undefined,
-    items: parseCandidateList(buckets.items),
+    strategy: data?.strategy ?? undefined,
+    items: toCandidates(candidates?.items),
     fields: {
-      title: parseCandidateList(buckets.title),
-      link: parseCandidateList(buckets.link),
-      published: parseCandidateList(buckets.published),
+      title: toCandidates(candidates?.title),
+      link: toCandidates(candidates?.link),
+      published: toCandidates(candidates?.published),
     },
   };
 }
 
-function parseIssues(data: unknown): RefineIssue[] {
-  const { report } = asRecord(data);
-  return asList(asRecord(report).issues).flatMap((issue) => {
-    const { path, message } = asRecord(issue);
-    if (typeof message !== 'string') return [];
-    return [{ path: asList(path).filter((part): part is string => typeof part === 'string'), message }];
-  });
+function parseIssues(data: ValidateData | undefined): RefineIssue[] {
+  return (data?.report.issues ?? []).map(({ path, message }) => ({ path, message }));
 }
 
-function dateLabel(value: unknown): string {
-  const date = typeof value === 'string' ? new Date(value) : undefined;
+function dateLabel(value: string | null | undefined): string {
+  const date = value ? new Date(value) : undefined;
   return date && !Number.isNaN(date.getTime())
     ? date.toLocaleDateString(undefined, { dateStyle: 'medium' })
     : '';
 }
 
-function parsePreview(data: unknown): RefinePreview {
-  const { item_count: itemCount, sample_items: samples, failure_kind: kind } = asRecord(data);
+function parsePreview(data: PreviewData | undefined): RefinePreview {
   return {
-    itemCount: typeof itemCount === 'number' ? itemCount : 0,
-    items: asList(samples).flatMap((sample) => {
-      const { title, url, published_at: publishedAt } = asRecord(sample);
-      if (typeof title !== 'string') return [];
-      return [{ title, url: typeof url === 'string' ? url : '', publishedLabel: dateLabel(publishedAt) }];
-    }),
-    failureKind:
-      typeof kind === 'string' && FAILURE_KINDS.has(kind) ? (kind as RefineFailureKind) : undefined,
+    itemCount: data?.item_count ?? 0,
+    items: (data?.sample_items ?? []).map((item) => ({
+      title: item.title,
+      url: item.url ?? '',
+      publishedLabel: dateLabel(item.published_at),
+    })),
+    failureKind: data?.failure_kind ?? undefined,
   };
 }

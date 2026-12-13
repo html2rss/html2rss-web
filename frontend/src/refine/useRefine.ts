@@ -6,6 +6,7 @@ import {
   suggestSelectors,
   validateSelectors,
   type RefineCandidates,
+  type RefineFeedOptions,
   type RefineIssue,
   type RefinePreview,
 } from './refineService';
@@ -19,21 +20,12 @@ import {
 
 const CHECK_DELAY_MS = 400;
 
-type SuggestionState =
-  | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly candidates: RefineCandidates }
-  | { readonly status: 'failed' };
-
-type PreviewState =
-  | { readonly status: 'idle' }
-  | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly preview: RefinePreview }
-  | { readonly status: 'failed'; readonly message: string };
-
 interface UseRefineOptions {
   readonly url: string;
   readonly token: string;
-  /** Called when the server rejects the access token, so the caller can ask for a new one. */
+  /**
+  Called when the server rejects the access token, so the caller can ask for a new one.
+  */
   readonly onAuthFailure: () => void;
 }
 
@@ -48,7 +40,9 @@ function isAuthFailure(error: unknown): boolean {
   return kind === 'auth' || nextAction === 'enter_token';
 }
 
-/** Plain-language text; raw network errors and generic server defaults never reach the screen. */
+/**
+Plain-language text; raw network errors and generic server defaults never reach the screen.
+*/
 function errorMessage(error: unknown): string {
   const { kind, message } = (error ?? {}) as ApiFailure;
   if (kind === undefined || kind === 'network') return COPY.refineOffline;
@@ -56,7 +50,9 @@ function errorMessage(error: unknown): string {
   return COPY.refineUnavailable;
 }
 
-/** Seeds an empty draft from the best capture candidates so the first view is almost right. */
+/**
+Seeds an empty draft from the best capture candidates so the first view is almost right.
+*/
 function seedDraft(candidates: RefineCandidates): RefineDraft {
   const [best] = candidates.items;
   const first = (field: RefineFieldId) => candidates.fields[field][0]?.selector ?? '';
@@ -68,12 +64,24 @@ function seedDraft(candidates: RefineCandidates): RefineDraft {
 }
 
 export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
+  type PreviewState =
+    | { readonly status: 'idle' }
+    | { readonly status: 'loading' }
+    | { readonly status: 'ready'; readonly preview: RefinePreview }
+    | { readonly status: 'failed'; readonly message: string };
+  type SuggestionState =
+    | { readonly status: 'loading' }
+    | { readonly status: 'ready'; readonly candidates: RefineCandidates }
+    | { readonly status: 'failed' };
   const [draft, setDraft] = useState<RefineDraft>(emptyDraft);
   const [suggestion, setSuggestion] = useState<SuggestionState>({ status: 'loading' });
   const [issues, setIssues] = useState<readonly RefineIssue[]>([]);
   const [preview, setPreview] = useState<PreviewState>({ status: 'idle' });
-  // The draft the current preview belongs to; a newer draft is not saveable until it is previewed too.
-  const [previewedDraft, setPreviewedDraft] = useState<RefineDraft | undefined>(undefined);
+  // The draft the current preview belongs to and the options it sent; a newer draft is not saveable until it
+  // is previewed too, and saving sends exactly the previewed options.
+  const [previewed, setPreviewed] = useState<
+    { readonly draft: RefineDraft; readonly options: RefineFeedOptions } | undefined
+  >(undefined);
   const [recheckCount, setRecheckCount] = useState(0);
 
   useEffect(() => {
@@ -105,6 +113,7 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       const selectors = selectorsFromDraft(draft);
+      const options: RefineFeedOptions = { selectors };
       try {
         const found = await validateSelectors(selectors, token, controller.signal);
         setIssues(found);
@@ -113,9 +122,9 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
           return;
         }
         setPreview({ status: 'loading' });
-        const result = await previewSelectors(url, selectors, token, controller.signal, strategy);
+        const result = await previewSelectors(url, options, token, controller.signal, strategy);
         setPreview({ status: 'ready', preview: result });
-        setPreviewedDraft(draft);
+        setPreviewed({ draft, options });
       } catch (error) {
         if (isAbortError(error)) return;
         if (isAuthFailure(error)) onAuthFailure();
@@ -133,10 +142,15 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
     isDraftComplete(draft) &&
     issues.length === 0 &&
     preview.status === 'ready' &&
-    previewedDraft === draft &&
+    previewed?.draft === draft &&
     preview.preview.failureKind === undefined;
+
+  /**
+  The options the current preview sent; defined only when they may be saved as a new feed.
+  */
+  const saveOptions = canSave ? previewed?.options : undefined;
 
   const recheck = () => setRecheckCount((count) => count + 1);
 
-  return { draft, setDraft, suggestion, issues, preview, canSave, recheck };
+  return { draft, setDraft, suggestion, issues, preview, canSave, saveOptions, recheck };
 }

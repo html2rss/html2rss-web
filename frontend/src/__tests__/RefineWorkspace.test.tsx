@@ -1,7 +1,9 @@
+/* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
 import { COPY } from '../journey/copy';
+import { requestFeedCreation } from '../feeds/feedsService';
 import { RefineWorkspace } from '../refine';
 import { server } from './mocks/server';
 
@@ -38,7 +40,10 @@ function stub({ issues = [], preview, suggest = candidates }: Stubs = {}) {
         success: true,
         data: preview ?? {
           item_count: 1,
-          sample_items: [{ title: 'First post', url: 'https://example.com/1' }],
+          sample_items: [{ title: 'First post', url: 'https://example.com/1', published_at: null }],
+          failure_kind: null,
+          quality_report: null,
+          validation_issues: null,
         },
       });
     })
@@ -80,10 +85,36 @@ describe('RefineWorkspace', () => {
 
     fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
     expect(onSave).toHaveBeenCalledWith({
-      items: { selector: 'article', enhance: true },
-      title: { selector: 'h2', extractor: 'text' },
-      url: { selector: 'a', extractor: 'href' },
+      selectors: {
+        items: { selector: 'article', enhance: true },
+        title: { selector: 'h2', extractor: 'text' },
+        url: { selector: 'a', extractor: 'href' },
+      },
     });
+  });
+
+  it('creates the feed from exactly the options the preview sent, without the fetch strategy', async () => {
+    const previews = stub();
+    const created: unknown[] = [];
+    server.use(
+      http.post('/api/v1/feeds', async ({ request }) => {
+        created.push(await request.json());
+        return HttpResponse.json({ success: true, data: { feed: {} } }, { status: 201 });
+      })
+    );
+    renderWorkspace({
+      onSave: (options) => void requestFeedCreation(URL_UNDER_REFINE, 'tok', options).catch(() => {}),
+    });
+
+    await screen.findByText('First post', undefined, SLOW);
+    await waitFor(() => expect(screen.getByRole('button', { name: COPY.createFeed })).toBeEnabled(), SLOW);
+    fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
+
+    await waitFor(() => expect(created).toHaveLength(1));
+    const { strategy, ...previewed } = previews.at(-1) as Record<string, unknown>;
+    expect(strategy).toBe('botasaurus');
+    expect(previewed).toHaveProperty('selectors.items.selector', 'article');
+    expect(created[0]).toEqual(previewed);
   });
 
   it('lets the person switch automatic details off and previews again', async () => {
@@ -100,7 +131,9 @@ describe('RefineWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
 
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ items: { selector: 'article', enhance: false } })
+      expect.objectContaining({
+        selectors: expect.objectContaining({ items: { selector: 'article', enhance: false } }),
+      })
     );
   });
 

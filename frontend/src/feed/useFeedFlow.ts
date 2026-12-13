@@ -7,7 +7,7 @@ import type { FeedCreationError } from '../api/contracts';
 import { COPY } from '../journey/copy';
 import type { AppRoute } from '../routes/appRoute';
 import type { MayCreateResult } from '../session';
-import type { RefineSelectors } from '../refine';
+import type { RefineFeedOptions } from '../refine';
 
 const EMPTY_FEED_ERRORS = { url: '', form: '' };
 
@@ -222,12 +222,12 @@ export function useFeedFlow({
     if (returnUrl) navigate({ kind: 'token', prefillUrl: returnUrl });
   };
 
-  const onRefineSave = async (selectors: RefineSelectors) => {
+  const onRefineSave = async (options: RefineFeedOptions) => {
     if (!refineUrl) return;
 
     setRefineSaveError('');
     try {
-      const created = await createFeed(refineUrl, token ?? '', selectors);
+      const created = await createFeed(refineUrl, token ?? '', options);
       setRefineUrl(undefined);
       navigate({ kind: 'result', feedToken: created.feed.feed_token });
     } catch (submitError) {

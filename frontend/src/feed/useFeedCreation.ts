@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CreatedFeedResult, FeedCreationError } from '../api/contracts';
-import type { RefineSelectors } from '../refine';
+import type { RefineFeedOptions } from '../refine';
 import {
   normalizeFeedCreationError,
   requestFeedCreation,
@@ -40,14 +40,14 @@ export function useFeedCreation() {
     []
   );
 
-  async function createFeed(normalizedUrl: string, token: string, selectors?: RefineSelectors) {
+  async function createFeed(normalizedUrl: string, token: string, refineOptions?: RefineFeedOptions) {
     const requestId = requestIdReference.current + 1;
     requestIdReference.current = requestId;
     cancelPreview();
     setState((previous) => ({ ...previous, isCreating: true, error: undefined }));
 
     try {
-      const feed = await requestFeedCreation(normalizedUrl, token, selectors);
+      const feed = await requestFeedCreation(normalizedUrl, token, refineOptions);
       const result = buildCreatedFeedResult(feed);
       commitResult(result, requestId, setState, requestIdReference);
       void hydrateFeedPreview(feed, requestId, setState, requestIdReference, previewAbortControllerReference);
