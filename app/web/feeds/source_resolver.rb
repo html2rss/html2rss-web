@@ -56,6 +56,7 @@ module Html2rss
           def resolve_token(feed_request)
             ensure_auto_source_enabled!
             feed_token = authorize_feed_token!(feed_request.token)
+            ensure_refine_enabled!(feed_token)
             build_token_source(feed_request, feed_token)
           end
 
@@ -63,7 +64,7 @@ module Html2rss
           # @param feed_token [Html2rss::Web::FeedToken]
           # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           def build_token_source(feed_request, feed_token)
-            generator_input = token_generator_input(feed_token.url, resolved_strategy(feed_token))
+            generator_input = token_generator_input(feed_token)
             resolved_source(
               source_kind: :token,
               cache_identity: token_cache_identity(feed_request.token),
@@ -126,6 +127,19 @@ module Html2rss
             raise AutoSourceDisabledError
           end
 
+          # The refine kill switch covers render as well as mint: a token carrying signed selectors or
+          # options stops here, before any fetch, while plain tokens pass.
+          #
+          # @param feed_token [Html2rss::Web::FeedToken]
+          # @return [void]
+          # @raise [Html2rss::Web::ForbiddenError] when refine is disabled and the token carries refine claims
+          def ensure_refine_enabled!(feed_token)
+            return unless feed_token.selectors || feed_token.options
+            return if Flags.refine_enabled?
+
+            raise ForbiddenError, 'Refine is disabled'
+          end
+
           # @param token [String]
           # @return [Html2rss::Web::FeedToken]
           def authorize_feed_token!(token)
@@ -139,26 +153,16 @@ module Html2rss
             raise ForbiddenError, 'Access Denied'
           end
 
+          # Migrates, then re-validates the signed selectors and options; only reached after the signature verified.
+          #
           # @param feed_token [Html2rss::Web::FeedToken]
-          # @return [String]
-          def resolved_strategy(feed_token)
-            strategy = feed_token.strategy.to_s.strip
-            default = Config.default_strategy_name.to_s
-            return default if strategy.empty? || strategy == default
-            raise BadRequestError, 'Unsupported strategy' unless RequestService.strategy_registered?(strategy)
-
-            strategy
-          end
-
-          # @param url [String]
-          # @param strategy [String]
           # @return [Hash{Symbol=>Object}]
-          def token_generator_input(url, strategy)
-            LocalConfig.global.slice(:stylesheets, :headers).merge(
-              channel: { url: },
-              auto_source: {},
-              strategy: strategy.to_sym
-            )
+          def token_generator_input(feed_token)
+            claims = RefineSchema.migrate(version: feed_token.refine_version, selectors: feed_token.selectors,
+                                          options: feed_token.options)
+            selectors = SelectorsDocument.parse(claims.fetch(:selectors))
+            GeneratorInput.for_token(url: feed_token.url, strategy: feed_token.strategy, selectors:,
+                                     options: RefineOptionsDocument.parse(claims.fetch(:options), selectors:))
           end
         end
       end
