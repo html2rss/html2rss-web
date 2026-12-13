@@ -24,7 +24,6 @@ describe('ResultDisplay', () => {
       items: [
         {
           title: 'Item One',
-          excerpt: 'First preview item with markup.',
           url: 'https://example.com/item-one',
           publishedLabel: 'Jan 1, 2024',
         },
@@ -46,25 +45,21 @@ describe('ResultDisplay', () => {
         items: [
           {
             title: 'Item One',
-            excerpt: 'First preview item with markup.',
             url: 'https://example.com/item-one',
             publishedLabel: 'Jan 1, 2024',
           },
           {
             title: 'Item Two',
-            excerpt: 'Second preview item with markup.',
             url: 'https://example.com/item-two',
             publishedLabel: 'Jan 2, 2024',
           },
           {
             title: 'Item Three',
-            excerpt: 'Third preview item with markup.',
             url: 'https://example.com/item-three',
             publishedLabel: 'Jan 3, 2024',
           },
           {
             title: 'Item Four',
-            excerpt: 'Fourth preview item with markup.',
             url: 'https://example.com/item-four',
             publishedLabel: 'Jan 4, 2024',
           },

@@ -56,7 +56,6 @@ describe('previewHydration', () => {
     expect(items).toHaveLength(5);
     expect(items[0]).toMatchObject({
       title: 'One',
-      excerpt: 'A',
       publishedLabel: '2024-01-01',
       url: 'https://example.com/1',
     });

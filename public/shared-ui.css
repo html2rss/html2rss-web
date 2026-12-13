@@ -10,7 +10,6 @@
   --font-size-1: 1rem;
   --font-size-2: 1.125rem;
   --font-size-display: clamp(1.5rem, 2.4vw, 1.875rem);
-  --eyebrow-font-size: 0.75rem;
   --line-height-tight: 1.1;
   --line-height-base: 1.5;
   --space-1: 0.25rem;
@@ -281,7 +280,7 @@ textarea {
 .ui-eyebrow {
   margin: 0;
   color: var(--eyebrow-color);
-  font-size: var(--eyebrow-font-size);
+  font-size: var(--font-size-00);
   letter-spacing: var(--eyebrow-letter-spacing);
   text-transform: uppercase;
   font-weight: var(--font-weight-semibold);
@@ -347,7 +346,8 @@ textarea {
   text-decoration: underline;
 }
 
-/* Compact preview rows (opt-in, app preview lists): one clamped title line, one muted source line. */
+/* Compact preview rows (opt-in, app preview lists): one clamped title line, one muted source line.
+   The clamp sits on the link when there is one, so the heading never clips the link's focus ring. */
 .ui-item-list--compact .ui-item {
   padding: var(--space-2) 0;
 }
@@ -356,8 +356,7 @@ textarea {
   font-size: var(--font-size-1);
 }
 
-.ui-item__title--clamp,
-.ui-item__title--clamp > a {
+.ui-item__clamp {
   display: block;
   overflow: hidden;
   white-space: nowrap;
@@ -398,7 +397,7 @@ textarea {
   width: 100%;
   min-width: 0;
   min-height: var(--control-height);
-  padding: var(--control-input-padding, var(--control-padding-block) var(--control-padding-inline));
+  padding: var(--control-padding-block) var(--control-padding-inline);
   border: var(--border-width) solid var(--border-muted);
   border-radius: var(--radius-pill);
   background: var(--surface-elevated);

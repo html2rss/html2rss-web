@@ -8,19 +8,20 @@ describe('PreviewItem compact row', () => {
     const title = 'A very long preview headline that the row clamps to a single line with an ellipsis';
     render(<PreviewItem title={title} url="https://example.com/news/2024/long-headline?ref=feed" />);
 
-    const heading = screen.getByRole('heading', { name: title });
-    expect(heading).toHaveAttribute('title', title);
-    expect(heading).toHaveClass('ui-item__title--clamp');
-    expect(screen.getByRole('link', { name: title })).toHaveAttribute(
-      'href',
-      'https://example.com/news/2024/long-headline?ref=feed'
-    );
+    expect(screen.getByRole('heading', { name: title })).not.toHaveClass('ui-item__clamp');
+    const link = screen.getByRole('link', { name: title });
+    expect(link).toHaveAttribute('title', title);
+    expect(link).toHaveClass('ui-item__clamp');
+    expect(link).toHaveAttribute('href', 'https://example.com/news/2024/long-headline?ref=feed');
     expect(screen.getByText('example.com/news/2024/long-headline')).toHaveClass('ui-item__source-url');
   });
 
   it('omits the source line when there is neither url nor date', () => {
     render(<PreviewItem title="Untitled" />);
 
+    const heading = screen.getByRole('heading', { name: 'Untitled' });
+    expect(heading).toHaveClass('ui-item__clamp');
+    expect(heading).toHaveAttribute('title', 'Untitled');
     expect(document.querySelector('.ui-item__source')).toBeNull();
   });
 });

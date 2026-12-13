@@ -38,7 +38,6 @@ export type FeedCreationErrorCode =
 
 export interface FeedPreviewItem {
   title: string;
-  excerpt: string;
   publishedLabel: string;
   url?: string;
 }

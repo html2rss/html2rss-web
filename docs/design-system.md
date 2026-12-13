@@ -179,7 +179,7 @@ Prefer composing these primitives before inventing new classes:
 - `ui-item__meta`
 - `ui-item__title` (link child when URL present)
 - `ui-item__excerpt`
-- `ui-item-list--compact`, `ui-item__title--clamp`, `ui-item__source`, `ui-item__source-url` (app preview rows)
+- `ui-item-list--compact`, `ui-item__clamp`, `ui-item__source`, `ui-item__source-url` (app preview rows)
 - `ui-actions`
 - `ui-display-title`
 - `layout-shell-padding`
@@ -248,7 +248,7 @@ If you think you need another surface token, the burden of proof is high.
 - `--font-family-mono` is for feed URLs, tokens, and similarly mechanical strings.
 - `ui-eyebrow` is the only pattern for small uppercase metadata labels.
 
-- `.ui-display-title` sizes from `--font-size-display` (≈1.5–1.9rem); `.ui-eyebrow` from `--eyebrow-font-size` (0.75rem).
+- `.ui-display-title` sizes from `--font-size-display` (≈1.5–1.9rem); `.ui-eyebrow` stays on `--font-size-00`.
 
 Do not create alternate display systems per page.
 
@@ -256,10 +256,10 @@ Do not create alternate display systems per page.
 
 The app is a working tool, not a landing page: controls, titles, and gaps stay compact so result and refine fit one 1440×900 screen.
 
-- Control heights come from `--control-height` (2.5rem, every standard input and `.btn`) and `--control-height-lg` (3rem, reserved for the one prominent control: the create URL field). `.input` padding uses `--control-padding-block` / `--control-padding-inline`; `.btn` uses `--btn-padding-inline`. Hosts shrink a `.input--lg` through `--control-input-lg-*` (the result feed URL uses `--control-height`); the dominant-field action derives its size from that height, so no host re-sizes the button.
+- Control heights come from `--control-height` (2.5rem, every standard input and `.btn`) and `--control-height-lg` (3rem, reserved for the one prominent control: the create URL field). `.input` padding uses `--control-padding-block` / `--control-padding-inline`; `.btn` uses `--btn-padding-inline`. Hosts shrink a `.input--lg` through `--control-input-lg-*` (the result feed URL uses `--control-height`); the dominant-field icon action derives its size from that height. A text action (Copy / Copied!) has one fixed width, `--dominant-field-action-text-width`, and the input reserves that width at its end so the label never covers the URL. The feed page raises `--control-height` to 2.75rem in its hero so reader actions keep a 44px touch target.
 - Section rhythm uses `--section-gap` (`--space-4`) and `--section-gap-tight` (`--space-3`); the frame gap under the top bar is `--space-4`. Retune these semantic tokens, not the raw `--space-N` scale, which also drives radii and the feed page.
 - The create URL field shares `--layout-rail-reading` with the result content, so both start on one left edge at every width; neither shell adds inline padding of its own.
-- Compact preview rows are opt-in: `.ui-item-list--compact` on the list, `PreviewItem` renders `.ui-item__title--clamp` (one line, ellipsis, full text in the `title` attribute and as the accessible name) and a muted `.ui-item__source` line (host + path, then the date). Target ≤ 60px per row. The feed page (`rss.xsl`) keeps the unclamped `.ui-item` row.
+- Compact preview rows are opt-in: `.ui-item-list--compact` on the list, `PreviewItem` puts `.ui-item__clamp` on the title link (or on the heading when there is no link): one line, ellipsis, full text in that element's `title` attribute and as the accessible name; the heading itself never clips, so the link's focus ring stays visible and a muted `.ui-item__source` line (host + path, then the date). Target ≤ 60px per row. The feed page (`rss.xsl`) keeps the unclamped `.ui-item` row.
 
 ## Layout Rules
 

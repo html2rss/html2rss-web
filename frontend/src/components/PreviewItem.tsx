@@ -35,9 +35,9 @@ export function PreviewItem({ title, url, publishedLabel }: PreviewItemPropertie
 
   return (
     <>
-      <h2 class="ui-item__title ui-item__title--clamp" title={title}>
+      <h2 class={url ? 'ui-item__title' : 'ui-item__title ui-item__clamp'} title={url ? undefined : title}>
         {url ? (
-          <a href={url} target="_blank" rel="noopener noreferrer">
+          <a class="ui-item__clamp" href={url} target="_blank" rel="noopener noreferrer" title={title}>
             {title}
           </a>
         ) : (

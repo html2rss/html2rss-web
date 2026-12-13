@@ -28,10 +28,6 @@ export function normalizePreviewItem(value: unknown): FeedPreviewItem | undefine
 
   const candidate = value as {
     title?: unknown;
-    excerpt?: unknown;
-    description?: unknown;
-    content_text?: unknown;
-    contentText?: unknown;
     published_label?: unknown;
     publishedLabel?: unknown;
     date_published?: unknown;
@@ -48,10 +44,6 @@ export function normalizePreviewItem(value: unknown): FeedPreviewItem | undefine
 
   return {
     title,
-    excerpt:
-      normalizeString(
-        candidate.excerpt ?? candidate.description ?? candidate.content_text ?? candidate.contentText
-      ) || '',
     publishedLabel:
       normalizeString(
         candidate.published_label ??

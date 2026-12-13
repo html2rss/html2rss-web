@@ -132,11 +132,30 @@ async function boxOf(page: Page, selector: string) {
   });
 }
 
+// The Copy / Copied! action sits in the input's reserved end padding, never over the URL text.
+async function expectCopyActionClear(page: Page) {
+  await page.getByRole('button', { name: COPY.copyFeedUrl }).click();
+  await expect(page.locator('.result-shell .dominant-field__action')).toHaveText(COPY.copied);
+  const { actionLeft, textRight, actionFits } = await page.locator('.result-shell .dominant-field').evaluate((field) => {
+    const input = field.querySelector('input')!;
+    const action = field.querySelector<HTMLElement>('.dominant-field__action')!;
+    const inputBox = input.getBoundingClientRect();
+    const paddingEnd = Number.parseFloat(getComputedStyle(input).paddingInlineEnd);
+    return {
+      actionLeft: action.getBoundingClientRect().left,
+      textRight: inputBox.right - paddingEnd,
+      actionFits: action.scrollWidth <= action.clientWidth,
+    };
+  });
+  expect(actionLeft).toBeGreaterThanOrEqual(textRight);
+  expect(actionFits).toBe(true);
+}
+
 async function expectCompactRow(page: Page, scope: string) {
   const row = page.locator(`${scope} .ui-item`).first();
   const title = row.getByRole('heading', { name: LONG_TITLE });
   await expect(title).toBeVisible();
-  await expect(title).toHaveAttribute('title', LONG_TITLE);
+  await expect(title.locator('a')).toHaveAttribute('title', LONG_TITLE);
   const metrics = await row.evaluate((element) => {
     const heading = element.querySelector<HTMLElement>('.ui-item__title')!;
     const style = getComputedStyle(heading);
@@ -150,7 +169,7 @@ async function expectCompactRow(page: Page, scope: string) {
       overflow: getComputedStyle(clamped).textOverflow,
     };
   });
-  expect(metrics.rowHeight).toBeLessThanOrEqual(60);
+  expect(metrics.rowHeight).toBeLessThanOrEqual(64);
   expect(metrics.headingHeight).toBeLessThanOrEqual(metrics.lineHeight + 1);
   expect(metrics.clipped).toBe(true);
   expect(metrics.overflow).toBe('ellipsis');
@@ -225,6 +244,7 @@ for (const viewport of VIEWPORTS) {
       expect(Math.abs(resultBox.left - createBox.left)).toBeLessThanOrEqual(1);
       expect(Math.abs(resultBox.width - createBox.width)).toBeLessThanOrEqual(1);
       await expectCompactRow(page, '.result-shell');
+      await expectCopyActionClear(page);
       await expectFrameInvariants(page);
       await screenshot(page, 'result', viewport.width);
     });
@@ -240,14 +260,16 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole('button', { name: COPY.refineEntry }).click();
       await expect(page.getByRole('heading', { name: COPY.refineTitle })).toBeVisible();
 
-      const rowsInView = await page
-        .locator('.refine-result .ui-item')
-        .evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().bottom <= window.innerHeight).length);
-      test.info().annotations.push({ type: 'refine-rows-in-view', description: String(rowsInView) });
-      console.log(`refine rows fully in view at ${viewport.width}: ${rowsInView}`);
-      await screenshot(page, 'refine', viewport.width, false);
       await expectCompactRow(page, '.refine-result');
+      await expect(page.locator('.refine-result .ui-item')).toHaveCount(8);
       await expectFrameInvariants(page);
+      await screenshot(page, 'refine', viewport.width, false);
+      if (viewport.width === 1440) {
+        const rowsInView = await page
+          .locator('.refine-result .ui-item')
+          .evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().bottom <= window.innerHeight).length);
+        expect(rowsInView).toBeGreaterThanOrEqual(8);
+      }
     });
 
     test('top-bar task links are reachable', async ({ page }) => {

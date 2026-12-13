@@ -184,6 +184,15 @@
   min-width: 0;
 }
 
+/* A text action (Copy / Copied!) has one fixed width, and the input reserves that width plus a gap at its end. */
+.dominant-field {
+  --dominant-field-action-text-width: 5.5rem;
+}
+
+.dominant-field:has(> .dominant-field__action--text) {
+  --control-input-lg-padding-inline: var(--space-4) calc(var(--dominant-field-action-text-width) + var(--space-3));
+}
+
 /* The create URL field shares the reading rail with the result content, so both start on one edge. */
 .form-shell--minimal .dominant-field {
   width: min(100%, var(--layout-rail-reading));
@@ -287,8 +296,8 @@
 
 .dominant-field__action {
   position: absolute;
-  right: var(--dominant-field-action-right, var(--space-1));
-  top: var(--dominant-field-action-top, var(--space-1));
+  right: var(--space-1);
+  top: var(--space-1);
   width: var(
     --dominant-field-action-size,
     calc(var(--control-input-lg-min-height, var(--control-height-lg)) - var(--space-2))
@@ -313,9 +322,9 @@
 }
 
 .dominant-field__action--text {
-  width: auto;
-  min-width: var(--dominant-field-action-text-min-width, 4rem);
-  padding: 0 var(--dominant-field-action-text-padding-inline, var(--space-3));
+  width: var(--dominant-field-action-text-width);
+  padding: 0 var(--space-2);
+  white-space: nowrap;
   font-size: var(--font-size-00);
   letter-spacing: var(--letter-spacing-meta);
   text-transform: uppercase;
@@ -426,13 +435,11 @@
 /* Supporting create-prefill chrome — smaller than create/result DominantField. */
 .notice .notice__prefix-field {
   --control-input-lg-min-height: 2.5rem;
-  --control-input-lg-padding-inline: 0.75rem 4rem;
+  --control-input-lg-padding-inline: var(--space-3) calc(var(--dominant-field-action-text-width) + var(--space-2));
   --control-input-lg-font-size: var(--font-size-00);
   --control-input-lg-letter-spacing: var(--letter-spacing-meta);
-  --dominant-field-action-right: var(--space-1);
   --dominant-field-action-size: 2rem;
-  --dominant-field-action-text-min-width: 3.25rem;
-  --dominant-field-action-text-padding-inline: var(--space-2);
+  --dominant-field-action-text-width: 5rem;
   --dominant-field-action-bg: transparent;
   --dominant-field-action-soft-bg: transparent;
   --dominant-field-action-soft-hover-bg: rgb(var(--color-rgb-white) / 8%);
@@ -447,8 +454,8 @@
 
 /*
  * Ghost eyebrow is ~0 height here, so the field box ≈ the input box.
- * Center with 50% of that box — do not use --dominant-field-action-top
- * (lg create/result offset) or min-height math that ignores input padding.
+ * Center with 50% of that box — not the lg create/result top offset
+ * or min-height math that ignores input padding.
  */
 .notice .notice__prefix-field .dominant-field__action {
   top: 50%;
