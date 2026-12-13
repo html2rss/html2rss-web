@@ -9,6 +9,8 @@
   --font-size-0: 0.9375rem;
   --font-size-1: 1rem;
   --font-size-2: 1.125rem;
+  --font-size-display: clamp(1.5rem, 2.4vw, 1.875rem);
+  --eyebrow-font-size: 0.75rem;
   --line-height-tight: 1.1;
   --line-height-base: 1.5;
   --space-1: 0.25rem;
@@ -25,6 +27,11 @@
   --radius-lg: 1rem;
   --motion-nudge: 0.04rem;
   --layout-field-max-width: 38rem;
+  --control-height: 2.5rem;
+  --control-height-lg: 3rem;
+  --control-padding-block: 0.375rem;
+  --control-padding-inline: var(--space-3);
+  --btn-padding-inline: var(--space-4);
   --eyebrow-letter-spacing: 0.08em;
   --letter-spacing-meta: 0.05em;
   --letter-spacing-display: -0.03em;
@@ -78,8 +85,8 @@
   --layout-rail-shell: 58rem;
   --layout-rail-reading: 44rem;
   --layout-rail-copy: 34rem;
-  --section-gap-tight: var(--space-4);
-  --section-gap: var(--space-5);
+  --section-gap-tight: var(--space-3);
+  --section-gap: var(--space-4);
   --transition-fast: 140ms ease;
   --font-weight-semibold: 600;
   --font-weight-medium: 500;
@@ -260,8 +267,8 @@ textarea {
   margin: 0;
   color: var(--text-strong);
   font-family: var(--font-family-display);
-  font-size: clamp(1.9rem, 4.2vw, 2.85rem);
-  line-height: 0.98;
+  font-size: var(--font-size-display);
+  line-height: var(--line-height-tight);
   letter-spacing: var(--letter-spacing-display);
 }
 
@@ -274,7 +281,7 @@ textarea {
 .ui-eyebrow {
   margin: 0;
   color: var(--eyebrow-color);
-  font-size: var(--font-size-00);
+  font-size: var(--eyebrow-font-size);
   letter-spacing: var(--eyebrow-letter-spacing);
   text-transform: uppercase;
   font-weight: var(--font-weight-semibold);
@@ -340,6 +347,45 @@ textarea {
   text-decoration: underline;
 }
 
+/* Compact preview rows (opt-in, app preview lists): one clamped title line, one muted source line. */
+.ui-item-list--compact .ui-item {
+  padding: var(--space-2) 0;
+}
+
+.ui-item-list--compact .ui-item__title {
+  font-size: var(--font-size-1);
+}
+
+.ui-item__title--clamp,
+.ui-item__title--clamp > a {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
+.ui-item__source {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-00);
+  line-height: var(--line-height-base);
+}
+
+.ui-item__source-url {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-item__source time {
+  flex: none;
+}
+
 .ui-item__excerpt {
   margin: 0;
   color: var(--text-body);
@@ -351,7 +397,8 @@ textarea {
 .input {
   width: 100%;
   min-width: 0;
-  padding: var(--control-input-padding, var(--space-4));
+  min-height: var(--control-height);
+  padding: var(--control-input-padding, var(--control-padding-block) var(--control-padding-inline));
   border: var(--border-width) solid var(--border-muted);
   border-radius: var(--radius-pill);
   background: var(--surface-elevated);
@@ -378,10 +425,10 @@ textarea {
 }
 
 .input--lg {
-  min-height: var(--control-input-lg-min-height, 4.5rem);
-  padding-inline: var(--control-input-lg-padding-inline, 1.25rem 5rem);
-  font-size: var(--control-input-lg-font-size, clamp(1.05rem, 2.3vw, 1.5rem));
-  letter-spacing: var(--control-input-lg-letter-spacing, var(--letter-spacing-display));
+  min-height: var(--control-input-lg-min-height, var(--control-height-lg));
+  padding-inline: var(--control-input-lg-padding-inline, var(--space-4) 4.5rem);
+  font-size: var(--control-input-lg-font-size, var(--font-size-1));
+  letter-spacing: var(--control-input-lg-letter-spacing, var(--letter-spacing-title));
 }
 
 .input:disabled {
@@ -389,8 +436,8 @@ textarea {
 }
 
 .btn {
-  min-height: 3rem;
-  padding: 0 1.25rem;
+  min-height: var(--control-height);
+  padding: 0 var(--btn-padding-inline);
   display: inline-flex;
   align-items: center;
   justify-content: center;

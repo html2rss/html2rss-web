@@ -130,12 +130,11 @@ export function ResultDisplay({
           ariaLabel={COPY.previewRegion}
           eyebrow={COPY.previewItemCount(preview.items.length, preview.totalItems)}
         >
-          <ul class="ui-item-list" role="list">
+          <ul class="ui-item-list ui-item-list--compact" role="list">
             {preview.items.map((item) => (
               <li key={`${item.title}-${item.publishedLabel || 'undated'}`} class="ui-item">
                 <PreviewItem
                   title={item.title}
-                  excerpt={item.excerpt}
                   url={item.url}
                   publishedLabel={item.publishedLabel}
                 />

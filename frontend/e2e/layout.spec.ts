@@ -64,8 +64,96 @@ async function mockApi(page: Page) {
     )
   );
   await page.route(/\/api\/v1\/feeds\/generated-token\.json$/, (route) =>
-    route.fulfill(json({ items: [{ title: 'Sample preview item', url: 'https://example.com/a' }] }))
+    route.fulfill(json({ items: PREVIEW_ITEMS }))
   );
+}
+
+const LONG_TITLE =
+  'An unusually long preview headline that keeps going well past the width of any reasonable column so it must be clamped to one line';
+
+const PREVIEW_ITEMS = [
+  { title: LONG_TITLE, url: 'https://example.com/articles/2026/04/an-unusually-long-preview-headline-slug' },
+  ...Array.from({ length: 7 }, (_, index) => ({
+    title: `Sample preview item ${index + 1}`,
+    url: `https://example.com/articles/sample-${index + 1}`,
+  })),
+];
+
+async function mockRefine(page: Page) {
+  await page.route(/\/api\/v1$/, (route) =>
+    route.fulfill(
+      json({
+        success: true,
+        data: {
+          api: { name: 'html2rss-web API', description: '', openapi_url: 'https://example.test/openapi.yaml' },
+          instance: {
+            feed_creation: { enabled: true, access_token_required: true },
+            refine: { enabled: true },
+            catalog: { enabled: true, url: '/api/v1/configs' },
+          },
+        },
+      })
+    )
+  );
+  await page.route(/\/api\/v1\/refine\/suggest_selectors$/, (route) =>
+    route.fulfill(
+      json({
+        success: true,
+        data: {
+          candidates: {
+            items: [{ selector: 'article', enhance: false, sample: 'Hello' }],
+            title: [{ selector: 'h2', sample: 'Hello' }],
+            link: [],
+            published: [],
+          },
+        },
+      })
+    )
+  );
+  await page.route(/\/api\/v1\/strategies$/, (route) =>
+    route.fulfill(json({ success: true, data: { strategies: [] }, meta: { total: 0 } }))
+  );
+  await page.route(/\/api\/v1\/refine\/validate$/, (route) =>
+    route.fulfill(json({ success: true, data: { report: { success: true, issues: [] } } }))
+  );
+  await page.route(/\/api\/v1\/refine\/preview$/, (route) =>
+    route.fulfill(
+      json({ success: true, data: { item_count: PREVIEW_ITEMS.length, sample_items: PREVIEW_ITEMS } })
+    )
+  );
+}
+
+async function boxOf(page: Page, selector: string) {
+  const locator = page.locator(selector).first();
+  await expect(locator).toBeVisible();
+  return locator.evaluate((element) => {
+    const { left, width } = element.getBoundingClientRect();
+    return { left, width };
+  });
+}
+
+async function expectCompactRow(page: Page, scope: string) {
+  const row = page.locator(`${scope} .ui-item`).first();
+  const title = row.getByRole('heading', { name: LONG_TITLE });
+  await expect(title).toBeVisible();
+  await expect(title).toHaveAttribute('title', LONG_TITLE);
+  const metrics = await row.evaluate((element) => {
+    const heading = element.querySelector<HTMLElement>('.ui-item__title')!;
+    const style = getComputedStyle(heading);
+    // The link (when present) is the clamped box; otherwise the heading clamps its own text.
+    const clamped = heading.querySelector<HTMLElement>('a') ?? heading;
+    return {
+      rowHeight: element.getBoundingClientRect().height,
+      headingHeight: heading.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(style.lineHeight),
+      clipped: clamped.scrollWidth > clamped.clientWidth,
+      overflow: getComputedStyle(clamped).textOverflow,
+    };
+  });
+  expect(metrics.rowHeight).toBeLessThanOrEqual(60);
+  expect(metrics.headingHeight).toBeLessThanOrEqual(metrics.lineHeight + 1);
+  expect(metrics.clipped).toBe(true);
+  expect(metrics.overflow).toBe('ellipsis');
 }
 
 async function topOf(page: Page, selector: string): Promise<number> {
@@ -94,10 +182,11 @@ async function expectFrameInvariants(page: Page) {
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
 }
 
-async function screenshot(page: Page, state: string, width: number) {
+async function screenshot(page: Page, state: string, width: number, fullPage = true) {
   const directory = process.env.SCREENSHOT_DIR;
   if (!directory) return;
-  await page.screenshot({ path: path.join(directory, `s1-${state}-${width}.png`), fullPage: true });
+  const prefix = process.env.SCREENSHOT_PREFIX ?? 'layout';
+  await page.screenshot({ path: path.join(directory, `${prefix}-${state}-${width}.png`), fullPage });
 }
 
 for (const viewport of VIEWPORTS) {
@@ -109,6 +198,7 @@ for (const viewport of VIEWPORTS) {
       await page.goto('/');
 
       const createTop = await topOf(page, STATE_TOP.create);
+      const createBox = await boxOf(page, STATE_TOP.create);
       await expect(page.getByLabel(COPY.urlLabel)).toBeFocused();
       await expectFrameInvariants(page);
       await screenshot(page, 'create', viewport.width);
@@ -131,8 +221,33 @@ for (const viewport of VIEWPORTS) {
       const resultTop = await topOf(page, STATE_TOP.result);
       await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toBeFocused();
       expect(Math.abs(resultTop - createTop)).toBeLessThanOrEqual(1);
+      const resultBox = await boxOf(page, STATE_TOP.result);
+      expect(Math.abs(resultBox.left - createBox.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(resultBox.width - createBox.width)).toBeLessThanOrEqual(1);
+      await expectCompactRow(page, '.result-shell');
       await expectFrameInvariants(page);
       await screenshot(page, 'result', viewport.width);
+    });
+
+    test('refine preview rows stay compact without overflow', async ({ page }) => {
+      await mockApi(page);
+      await mockRefine(page);
+      await page.goto('/');
+      await page.getByLabel(COPY.urlLabel).fill('https://example.com/articles');
+      await page.getByRole('button', { name: COPY.createFeed }).click();
+      await page.locator('#access-token').fill('token-123');
+      await page.getByRole('button', { name: COPY.saveAndContinue }).click();
+      await page.getByRole('button', { name: COPY.refineEntry }).click();
+      await expect(page.getByRole('heading', { name: COPY.refineTitle })).toBeVisible();
+
+      const rowsInView = await page
+        .locator('.refine-result .ui-item')
+        .evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().bottom <= window.innerHeight).length);
+      test.info().annotations.push({ type: 'refine-rows-in-view', description: String(rowsInView) });
+      console.log(`refine rows fully in view at ${viewport.width}: ${rowsInView}`);
+      await screenshot(page, 'refine', viewport.width, false);
+      await expectCompactRow(page, '.refine-result');
+      await expectFrameInvariants(page);
     });
 
     test('top-bar task links are reachable', async ({ page }) => {

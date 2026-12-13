@@ -6,7 +6,7 @@
    result, refine) starts at the same top edge; nothing is fixed over content. */
 .page-shell {
   --top-bar-height: 3rem;
-  --frame-content-gap: var(--space-5);
+  --frame-content-gap: var(--space-4);
 
   min-height: 100vh;
   display: grid;
@@ -129,16 +129,11 @@
   margin: 0 auto;
 }
 
-.workspace-shell--loading {
-  max-width: 32rem;
-  padding-top: var(--space-7);
-}
-
 .form-shell--minimal,
 .result-shell {
   width: 100%;
   margin: 0 auto;
-  padding: 0 clamp(var(--space-4), 4vw, var(--space-5)) clamp(var(--space-4), 4vw, var(--space-5));
+  padding: 0 0 var(--section-gap);
 }
 
 .form-shell--minimal {
@@ -161,7 +156,7 @@
 .result-shell,
 .field-stack,
 .token-gate {
-  gap: var(--space-4);
+  gap: var(--section-gap-tight);
 }
 
 .token-dialog {
@@ -189,21 +184,15 @@
   min-width: 0;
 }
 
+/* The create URL field shares the reading rail with the result content, so both start on one edge. */
 .form-shell--minimal .dominant-field {
-  width: 100%;
-  max-width: 52rem;
+  width: min(100%, var(--layout-rail-reading));
   margin: 0 auto;
 }
 
+/* Only the create URL field keeps the prominent control height; the result feed URL is a standard control. */
 .result-shell .dominant-field {
-  --control-input-lg-min-height: 4rem;
-  --control-input-lg-padding-inline: 1.25rem 5rem;
-  --control-input-lg-font-size: clamp(1rem, 1.8vw, 1.22rem);
-  --control-input-lg-letter-spacing: var(--letter-spacing-title);
-  --dominant-field-action-top: var(--space-2);
-  --dominant-field-action-right: var(--space-2);
-  --dominant-field-action-text-min-width: 4rem;
-  --dominant-field-action-text-padding-inline: var(--space-3);
+  --control-input-lg-min-height: var(--control-height);
   --dominant-field-action-soft-bg: var(--surface-base);
   --dominant-field-action-soft-hover-bg: var(--border-subtle);
 }
@@ -298,10 +287,16 @@
 
 .dominant-field__action {
   position: absolute;
-  right: var(--dominant-field-action-right, var(--space-3));
-  top: var(--dominant-field-action-top, var(--space-3));
-  width: var(--dominant-field-action-size, 3rem);
-  height: var(--dominant-field-action-size, 3rem);
+  right: var(--dominant-field-action-right, var(--space-1));
+  top: var(--dominant-field-action-top, var(--space-1));
+  width: var(
+    --dominant-field-action-size,
+    calc(var(--control-input-lg-min-height, var(--control-height-lg)) - var(--space-2))
+  );
+  height: var(
+    --dominant-field-action-size,
+    calc(var(--control-input-lg-min-height, var(--control-height-lg)) - var(--space-2))
+  );
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -604,11 +599,6 @@
   color: var(--text-strong);
 }
 
-.utility-button--toggle {
-  letter-spacing: var(--eyebrow-letter-spacing);
-  text-transform: uppercase;
-}
-
 @media (width < 48rem) {
   .page-main,
   .workspace-shell {
@@ -621,19 +611,8 @@
     gap: var(--space-4);
   }
 
-  .form-shell--minimal {
-    padding: 0 var(--space-4) var(--space-4);
-    border-radius: var(--radius-md);
-  }
-
   .result-shell {
     padding: 0;
-    border-radius: 0;
-  }
-
-  .form-shell--minimal .dominant-field,
-  .result-shell .dominant-field {
-    --control-input-lg-min-height: 4rem;
   }
 
   .layout-section-divided,
@@ -644,18 +623,6 @@
 
   .token-gate__actions {
     justify-items: stretch;
-  }
-
-  .dominant-field__action {
-    top: var(--space-2);
-    right: var(--space-2);
-    width: 3rem;
-    height: 3rem;
-  }
-
-  .dominant-field__action--text {
-    min-width: 4rem;
-    padding-inline: var(--space-3);
   }
 
   .app-footer .utility-link {
@@ -678,8 +645,6 @@
 }
 
 .refine-shell {
-  --control-input-padding: var(--space-2) var(--space-4);
-
   width: min(100%, var(--layout-rail-shell));
   margin: 0 auto;
 }
@@ -786,7 +751,7 @@
   .refine-grid {
     grid-template: "side result" auto / minmax(22rem, 26rem) minmax(0, 1fr);
     align-items: start;
-    column-gap: var(--space-6);
+    column-gap: var(--space-5);
   }
 
   .refine-side {

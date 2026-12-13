@@ -7,7 +7,6 @@ import {
   CONTROL_IDS,
   FIELD_LABELS,
   SELECTOR_CONTROLS,
-  compactUrl,
   describeDateGain,
   describeFailure,
   describeGains,
@@ -284,13 +283,12 @@ function PreviewList({ preview }: { preview: RefinePreview }) {
   return (
     <>
       <p class="ui-eyebrow">{COPY.previewItemCount(preview.itemCount)}</p>
-      <ul class="ui-item-list" role="list">
+      <ul class="ui-item-list ui-item-list--compact" role="list">
         {rows.map((item, index) => (
           <li key={index} class="ui-item">
             <PreviewItem
               title={item.title || COPY.refineUntitled}
               url={item.url || undefined}
-              excerpt={compactUrl(item.url)}
               publishedLabel={item.publishedLabel}
             />
           </li>
