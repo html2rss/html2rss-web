@@ -25,7 +25,14 @@ export function useSession() {
     error: tokenStateError,
   } = useAccessToken();
 
-  const { metadata, isLoading: metadataLoading, error: metadataError } = useApiMetadata();
+  const {
+    metadata,
+    isLoading: metadataLoading,
+    error: metadataError,
+  } = useApiMetadata({
+    token,
+    enabled: !tokenLoading,
+  });
 
   const isLoading = tokenLoading || metadataLoading;
   const feedCreation = metadata?.instance.feed_creation ?? DEFAULT_FEED_CREATION;

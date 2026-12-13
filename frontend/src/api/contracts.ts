@@ -74,19 +74,7 @@ export interface FeedCreationError {
   status?: number;
 }
 
-export interface ApiMetadataRecord {
-  api: GetApiMetadataResponses[200]['data']['api'];
-  instance: {
-    feed_creation: {
-      enabled: boolean;
-      access_token_required: boolean;
-    };
-    refine?: {
-      enabled: boolean;
-    };
-    catalog?: {
-      enabled: boolean;
-      url: string;
-    };
-  };
-}
+/**
+`GET /api/v1` payload; `instance.refine` is present only for an authenticated caller.
+*/
+export type ApiMetadataRecord = GetApiMetadataResponses[200]['data'];

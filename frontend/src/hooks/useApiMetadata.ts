@@ -13,21 +13,35 @@ interface ApiMetadataPayload {
   data?: unknown;
 }
 
-export function useApiMetadata() {
+interface UseApiMetadataOptions {
+  /**
+  Access token; capabilities such as Refine are published only to an authenticated caller.
+  */
+  token?: string;
+  /**
+  False while the token is still loading, so a token holder never fetches as a guest first.
+  */
+  enabled?: boolean;
+}
+
+export function useApiMetadata({ token, enabled = true }: UseApiMetadataOptions = {}) {
   const [state, setState] = useState<ApiMetadataState>({
     isLoading: true,
   });
+  const authToken = token?.trim() ?? '';
 
   useEffect(() => {
+    if (!enabled) return;
     let isCancelled = false;
 
     const load = async () => {
-      setState((previous) => ({ ...previous, isLoading: true, error: undefined }));
+      // A refetch after a token change keeps the current metadata, so the app never drops back to loading.
+      setState((previous) => ({ ...previous, isLoading: previous.metadata === undefined, error: undefined }));
 
       try {
-        const response = await fetch('/api/v1', {
-          headers: { Accept: 'application/json' },
-        });
+        const headers: Record<string, string> = { Accept: 'application/json' };
+        if (authToken) headers.Authorization = `Bearer ${authToken}`;
+        const response = await fetch('/api/v1', { headers });
         const payload = await parseMetadataPayload(response);
         const metadata = payload.data as ApiMetadataRecord | undefined;
 
@@ -54,7 +68,7 @@ export function useApiMetadata() {
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [enabled, authToken]);
 
   return state;
 }
