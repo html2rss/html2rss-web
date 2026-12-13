@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'json'
-require 'tzinfo'
 
 module Html2rss
   module Web
@@ -14,11 +13,10 @@ module Html2rss
     module RefineOptionsDocument
       # Keeps the signed token inside the {FeedToken::Codec::MAX_INFLATED_BYTES} budget.
       MAX_BYTES = 1_024
-      # Accepted key tree; a one-element array describes every array entry, nil marks a leaf the gem validates,
-      # :boolean a leaf the gem schema leaves unchecked.
+      # Accepted key tree; a one-element array describes every array entry, nil marks a leaf the gem validates.
       ALLOWED = {
         filters: { exclude: [{ field: nil, contains: nil }] },
-        auto_source: { cleanup: { keep_sponsored: :boolean } },
+        auto_source: { cleanup: { keep_sponsored: nil } },
         channel: { language: nil, time_zone: nil }
       }.freeze
       # Placeholder channel so schema validation can judge the options alone.
@@ -31,7 +29,7 @@ module Html2rss
         # @param selectors [Hash{Symbol=>Object}, nil] validated selectors the options ride with
         # @return [Hash{Symbol=>Object}, nil] validated options, nil when absent
         # @raise [Html2rss::Web::BadRequestError] when not allow-listed, too large, combined with selectors on the
-        #   auto-source path, schema-invalid, or naming an unknown time zone
+        #   auto-source path, or schema-invalid
         def parse(raw, selectors: nil)
           return if raw.nil? || raw == {}
 
@@ -50,22 +48,20 @@ module Html2rss
         private
 
         # @param value [Object]
-        # @param shape [Hash, Array, Symbol, nil]
+        # @param shape [Hash, Array, nil]
         # @param path [String]
         # @return [void]
-        # @raise [Html2rss::Web::BadRequestError] on a non-object, non-array, non-boolean, or unknown key
+        # @raise [Html2rss::Web::BadRequestError] on a non-object, non-array, or unknown key
         def enforce_shape!(value, shape, path)
           case shape
           in Hash then enforce_object!(value, shape, path)
           in [entry] then enforce_array!(value, entry, path)
-          # Shim until core validates the boolean: https://github.com/html2rss/html2rss-web/issues/1312
-          in :boolean then raise BadRequestError, "#{path} must be a boolean" unless value in true | false
           in nil then nil
           end
         end
 
         # @param value [Object]
-        # @param entry [Hash, Symbol, nil] shape of every array entry
+        # @param entry [Hash, nil] shape of every array entry
         # @param path [String]
         # @return [void]
         def enforce_array!(value, entry, path)
@@ -99,24 +95,11 @@ module Html2rss
 
         # @param options [Hash{Symbol=>Object}]
         # @return [void]
-        # @raise [Html2rss::Web::BadRequestError] when the gem schema or the time zone rejects the options
+        # @raise [Html2rss::Web::BadRequestError] when the gem schema rejects the options
         def validate!(options)
           report = Config.validate({ auto_source: {}, **options,
                                      channel: { **options[:channel], url: VALIDATION_CHANNEL_URL } })
           raise BadRequestError, report unless report.success?
-
-          validate_time_zone!(options.dig(:channel, :time_zone))
-        end
-
-        # The gem types time_zone as any string and falls back to UTC at runtime, so name it here.
-        # Shim until core validates the zone: https://github.com/html2rss/html2rss-web/issues/1312
-        #
-        # @param time_zone [String, nil]
-        # @return [void]
-        def validate_time_zone!(time_zone)
-          TZInfo::Timezone.get(time_zone) if time_zone
-        rescue TZInfo::InvalidTimezoneIdentifier
-          raise BadRequestError, 'Invalid time_zone'
         end
       end
     end

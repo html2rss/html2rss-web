@@ -885,7 +885,8 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       it 'rejects malformed options', :aggregate_failures, openapi: false do
         oversized = { filters: { exclude: [{ field: 'title', contains: 'x' * 1_100 }] } }
         [{ channel: { url: 'https://evil.test/' } }, { channel: { title: 'x' } }, { filters: { regex: 'x' } },
-         oversized, { channel: { language: 'German' } }, { channel: { time_zone: 'Mars/Olympus' } }].each do |payload|
+         oversized, { channel: { language: 'German' } }, { channel: { time_zone: 'Mars/Olympus' } },
+         { auto_source: { cleanup: { keep_sponsored: 'yes' } } }].each do |payload|
           post_with_refine('true', **payload)
 
           expect(last_response.status).to eq(400), payload.inspect
