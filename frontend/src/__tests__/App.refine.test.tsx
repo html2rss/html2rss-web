@@ -28,19 +28,20 @@ const mockUseFeedCreation = useFeedCreation as any;
 const PAGE = 'https://example.com/articles';
 
 const createdFeed = (token: string) => ({
-  feed: {
-    id: 'feed-1',
-    name: 'Example Feed',
-    url: PAGE,
-    feed_token: token,
-    public_url: `/api/v1/feeds/${token}`,
-    json_public_url: `/api/v1/feeds/${token}.json`,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-  },
-  preview: { status: 'created' as const, items: [], isLoading: false },
-  warnings: [],
+  id: 'feed-1',
+  name: 'Example Feed',
+  url: PAGE,
+  feed_token: token,
+  public_url: `/api/v1/feeds/${token}`,
+  json_public_url: `/api/v1/feeds/${token}.json`,
+  created_at: '2024-01-01T00:00:00Z',
+  updated_at: '2024-01-01T00:00:00Z',
 });
+
+const JSON_ITEMS = Array.from({ length: 8 }, (_, index) => ({
+  title: `Feed item ${index + 1}`,
+  url: `https://example.com/items/${index + 1}`,
+}));
 
 const emptyExtraction: FeedCreationError = {
   kind: 'input',
@@ -52,7 +53,12 @@ const emptyExtraction: FeedCreationError = {
 };
 
 function stubRefineApi(suggestedUrls: unknown[] = []) {
+  const calls = { preview: 0, json: 0 };
   server.use(
+    http.get('/api/v1/feeds/:file', () => {
+      calls.json += 1;
+      return HttpResponse.json({ items: JSON_ITEMS });
+    }),
     http.get('/api/v1/strategies', () =>
       HttpResponse.json({ success: true, data: { strategies: [] }, meta: { total: 0 } })
     ),
@@ -73,8 +79,9 @@ function stubRefineApi(suggestedUrls: unknown[] = []) {
     http.post('/api/v1/refine/validate', () =>
       HttpResponse.json({ success: true, data: { report: { success: true, issues: [] } } })
     ),
-    http.post('/api/v1/refine/preview', () =>
-      HttpResponse.json({
+    http.post('/api/v1/refine/preview', () => {
+      calls.preview += 1;
+      return HttpResponse.json({
         success: true,
         data: {
           item_count: 1,
@@ -83,9 +90,10 @@ function stubRefineApi(suggestedUrls: unknown[] = []) {
           quality_report: null,
           validation_issues: null,
         },
-      })
-    )
+      });
+    })
   );
+  return calls;
 }
 
 describe('App Refine entry points', () => {
@@ -131,9 +139,17 @@ describe('App Refine entry points', () => {
       isCreating: false,
       result: hookResult,
       error: hookError,
-      createFeed: async (url: string, token: string, selectors?: unknown) => {
+      createFeed: async (
+        url: string,
+        token: string,
+        selectors?: unknown,
+        onCreated?: (feed: ReturnType<typeof createdFeed>) => void
+      ) => {
         try {
-          return await mockCreateFeed(url, token, selectors);
+          const feed = await mockCreateFeed(url, token, selectors);
+          hookResult = feed;
+          onCreated?.(feed);
+          return feed;
         } catch (error) {
           hookError = error as FeedCreationError;
           throw error;
@@ -143,7 +159,6 @@ describe('App Refine entry points', () => {
         hookError = undefined;
       }),
       clearResult: vi.fn(),
-      retryPreviewFetch: vi.fn(),
     }));
     stubRefineApi();
   });
@@ -162,31 +177,32 @@ describe('App Refine entry points', () => {
     await screen.findByText(COPY.createFailedTitle);
   }
 
-  it('offers Refine on a ready result to a token holder and returns on back', async () => {
+  it('lands on the feed workspace with controls, no Customize entry and no Back', async () => {
     setup();
     openResult();
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: COPY.refineEntry }));
-    expect(await screen.findByRole('heading', { name: COPY.refineTitle })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: COPY.refineEntry })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: COPY.back }));
-    const entry = await screen.findByRole('button', { name: COPY.refineEntry });
-    await waitFor(() => expect(entry).toHaveFocus());
+    expect(screen.getByRole('heading', { name: 'Example Feed' })).toBeInTheDocument();
+    expect(screen.getByLabelText(COPY.refineHideTitleLabel)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.refineEntryEmpty })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.back })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveFocus());
   });
 
   it.each([
     ['guests', { token: false }],
     ['instances without Refine', { refine: false }],
     ['instances with Refine disabled', { refine: { enabled: false } }],
-  ])('shows no selector controls on a result for %s', (_label, options) => {
+  ])('shows no selector controls and every feed item on a result for %s', async (_label, options) => {
     setup(options);
     openResult();
     render(<App />);
 
     expect(screen.getByText(COPY.feedReady)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: COPY.refineEntry })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(COPY.refineHideTitleLabel)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.updateFeedUrl })).not.toBeInTheDocument();
+    expect(await screen.findByText('Feed item 8')).toBeInTheDocument();
+    expect(screen.getByText(COPY.previewItemCount(8))).toBeInTheDocument();
   });
 
   it('offers Refine after an empty extraction and opens it for the typed URL', async () => {
@@ -198,6 +214,8 @@ describe('App Refine entry points', () => {
     fireEvent.click(screen.getByRole('button', { name: COPY.refineEntryEmpty }));
 
     expect(await screen.findByRole('heading', { name: COPY.refineTitle })).toBeInTheDocument();
+    expect(suggestedUrls).toEqual([]);
+    fireEvent.click(screen.getByText(COPY.refinePickTitle));
     await waitFor(() => expect(suggestedUrls).toEqual([PAGE]));
   });
 
@@ -232,19 +250,24 @@ describe('App Refine entry points', () => {
     expect(screen.queryByRole('button', { name: COPY.refineEntryEmpty })).not.toBeInTheDocument();
   });
 
-  it('saves the refined options as a new feed and lands on its result', async () => {
+  it('updates the feed URL in place with the refined options and keeps the draft', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     setup();
+    const calls = stubRefineApi();
     openResult();
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: COPY.refineEntry }));
 
     await screen.findByText('First post');
+    const update = screen.getByRole('button', { name: COPY.updateFeedUrl });
+    expect(update).toBeDisabled();
+    expect(screen.queryByText(COPY.unsavedChanges)).not.toBeInTheDocument();
+
     fireEvent.input(screen.getByLabelText(COPY.refineHideTitleLabel), { target: { value: 'Anzeige' } });
+    expect(screen.getByText(COPY.unsavedChanges)).toBeInTheDocument();
     await vi.advanceTimersByTimeAsync(1000);
-    const create = screen.getByRole('button', { name: COPY.createFeed });
-    await waitFor(() => expect(create).toBeEnabled());
-    fireEvent.click(create);
+    await waitFor(() => expect(update).toBeEnabled());
+    const previewsBeforeUpdate = calls.preview;
+    fireEvent.click(update);
 
     await waitFor(() =>
       expect(mockCreateFeed).toHaveBeenCalledWith(PAGE, 'tok', {
@@ -252,20 +275,35 @@ describe('App Refine entry points', () => {
       })
     );
     await waitFor(() => expect(location.hash).toBe('#/result/refined-token'));
+    expect(await screen.findByText(COPY.feedUrlUpdated)).toBeInTheDocument();
+    expect(screen.getByLabelText(COPY.feedUrl)).toHaveValue(
+      'http://localhost:3000/api/v1/feeds/refined-token'
+    );
+    await waitFor(() => expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveFocus());
+    expect(screen.getByLabelText(COPY.refineHideTitleLabel)).toHaveValue('Anzeige');
+    expect(screen.queryByText(COPY.unsavedChanges)).not.toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(calls.preview).toBe(previewsBeforeUpdate);
+    expect(calls.json).toBe(0);
   });
 
   it('keeps the workspace open and explains a save failure', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     setup();
     openResult();
     mockCreateFeed.mockRejectedValue({ ...emptyExtraction, kind: 'server', message: 'Disk full' });
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: COPY.refineEntry }));
 
     await screen.findByText('First post');
-    await waitFor(() => expect(screen.getByRole('button', { name: COPY.createFeed })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
+    fireEvent.input(screen.getByLabelText(COPY.refineHideTitleLabel), { target: { value: 'Anzeige' } });
+    await vi.advanceTimersByTimeAsync(1000);
+    const update = screen.getByRole('button', { name: COPY.updateFeedUrl });
+    await waitFor(() => expect(update).toBeEnabled());
+    fireEvent.click(update);
 
     expect(await screen.findByText('Disk full')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: COPY.refineTitle })).toBeInTheDocument();
+    expect(screen.getByText(COPY.refineSaveFailed)).toBeInTheDocument();
+    expect(screen.getByText(COPY.unsavedChanges)).toBeInTheDocument();
+    expect(location.hash).toBe('#/result/generated-token');
   });
 });

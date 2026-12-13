@@ -133,9 +133,6 @@
   width: 100%;
   margin: 0 auto;
   padding: 0 0 var(--section-gap);
-}
-
-.form-shell--minimal {
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -167,19 +164,18 @@
   background: var(--overlay-scrim);
 }
 
+/* A text action (Copy / Copied!) has one fixed width, and the input reserves that width plus a gap at its end. */
 .dominant-field {
+  --dominant-field-action-text-width: 5.5rem;
+
   position: relative;
   align-items: center;
   min-width: 0;
 }
 
-/* A text action (Copy / Copied!) has one fixed width, and the input reserves that width plus a gap at its end. */
-.dominant-field {
-  --dominant-field-action-text-width: 5.5rem;
-}
-
 .dominant-field:has(> .dominant-field__action--text) {
-  --control-input-lg-padding-inline: var(--space-4) calc(var(--dominant-field-action-text-width) + var(--space-3));
+  --control-input-lg-padding-inline: var(--space-4)
+    calc(var(--dominant-field-action-text-width) + var(--space-3));
 }
 
 /* The create URL field shares the reading rail with the result content, so both start on one edge. */
@@ -193,6 +189,8 @@
   --control-input-lg-min-height: var(--control-height);
   --dominant-field-action-soft-bg: var(--surface-base);
   --dominant-field-action-soft-hover-bg: var(--border-subtle);
+
+  transition: opacity 120ms ease;
 }
 
 .field-block {
@@ -423,7 +421,8 @@
 /* Supporting create-prefill chrome — smaller than create/result DominantField. */
 .notice .notice__prefix-field {
   --control-input-lg-min-height: 2.5rem;
-  --control-input-lg-padding-inline: var(--space-3) calc(var(--dominant-field-action-text-width) + var(--space-2));
+  --control-input-lg-padding-inline: var(--space-3)
+    calc(var(--dominant-field-action-text-width) + var(--space-2));
   --control-input-lg-font-size: var(--font-size-00);
   --control-input-lg-letter-spacing: var(--letter-spacing-meta);
   --dominant-field-action-size: 2rem;
@@ -727,16 +726,8 @@
   overflow-wrap: anywhere;
 }
 
-.feed-summary .dominant-field {
-  transition: opacity 120ms ease;
-}
-
 .feed-summary[data-stale] .dominant-field {
   opacity: 0.55;
-}
-
-.feed-summary__status:empty {
-  display: none;
 }
 
 .feed-summary__status,
@@ -744,10 +735,13 @@
   text-align: start;
 }
 
-.feed-summary__links .btn {
-  min-height: var(--control-height-sm, 2.25rem);
-  padding-inline: var(--space-3);
-  font-size: var(--font-size-0);
+.feed-summary__status:empty {
+  display: none;
+}
+
+.feed-summary__links {
+  --control-height: 2.25rem;
+  --btn-padding-inline: var(--space-3);
 }
 
 /* Wide: two columns fill the viewport under the top bar; the page stays still and each pane scrolls itself. */
@@ -769,8 +763,7 @@
     flex: 1;
     min-height: 0;
     grid-template: "side preview" minmax(0, 1fr) "actions preview" auto / 23.75rem minmax(0, 1fr);
-    column-gap: var(--space-5);
-    row-gap: 0;
+    gap: 0 var(--space-5);
   }
 
   .feed-workspace__side,

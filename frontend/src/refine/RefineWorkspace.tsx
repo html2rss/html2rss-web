@@ -322,7 +322,10 @@ export function RefineWorkspace({
       : undefined;
   const isRisky = shown !== undefined && isSevere(shown);
   // Without the refine preview, the created feed's own items keep the list on screen.
-  const fallback = useFeedPreview(feed?.json_public_url ?? '', feed !== undefined && preview.status === 'failed');
+  const fallback = useFeedPreview(
+    feed?.json_public_url ?? '',
+    feed !== undefined && preview.status === 'failed'
+  );
   const hasNoCandidates = candidates !== undefined && candidates.items.length === 0;
   const pickSummary = useRef<HTMLElement>(null);
   const sponsoredDropped = candidates?.sponsoredDropped ?? 0;

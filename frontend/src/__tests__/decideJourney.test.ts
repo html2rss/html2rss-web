@@ -27,32 +27,25 @@ describe('decideJourney', () => {
     ).toEqual({ kind: 'refine', url: 'https://example.com/a' });
   });
 
-  it('nests preview under the result variant when tokens match', () => {
+  it('carries the feed in the result variant when tokens match', () => {
     const viewModel = decideJourney({
       feedFieldErrors: emptyErrors,
       isCreating: false,
       route: { kind: 'result', feedToken: 'token' },
       tokenError: '',
       result: {
-        feed: {
-          id: 'feed-1',
-          name: 'Example',
-          url: 'https://example.com',
-          feed_token: 'token',
-          public_url: '/feed',
-          json_public_url: '/feed.json',
-          created_at: '2024-01-01T00:00:00Z',
-          updated_at: '2024-01-01T00:00:00Z',
-        },
-        preview: { status: 'preview_ready', items: [], isLoading: false },
-        warnings: [],
+        id: 'feed-1',
+        name: 'Example',
+        url: 'https://example.com',
+        feed_token: 'token',
+        public_url: '/feed',
+        json_public_url: '/feed.json',
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-01-01T00:00:00Z',
       },
     });
 
-    expect(viewModel).toMatchObject({
-      kind: 'result',
-      preview: { status: 'preview_ready' },
-    });
+    expect(viewModel).toMatchObject({ kind: 'result', feed: { feed_token: 'token' } });
   });
 
   it('does not treat a mismatched or missing result as the result kind', () => {
@@ -63,18 +56,14 @@ describe('decideJourney', () => {
         route: { kind: 'result', feedToken: 'route-token' },
         tokenError: '',
         result: {
-          feed: {
-            id: 'feed-1',
-            name: 'Example',
-            url: 'https://example.com',
-            feed_token: 'other-token',
-            public_url: '/feed',
-            json_public_url: '/feed.json',
-            created_at: '2024-01-01T00:00:00Z',
-            updated_at: '2024-01-01T00:00:00Z',
-          },
-          preview: { status: 'preview_ready', items: [], isLoading: false },
-          warnings: [],
+          id: 'feed-1',
+          name: 'Example',
+          url: 'https://example.com',
+          feed_token: 'other-token',
+          public_url: '/feed',
+          json_public_url: '/feed.json',
+          created_at: '2024-01-01T00:00:00Z',
+          updated_at: '2024-01-01T00:00:00Z',
         },
       })
     ).toEqual({ kind: 'create' });

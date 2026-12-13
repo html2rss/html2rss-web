@@ -48,7 +48,11 @@ export function PreviewItem({ title, url, publishedLabel }: PreviewItemPropertie
         <p class="ui-item__source">
           {source && <span class="ui-item__source-url">{source}</span>}
           {published &&
-            (published.dateTime ? <time dateTime={published.dateTime}>{published.text}</time> : <span>{published.text}</span>)}
+            (published.dateTime ? (
+              <time dateTime={published.dateTime}>{published.text}</time>
+            ) : (
+              <span>{published.text}</span>
+            ))}
         </p>
       )}
     </>

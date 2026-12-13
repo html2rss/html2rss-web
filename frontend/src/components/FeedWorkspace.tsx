@@ -25,7 +25,10 @@ export function WorkspaceFrame({ side, actions, preview }: WorkspaceFramePropert
     <section class="feed-workspace" aria-labelledby={WORKSPACE_TITLE_ID}>
       <div class="feed-workspace__side layout-stack">{side}</div>
       <div class="feed-workspace__actions layout-stack layout-stack--tight">{actions}</div>
-      <section class="feed-workspace__preview layout-stack layout-stack--tight" aria-label={COPY.previewRegion}>
+      <section
+        class="feed-workspace__preview layout-stack layout-stack--tight"
+        aria-label={COPY.previewRegion}
+      >
         {preview}
       </section>
     </section>
@@ -101,7 +104,12 @@ export function FeedSummary({ feed, isStale = false, notice }: FeedSummaryProper
         <a href={feedUrl} class="btn btn--ghost" target="_blank" rel="noopener noreferrer">
           {COPY.openFeed}
         </a>
-        <a href={absolute(feed.json_public_url)} class="btn btn--ghost" target="_blank" rel="noopener noreferrer">
+        <a
+          href={absolute(feed.json_public_url)}
+          class="btn btn--ghost"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           {COPY.openJsonFeed}
         </a>
         {subscribeUrl && (

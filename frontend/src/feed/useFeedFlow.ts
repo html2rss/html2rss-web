@@ -46,14 +46,7 @@ export function useFeedFlow({
   navigate,
   createEntryKey,
 }: FeedFlowDependencies) {
-  const {
-    isCreating,
-    result,
-    error: creationError,
-    createFeed,
-    clearError,
-    clearResult,
-  } = useFeedCreation();
+  const { isCreating, result, error: creationError, createFeed, clearError, clearResult } = useFeedCreation();
 
   const [feedFormData, setFeedFormData] = useState(() => loadFeedDraftState() ?? { url: '' });
   const [feedFieldErrors, setFeedFieldErrors] = useState(EMPTY_FEED_ERRORS);

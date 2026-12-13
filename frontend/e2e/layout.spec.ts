@@ -85,7 +85,11 @@ async function mockRefine(page: Page, quality?: { warnings: string[] }) {
       json({
         success: true,
         data: {
-          api: { name: 'html2rss-web API', description: '', openapi_url: 'https://example.test/openapi.yaml' },
+          api: {
+            name: 'html2rss-web API',
+            description: '',
+            openapi_url: 'https://example.test/openapi.yaml',
+          },
           instance: {
             feed_creation: { enabled: true, access_token_required: true },
             refine: { enabled: true },
@@ -139,17 +143,19 @@ async function boxOf(page: Page, selector: string) {
 async function expectCopyActionClear(page: Page) {
   await page.getByRole('button', { name: COPY.copyFeedUrl }).click();
   await expect(page.locator('.feed-summary .dominant-field__action')).toHaveText(COPY.copied);
-  const { actionLeft, textRight, actionFits } = await page.locator('.feed-summary .dominant-field').evaluate((field) => {
-    const input = field.querySelector('input')!;
-    const action = field.querySelector<HTMLElement>('.dominant-field__action')!;
-    const inputBox = input.getBoundingClientRect();
-    const paddingEnd = Number.parseFloat(getComputedStyle(input).paddingInlineEnd);
-    return {
-      actionLeft: action.getBoundingClientRect().left,
-      textRight: inputBox.right - paddingEnd,
-      actionFits: action.scrollWidth <= action.clientWidth,
-    };
-  });
+  const { actionLeft, textRight, actionFits } = await page
+    .locator('.feed-summary .dominant-field')
+    .evaluate((field) => {
+      const input = field.querySelector('input')!;
+      const action = field.querySelector<HTMLElement>('.dominant-field__action')!;
+      const inputBox = input.getBoundingClientRect();
+      const paddingEnd = Number(getComputedStyle(input).paddingInlineEnd.replace('px', ''));
+      return {
+        actionLeft: action.getBoundingClientRect().left,
+        textRight: inputBox.right - paddingEnd,
+        actionFits: action.scrollWidth <= action.clientWidth,
+      };
+    });
   expect(actionLeft).toBeGreaterThanOrEqual(textRight);
   expect(actionFits).toBe(true);
 }
@@ -167,7 +173,7 @@ async function expectCompactRow(page: Page) {
     return {
       rowHeight: element.getBoundingClientRect().height,
       headingHeight: heading.getBoundingClientRect().height,
-      lineHeight: Number.parseFloat(style.lineHeight),
+      lineHeight: Number(style.lineHeight.replace('px', '')),
       clipped: clamped.scrollWidth > clamped.clientWidth,
       overflow: getComputedStyle(clamped).textOverflow,
     };
@@ -245,7 +251,10 @@ async function screenshot(page: Page, state: string, width: number | string, isF
   const directory = process.env.SCREENSHOT_DIR;
   if (!directory) return;
   const prefix = process.env.SCREENSHOT_PREFIX ?? 'layout';
-  await page.screenshot({ path: path.join(directory, `${prefix}-${state}-${width}.png`), fullPage: isFullPage });
+  await page.screenshot({
+    path: path.join(directory, `${prefix}-${state}-${width}.png`),
+    fullPage: isFullPage,
+  });
 }
 
 for (const viewport of VIEWPORTS) {

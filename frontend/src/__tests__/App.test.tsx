@@ -3,6 +3,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 import type { FeedCreationError } from '../api/contracts';
 import { App } from '../components/App';
 import { COPY } from '../journey/copy';
+import { http, HttpResponse } from 'msw';
+import { server } from './mocks/server';
 
 vi.mock('../session/accessToken', () => ({
   useAccessToken: vi.fn(),
@@ -36,21 +38,13 @@ const catalogHook = (entries: unknown[] = [], starters?: string[]) => ({
   starters: starters ?? entries.map((entry: any) => entry.id).slice(0, 3),
 });
 
-const mockCreatedFeedResult = {
-  feed: {
-    id: 'feed-123',
-    name: 'Example Feed',
-    url: 'https://example.com/articles',
-    feed_token: 'generated-token',
-    public_url: '/api/v1/feeds/generated-token',
-    json_public_url: '/api/v1/feeds/generated-token.json',
-  },
-  preview: {
-    status: 'created' as const,
-    items: [],
-    isLoading: true,
-  },
-  warnings: [],
+const mockCreatedFeed = {
+  id: 'feed-123',
+  name: 'Example Feed',
+  url: 'https://example.com/articles',
+  feed_token: 'generated-token',
+  public_url: '/api/v1/feeds/generated-token',
+  json_public_url: '/api/v1/feeds/generated-token.json',
 };
 
 async function expectCreateRemountedWithoutErrorChrome() {
@@ -74,7 +68,6 @@ describe('App', () => {
   const mockCreateFeed = vi.fn();
   const mockClearCreationError = vi.fn();
   const mockClearResult = vi.fn();
-  const mockRetryPreviewFetch = vi.fn();
   /**
   Mirrors useFeedCreation: reject sets error; clearError clears it (App mock was static).
   */
@@ -85,7 +78,7 @@ describe('App', () => {
     creationHookError = undefined;
     history.replaceState({}, '', 'http://localhost:3000/#/create');
     localStorage.clear();
-    mockCreateFeed.mockResolvedValue(mockCreatedFeedResult);
+    mockCreateFeed.mockResolvedValue(mockCreatedFeed);
     mockClearCreationError.mockImplementation(() => {
       creationHookError = undefined;
     });
@@ -123,9 +116,16 @@ describe('App', () => {
       isCreating: false,
       result: undefined,
       error: creationHookError,
-      createFeed: async (url: string, token: string) => {
+      createFeed: async (
+        url: string,
+        token: string,
+        options?: unknown,
+        onCreated?: (feed: typeof mockCreatedFeed) => void
+      ) => {
         try {
-          return await mockCreateFeed(url, token);
+          const feed = await mockCreateFeed(url, token, options, onCreated);
+          onCreated?.(feed);
+          return feed;
         } catch (error) {
           creationHookError = error as FeedCreationError;
           throw error;
@@ -133,7 +133,6 @@ describe('App', () => {
       },
       clearError: mockClearCreationError,
       clearResult: mockClearResult,
-      retryPreviewFetch: mockRetryPreviewFetch,
     }));
   });
 
@@ -228,7 +227,12 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
 
     await waitFor(() => {
-      expect(mockCreateFeed).toHaveBeenCalledWith('https://example.com/articles', 'saved-token');
+      expect(mockCreateFeed).toHaveBeenCalledWith(
+        'https://example.com/articles',
+        'saved-token',
+        undefined,
+        expect.any(Function)
+      );
     });
   });
 
@@ -250,7 +254,12 @@ describe('App', () => {
     fireEvent.keyDown(screen.getByLabelText(COPY.urlLabel), { key: 'Enter' });
 
     await waitFor(() => {
-      expect(mockCreateFeed).toHaveBeenCalledWith('https://example.com/articles', 'saved-token');
+      expect(mockCreateFeed).toHaveBeenCalledWith(
+        'https://example.com/articles',
+        'saved-token',
+        undefined,
+        expect.any(Function)
+      );
     });
   });
 
@@ -277,7 +286,12 @@ describe('App', () => {
     await waitFor(() => {
       expect(mockCreateFeed).toHaveBeenCalledTimes(1);
     });
-    expect(mockCreateFeed).toHaveBeenCalledWith('https://example.com/articles', 'saved-token');
+    expect(mockCreateFeed).toHaveBeenCalledWith(
+      'https://example.com/articles',
+      'saved-token',
+      undefined,
+      expect.any(Function)
+    );
   });
 
   it('auto-submits a prefilled url without persisting strategy state', async () => {
@@ -294,7 +308,12 @@ describe('App', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(mockCreateFeed).toHaveBeenCalledWith('https://example.com/articles', 'saved-token');
+      expect(mockCreateFeed).toHaveBeenCalledWith(
+        'https://example.com/articles',
+        'saved-token',
+        undefined,
+        expect.any(Function)
+      );
       expect(location.hash).toBe('#/result/generated-token');
     });
   });
@@ -695,54 +714,44 @@ describe('App', () => {
     fireEvent.keyDown(urlField, { key: 'Enter' });
 
     await waitFor(() => {
-      expect(mockCreateFeed).toHaveBeenCalledWith('https://www.bbc.com/mundo', 'saved-token');
+      expect(mockCreateFeed).toHaveBeenCalledWith(
+        'https://www.bbc.com/mundo',
+        'saved-token',
+        undefined,
+        expect.any(Function)
+      );
     });
   });
 
   it('renders the result panel when a feed is available', async () => {
+    server.use(http.get('/api/v1/feeds/example-token.json', () => new HttpResponse('', { status: 422 })));
     history.replaceState({}, '', 'http://localhost:3000/#/result/example-token');
     mockUseFeedCreation.mockReturnValue({
       isCreating: false,
       result: {
-        feed: {
-          id: 'feed-123',
-          name: 'Example Feed',
-          url: 'https://example.com/articles',
-          feed_token: 'example-token',
-          public_url: '/api/v1/feeds/example-token',
-          json_public_url: '/api/v1/feeds/example-token.json',
-        },
-        preview: {
-          status: 'preview_failed' as const,
-          items: [],
-          isLoading: false,
-        },
-        warnings: [
-          {
-            code: 'preview_unavailable',
-            message: 'Preview unavailable right now.',
-            retryable: false,
-            nextAction: 'none',
-          },
-        ],
+        id: 'feed-123',
+        name: 'Example Feed',
+        url: 'https://example.com/articles',
+        feed_token: 'example-token',
+        public_url: '/api/v1/feeds/example-token',
+        json_public_url: '/api/v1/feeds/example-token.json',
       },
       error: undefined,
       createFeed: mockCreateFeed,
       clearError: mockClearCreationError,
       clearResult: mockClearResult,
-      retryPreviewFetch: mockRetryPreviewFetch,
     });
 
     render(<App />);
 
-    expect(document.querySelector('.result-shell')).toHaveAttribute('data-state', 'result');
+    expect(document.querySelector('.feed-workspace')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: COPY.createAnother })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.openFeed })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.bookmarkletTitle })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.iosShortcutTitle })).toBeInTheDocument();
     expect(screen.getByText('Example Feed')).toBeInTheDocument();
     expect(screen.getByText(COPY.feedReady)).toBeInTheDocument();
-    expect(screen.getByText(COPY.previewUnavailable)).toBeInTheDocument();
+    expect(await screen.findByText(COPY.previewUnavailable)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: COPY.createAnother }));
     return waitFor(() => {
@@ -765,7 +774,6 @@ describe('App', () => {
       createFeed: mockCreateFeed,
       clearError: mockClearCreationError,
       clearResult: mockClearResult,
-      retryPreviewFetch: mockRetryPreviewFetch,
     });
 
     render(<App />);
@@ -790,7 +798,6 @@ describe('App', () => {
       createFeed: mockCreateFeed,
       clearError: mockClearCreationError,
       clearResult: mockClearResult,
-      retryPreviewFetch: mockRetryPreviewFetch,
     });
 
     render(<App />);
@@ -844,7 +851,6 @@ describe('App', () => {
       createFeed: mockCreateFeed,
       clearError: mockClearCreationError,
       clearResult: mockClearResult,
-      retryPreviewFetch: mockRetryPreviewFetch,
     });
 
     render(<App />);
@@ -861,7 +867,6 @@ describe('App', () => {
       createFeed: mockCreateFeed,
       clearError: mockClearCreationError,
       clearResult: mockClearResult,
-      retryPreviewFetch: mockRetryPreviewFetch,
     });
     history.replaceState({}, '', 'http://localhost:3000/#/token?url=https%3A%2F%2Fexample.com%2Farticles');
 
@@ -927,7 +932,12 @@ describe('App', () => {
 
     await waitFor(() => {
       expect(mockSaveToken).toHaveBeenCalledWith('token-123');
-      expect(mockCreateFeed).toHaveBeenCalledWith('https://example.com/articles', 'token-123');
+      expect(mockCreateFeed).toHaveBeenCalledWith(
+        'https://example.com/articles',
+        'token-123',
+        undefined,
+        expect.any(Function)
+      );
     });
   });
 
@@ -1206,7 +1216,6 @@ describe('App', () => {
       createFeed: mockCreateFeed,
       clearError: mockClearCreationError,
       clearResult: mockClearResult,
-      retryPreviewFetch: mockRetryPreviewFetch,
     });
     mockUseAccessToken.mockReturnValue({
       token: 'saved-token',
@@ -1227,7 +1236,12 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: /Retry with .*/ })).not.toBeInTheDocument();
 
     await waitFor(() => {
-      expect(mockCreateFeed).toHaveBeenCalledWith('https://example.com/articles', 'saved-token');
+      expect(mockCreateFeed).toHaveBeenCalledWith(
+        'https://example.com/articles',
+        'saved-token',
+        undefined,
+        expect.any(Function)
+      );
     });
   });
 
@@ -1246,7 +1260,6 @@ describe('App', () => {
       createFeed: mockCreateFeed,
       clearError: mockClearCreationError,
       clearResult: mockClearResult,
-      retryPreviewFetch: mockRetryPreviewFetch,
     });
     mockUseAccessToken.mockReturnValue({
       token: 'saved-token',
@@ -1265,7 +1278,12 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: COPY.tryAgain }));
 
     await waitFor(() => {
-      expect(mockCreateFeed).toHaveBeenCalledWith('https://example.com/articles', 'saved-token');
+      expect(mockCreateFeed).toHaveBeenCalledWith(
+        'https://example.com/articles',
+        'saved-token',
+        undefined,
+        expect.any(Function)
+      );
     });
   });
 
@@ -1284,7 +1302,6 @@ describe('App', () => {
       createFeed: mockCreateFeed,
       clearError: mockClearCreationError,
       clearResult: mockClearResult,
-      retryPreviewFetch: mockRetryPreviewFetch,
     });
     mockUseAccessToken.mockReturnValue({
       token: 'saved-token',
@@ -1320,7 +1337,6 @@ describe('App', () => {
       createFeed: mockCreateFeed,
       clearError: mockClearCreationError,
       clearResult: mockClearResult,
-      retryPreviewFetch: mockRetryPreviewFetch,
     });
     mockUseAccessToken.mockReturnValue({
       token: 'saved-token',

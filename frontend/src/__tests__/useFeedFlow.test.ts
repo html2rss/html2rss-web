@@ -357,8 +357,12 @@ describe('useFeedFlow', () => {
       const { result } = renderHook(() => useFeedFlow(feedFlowProperties({ token: 'stale' })));
 
       act(() => result.current.onOpenRefine('https://example.com/articles'));
-      await act(() => result.current.onRefineSave(refineOptions));
+      let saved: boolean | undefined;
+      await act(async () => {
+        saved = await result.current.onRefineSave('https://example.com/articles', refineOptions);
+      });
 
+      expect(saved).toBe(false);
       expect(mockClearToken).toHaveBeenCalled();
       expect(mockNavigate).toHaveBeenCalledWith({
         kind: 'token',
@@ -372,11 +376,40 @@ describe('useFeedFlow', () => {
       const { result } = renderHook(() => useFeedFlow(feedFlowProperties({ token: 'tok' })));
 
       act(() => result.current.onOpenRefine('https://example.com/articles'));
-      await act(() => result.current.onRefineSave(refineOptions));
+      let saved: boolean | undefined;
+      await act(async () => {
+        saved = await result.current.onRefineSave('https://example.com/articles', refineOptions);
+      });
 
+      expect(saved).toBe(false);
       expect(result.current.viewModel.kind).toBe('refine');
       expect(result.current.refineSaveError).toBe('Upstream failed');
       expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('creates the refined feed for the page and swaps to its result route', async () => {
+      const { server, buildFeedResponse } = await import('./mocks/server');
+      const { http, HttpResponse } = await import('msw');
+      const bodies: unknown[] = [];
+      server.use(
+        http.post('/api/v1/feeds', async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json(buildFeedResponse({ feed_token: 'refined-token' }), { status: 201 });
+        })
+      );
+      const { result } = renderHook(() => useFeedFlow(feedFlowProperties({ token: 'tok' })));
+
+      act(() => result.current.onOpenRefine('https://example.com/articles'));
+      let saved: boolean | undefined;
+      await act(async () => {
+        saved = await result.current.onRefineSave('https://example.com/articles', refineOptions);
+      });
+
+      expect(saved).toBe(true);
+      expect(bodies).toEqual([{ url: 'https://example.com/articles', ...refineOptions }]);
+      expect(mockNavigate).toHaveBeenCalledWith({ kind: 'result', feedToken: 'refined-token' });
+      expect(result.current.viewModel.kind).not.toBe('refine');
+      expect(result.current.refineSaveError).toBe('');
     });
   });
 });
