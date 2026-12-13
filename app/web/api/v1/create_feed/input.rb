@@ -11,6 +11,8 @@ module Html2rss
           # Parses, normalizes and authorizes the client-supplied feed creation input.
           module Input
             MAX_BODY_BYTES = 64 * 1024
+            # Top-level body keys collected into the signed Refine options, see {RefineOptionsDocument}.
+            REFINE_OPTION_KEYS = %w[filters auto_source channel].freeze
             HOSTNAME_INPUT_REGEXP = %r{
               \A(localhost(?::\d+)?|(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?)
               (?:[/?#].*)?\z
@@ -25,8 +27,10 @@ module Html2rss
                 raise BadRequestError, 'Payload too large' if request.content_length.to_i > MAX_BODY_BYTES
 
                 params = request_params(request)
+                selectors = validated_selectors(params['selectors'])
                 FeedMetadata::CreateParams.new(url: validated_url(params['url'], account),
-                                               name: params['name'].to_s.strip.then { it unless it.empty? })
+                                               name: params['name'].to_s.strip.then { it unless it.empty? },
+                                               selectors:, options: validated_options(params, selectors))
               end
 
               private
@@ -64,6 +68,22 @@ module Html2rss
                 raise ForbiddenError, 'URL not allowed for this account' unless UrlValidator.url_allowed?(account, url)
 
                 url
+              end
+
+              # Selectors are authored through Refine, so the refine kill switch (mint and render) applies to them.
+              def validated_selectors(raw)
+                selectors = SelectorsDocument.parse(raw)
+                raise ForbiddenError, 'Refine is disabled' if selectors && !Flags.refine_enabled?
+
+                selectors
+              end
+
+              # Refine options sit at the top level, config-shaped, under the same mint-and-render kill switch.
+              def validated_options(params, selectors)
+                options = RefineOptionsDocument.parse(params.slice(*REFINE_OPTION_KEYS), selectors:)
+                raise ForbiddenError, 'Refine is disabled' if options && !Flags.refine_enabled?
+
+                options
               end
 
               def normalized_input_url(raw_url)

@@ -1,0 +1,132 @@
+[
+  {
+    "name": "selectors_full",
+    "token": "eJxdjsGOgzAMRP_FZ1QCTViSn6lMcApSCCgJXaqKf18HaS892fKM38wHNjAf2MEA-tkSVOB5n3LekqlrOnDZPN3sutSBfhPLBEY2opVS9kJUkNntMOKIbxZtgc2ZllSWRJ5sXmOBxzzbAsI4Fshh_T4yCm5pW0NaI13nMGHgEibHnSrY8DkHzPMaLlqOmOn55qdI_hHoyPyy4PFgH3Hg_Ty5z5w9fYVPLbCyR_9d6mrC2H9fJAcF8gLT8GAmKKU6O_ZDJ5Tqh7FrFWqUSg_Sdai0bWTTSqc04b0fdNcPvcBG_ThhlbNdo-H8A-4Gb2c=",
+    "generator_input": {
+      "strategy": "faraday",
+      "channel": {
+        "url": "https://example.com/news"
+      },
+      "selectors": {
+        "items": {
+          "selector": "article.card",
+          "exclude": ".sponsored",
+          "enhance": true,
+          "pagination": {
+            "strategy": "rel_next",
+            "max_pages": 3
+          }
+        },
+        "title": {
+          "selector": "h2"
+        },
+        "url": {
+          "selector": "a",
+          "extractor": "href"
+        }
+      }
+    }
+  },
+  {
+    "name": "selectors_with_filters_and_channel",
+    "token": "eJxVjsFuhDAMRP_FZ7QQYFnIbSv1K6qqMo7DRjIJgtBud8W_N-ml6smW582Mn7CAfsIOGlAcMRQgab_FuGy6LPmO8yJ8ojCXnr-2JDPoVlV127Z9VRUQE21xRYPfSaQc5iLPW142FqYY1oSIOy1hiwlZcHIeowsedH0cBYSMWieR118X30l2k2re8pnFJHt0UfJvFHxE5xMHV_9gNzEcxR-2r_IfKtFsJRzvqYZu6D1LbhD0047Jq8Hk1Ohm_ngEnw-v-xoWLl94Fech__cJWqWR42xV0dCoM7eWRjOoXpl6YKpJnZXpqRvq7mLYdo0yZC912xCNqPqBKzbKdiMcPypRc_Q=",
+    "generator_input": {
+      "strategy": "faraday",
+      "filters": {
+        "exclude": [
+          {
+            "field": "title",
+            "contains": "Anzeige"
+          },
+          {
+            "field": "url",
+            "contains": "/ads/"
+          }
+        ]
+      },
+      "channel": {
+        "language": "de",
+        "time_zone": "Europe/Berlin",
+        "url": "https://example.com/news"
+      },
+      "selectors": {
+        "items": {
+          "selector": "li.post",
+          "pagination": 2
+        }
+      }
+    }
+  },
+  {
+    "name": "auto_filters_exclude",
+    "token": "eJwVjMtuhDAMAP_FZ9Q8IZBfWfXgOo6KlCWIhHarFf9ec_LIM_YbdohvOCEClpUYBijC373vLSrFL3zuhT-oPtXGv000Q_RGW-_9rPUAXeqMByb8E1nvZ3ktnY92I7-onElOHveaS5L6PIqUVLeO6yYVqLbXrdWDk4Lr87oG-IFoZNxyQhqnvOgQMqUwGT06YTsuzmpaRg7Z6Yk56Twb_KKAmax3i2dyRNbMcP0D1dJEBw==",
+    "generator_input": {
+      "strategy": "faraday",
+      "filters": {
+        "exclude": [
+          {
+            "field": "url",
+            "contains": "/sponsored/"
+          }
+        ]
+      },
+      "channel": {
+        "url": "https://example.com/news"
+      },
+      "auto_source": {}
+    }
+  },
+  {
+    "name": "auto_keep_sponsored",
+    "token": "eJwdjV0OgyAQhO-yz6aCogUu0yywpE2tEIH-pPHuXfs0M5nJN1_IYL_QwAIuN0_QwcL-Wmsutu_pjY-80MmnR7_Sq3BNYJUUg1JKC9FB5XXEDQN-uEwHDFtNl5LaxjiOfiFc2__mTpQvJae1pI0C2Lo12ve9gydYyVIOGAUX9GDOo_Lz6IMbpsmj0BQRiY_H6KJSkzEuOiOl0MIoafSsyUw8C7D_AHwwQOM=",
+    "generator_input": {
+      "strategy": "faraday",
+      "auto_source": {
+        "cleanup": {
+          "keep_sponsored": true
+        }
+      },
+      "channel": {
+        "url": "https://example.com/news"
+      }
+    }
+  },
+  {
+    "name": "auto_channel_language_time_zone",
+    "token": "eJwVjLFygzAQRP_lahzuFFkW6uwmXfpUnvPpsBkLwQCOk3j494hqd_bt7gtGCC94QABOnShUkIq_Lcs4h7rWH-7HpG8y9HXW51ywQrCExlrrEStYSrvliSP_FjhsZ3LjnDVtNnG-PvhaNqB593EqlaXr9fw35C079jp1wvWnPs9fw3SHda3gGwIVmQs3Bo0QtR6ljaS0d857sUhi2dkLN-gPupcYI75LdI4PkRpqWtsYjeg8rP_B_kJ4",
+    "generator_input": {
+      "strategy": "faraday",
+      "channel": {
+        "language": "en-GB",
+        "time_zone": "America/New_York",
+        "url": "https://example.com/news"
+      },
+      "auto_source": {}
+    }
+  },
+  {
+    "name": "strategy_less_as_create_feed_issues",
+    "token": "eJwdjdFuhCAQRf9lnk0FdFF463c0fYDxukuCaBTbTTf-e2Gf5mbmnjMv2si-6CRLLgYGNRRLfuS8HbZt8XTLFvHB69Im_B7lDLK9FKrv-1GIhrjiIWM5ajgQwXndq27PgWMVIj1cKmqb9xPX1dBaq3OIGfubwpPjOZXCV10jTgXPIb9hXlN2IZUefaY_hDvo-i4OLs6EWPHo0v105WCpSOqDH7KyjAo5CUBJVqMZjfNzL7m7aWWgZy-NB_TQKXHrzDw5yXoQyg-e3dgJPWvjJV3_pJhaqw==",
+    "generator_input": {
+      "strategy": "auto",
+      "filters": {
+        "exclude": [
+          {
+            "field": "title",
+            "contains": "Anzeige"
+          }
+        ]
+      },
+      "channel": {
+        "language": "de",
+        "url": "https://example.com/news"
+      },
+      "selectors": {
+        "items": {
+          "selector": "article",
+          "enhance": true
+        }
+      }
+    }
+  }
+]

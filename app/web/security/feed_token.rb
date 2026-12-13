@@ -12,7 +12,14 @@ module Html2rss
     #
     # Wire encoding and signature verification are unified inside this class to
     # keep the token lifetime concerns cohesive.
-    FeedToken = Data.define(:username, :url, :expires_at, :signature, :strategy) do
+    FeedToken = Data.define(
+      :username, :url, :expires_at, :signature, :strategy, :selectors, :options, :refine_version
+    ) do
+      # @param selectors [Hash{Symbol=>Object}, nil] client-authored selectors covered by the signature
+      # @param options [Hash{Symbol=>Object}, nil] client-authored Refine options covered by the signature
+      # @param refine_version [Integer, nil] {RefineSchema} version of +selectors+ and +options+, signed with them
+      def initialize(selectors: nil, options: nil, refine_version: nil, **) = super
+
       # @return [Boolean]
       def expired?
         Time.now.to_i > expires_at
@@ -35,10 +42,13 @@ module Html2rss
         # @param username [String]
         # @param url [String]
         # @param strategy [String, nil]
+        # @param selectors [Hash{Symbol=>Object}, nil] validated via {SelectorsDocument.parse}
+        # @param options [Hash{Symbol=>Object}, nil] validated via {RefineOptionsDocument.parse}
         # @param expires_in [Integer] seconds (default: 10 years)
         # @return [String, nil] encoded signed token when inputs are valid.
-        def generate(username, url, strategy: nil, expires_in: DEFAULT_EXPIRY)
-          token = Signer.create(username:, url:, strategy:, expires_in:, secret_key: RuntimeEnv.secret_key)
+        def generate(username, url, strategy: nil, selectors: nil, options: nil, expires_in: DEFAULT_EXPIRY) # rubocop:disable Metrics/ParameterLists
+          token = Signer.create(username:, url:, strategy:, selectors:, options:, expires_in:,
+                                secret_key: RuntimeEnv.secret_key)
           token && Codec.encode(token)
         end
 
@@ -62,11 +72,14 @@ module Html2rss
       ##
       # zlib + URL-safe Base64 codec for feed-token wire payloads.
       module Codec
-        # Largest inflated wire document accepted. Sized from the largest legitimate token: a URL of
-        # UrlValidator::MAX_URL_LENGTH characters (JSON escapes a control character as \u00XX, 6 bytes, the
-        # widest case), a 100-character username, a 50-character strategy, a 64-character signature and
-        # the JSON framing total about 13 KB.
-        MAX_INFLATED_BYTES = 16_384
+        # Largest inflated wire document accepted. Sized from the largest legitimate token:
+        # - about 13 KB: a URL of UrlValidator::MAX_URL_LENGTH characters (JSON escapes a control character
+        #   as \u00XX, 6 bytes, the widest case), a 100-character username, a 50-character strategy, a
+        #   64-character signature and the JSON framing;
+        # - 2 KB: signed selectors (SelectorsDocument::MAX_BYTES);
+        # - 1 KB: signed Refine options (RefineOptionsDocument::MAX_BYTES);
+        # about 16 KB in total, plus headroom to 20 KB.
+        MAX_INFLATED_BYTES = 20_480
 
         # Largest encoded token accepted: base64 of MAX_INFLATED_BYTES plus deflate framing slack.
         MAX_ENCODED_BYTES = ((MAX_INFLATED_BYTES + 2) / 3 * 4) + 64
@@ -100,6 +113,9 @@ module Html2rss
             strategy = token.strategy
             payload = { u: token.username, l: token.url, e: token.expires_at }
             payload[:t] = strategy if strategy
+            payload[:c] = token.selectors if token.selectors
+            payload[:o] = token.options if token.options
+            payload[:v] = token.refine_version if token.refine_version
             { p: payload, s: token.signature }
           end
 
@@ -138,8 +154,9 @@ module Html2rss
           # @return [Html2rss::Web::FeedToken]
           def decoded_token(token_data)
             payload, signature = token_data.values_at(:p, :s)
-            username, url, expires_at, strategy = payload.values_at(:u, :l, :e, :t)
-            FeedToken.new(username:, url:, expires_at:, signature:, strategy:)
+            username, url, expires_at, strategy, selectors, options, refine_version =
+              payload.values_at(:u, :l, :e, :t, :c, :o, :v)
+            FeedToken.new(username:, url:, expires_at:, signature:, strategy:, selectors:, options:, refine_version:)
           end
 
           # @param token_data [Object]
@@ -147,7 +164,9 @@ module Html2rss
           def valid_token_data?(token_data)
             case token_data
             in { s: String => signature, p: { u: String, l: String, e: Integer } => payload }
-              !signature.empty? && (payload[:t] in nil | String)
+              !signature.empty? && (payload[:t] in nil | String) && (payload[:c] in nil | Hash) &&
+                (payload[:o] in nil | Hash) &&
+                (payload[:v] in nil | Integer)
             else
               false
             end
@@ -165,10 +184,15 @@ module Html2rss
           # @param url [String]
           # @param secret_key [String]
           # @param strategy [String, nil]
+          # @param selectors [Hash{Symbol=>Object}, nil]
+          # @param options [Hash{Symbol=>Object}, nil]
           # @param expires_in [Integer]
           # @return [Html2rss::Web::FeedToken, nil]
-          def create(username:, url:, secret_key:, strategy: nil, expires_in: DEFAULT_EXPIRY)
-            unsigned = FeedToken.new(username:, url:, expires_at: Time.now.to_i + expires_in, signature: nil, strategy:)
+          def create(username:, url:, secret_key:, strategy: nil, selectors: nil, options: nil, # rubocop:disable Metrics/ParameterLists
+                     expires_in: DEFAULT_EXPIRY)
+            unsigned = FeedToken.new(username:, url:, expires_at: Time.now.to_i + expires_in, signature: nil,
+                                     strategy:, selectors:, options:,
+                                     refine_version: (RefineSchema::VERSION if selectors || options))
             return unless valid_inputs?(unsigned, secret_key)
 
             unsigned.with(signature: sign(unsigned, secret_key))
@@ -206,6 +230,9 @@ module Html2rss
             strategy = token.strategy
             payload = { username: token.username, url: token.url, expires_at: token.expires_at }
             payload[:strategy] = strategy if strategy
+            payload[:selectors] = token.selectors if token.selectors
+            payload[:options] = token.options if token.options
+            payload[:refine_version] = token.refine_version if token.refine_version
             payload
           end
 
@@ -230,7 +257,8 @@ module Html2rss
           # @return [Boolean]
           def valid_inputs?(token, secret_key)
             valid_username?(token.username) && UrlValidator.valid_url?(token.url) && valid_secret_key?(secret_key) &&
-              valid_strategy?(token.strategy)
+              valid_strategy?(token.strategy) && (token.selectors in nil | Hash) &&
+              (token.options in nil | Hash)
           end
 
           # @param username [Object]

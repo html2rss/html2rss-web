@@ -560,6 +560,24 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(vary).to include('Accept', 'Host')
     end
 
+    describe 'refined tokens while refine is disabled' do
+      def render_status(token)
+        ClimateControl.modify(REFINE_ENABLED: 'false') { json_feed_response_for(token).first }
+      end
+
+      it 'forbids tokens carrying signed selectors or options before any fetch', :aggregate_failures, openapi: false do
+        selectors_token = Html2rss::Web::FeedToken.generate('admin', feed_url, selectors: { items: { selector: 'a' } })
+        options_token = Html2rss::Web::FeedToken.generate('admin', feed_url, options: { channel: { language: 'de' } })
+
+        expect([render_status(selectors_token), render_status(options_token)]).to eq([403, 403])
+        expect(Html2rss::Web::Feeds::Service).not_to have_received(:call)
+      end
+
+      it 'still renders plain tokens', openapi: false do
+        expect(render_status(valid_feed_token)).to eq(200)
+      end
+    end
+
     it 'prefers xml when Accept quality outranks json', :aggregate_failures do
       token = Html2rss::Web::FeedToken.generate('admin', feed_url, strategy: 'default')
 
@@ -805,6 +823,75 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.status).to eq(201)
       json = expect_success_response(last_response)
       expect(json.dig('data', 'feed', 'name')).to eq('Live Scraped Site Title')
+    end
+
+    describe 'with selectors' do
+      let(:selectors) { { items: { selector: 'article' }, title: { selector: 'h2' } } }
+
+      it 'signs validated selectors into the minted token', :aggregate_failures, openapi: false do
+        ClimateControl.modify(REFINE_ENABLED: 'true') { post_feed_request(url: feed_url, selectors:) }
+
+        expect(last_response.status).to eq(201)
+        token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
+        expect(Html2rss::Web::FeedToken.validate(token).selectors).to eq(selectors)
+      end
+
+      it 'forbids selectors while refine is disabled', openapi: false do
+        ClimateControl.modify(REFINE_ENABLED: 'false') { post_feed_request(url: feed_url, selectors:) }
+
+        expect(last_response.status).to eq(403)
+      end
+
+      it 'rejects schema-invalid selectors', openapi: false do
+        ClimateControl.modify(REFINE_ENABLED: 'true') do
+          post_feed_request(url: feed_url, selectors: { items: { selector: '' } })
+        end
+
+        expect(last_response.status).to eq(400)
+      end
+    end
+
+    describe 'with refine options' do
+      let(:options) do
+        { filters: { exclude: [{ field: 'title', contains: 'Anzeige' }] },
+          auto_source: { cleanup: { keep_sponsored: true } },
+          channel: { language: 'de', time_zone: 'Europe/Berlin' } }
+      end
+
+      def post_with_refine(enabled, **payload)
+        ClimateControl.modify(REFINE_ENABLED: enabled) { post_feed_request(url: feed_url, **payload) }
+      end
+
+      it 'signs validated options into the minted token', :aggregate_failures, openapi: false do
+        post_with_refine('true', **options)
+
+        expect(last_response.status).to eq(201)
+        token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
+        expect(Html2rss::Web::FeedToken.validate(token).options).to eq(options)
+      end
+
+      it 'forbids options while refine is disabled', openapi: false do
+        post_with_refine('false', channel: { language: 'de' })
+
+        expect(last_response.status).to eq(403)
+      end
+
+      it 'rejects malformed options', :aggregate_failures, openapi: false do
+        oversized = { filters: { exclude: [{ field: 'title', contains: 'x' * 1_100 }] } }
+        [{ channel: { url: 'https://evil.test/' } }, { channel: { title: 'x' } }, { filters: { regex: 'x' } },
+         oversized, { channel: { language: 'German' } }, { channel: { time_zone: 'Mars/Olympus' } }].each do |payload|
+          post_with_refine('true', **payload)
+
+          expect(last_response.status).to eq(400), payload.inspect
+        end
+      end
+
+      it 'rejects auto_source options beside selectors', openapi: false do
+        post_with_refine('true', selectors: { items: { selector: 'article' } },
+                                 auto_source: { cleanup: { keep_sponsored: true } })
+
+        expect(last_response.status).to eq(400)
+      end
     end
 
     it 'prefers explicit requested name over scraped site_title', :aggregate_failures do

@@ -172,6 +172,48 @@ if ENV['OPENAPI']
 
         normalized_paths[normalized][verb]['description'] ||= normalized_paths[normalized][verb]['summary']
 
+        if normalized == '/feeds' && verb == 'post'
+          # Recorded examples would overfit selectors to one sample; the server validates the shape.
+          body_schema = normalized_paths[normalized][verb].dig('requestBody', 'content', 'application/json', 'schema')
+          body_properties = body_schema&.dig('properties')
+          body_properties&.store(
+            'selectors',
+            { 'type' => 'object', 'additionalProperties' => true,
+              'description' => 'Optional refine selectors, validated against the html2rss config schema.' }
+          )
+          body_properties&.merge!(
+            'filters' => {
+              'type' => 'object', 'additionalProperties' => false,
+              'description' => 'Optional refine item filters.',
+              'properties' => {
+                'exclude' => {
+                  'type' => 'array',
+                  'items' => {
+                    'type' => 'object', 'additionalProperties' => false, 'required' => %w[field contains],
+                    'properties' => { 'field' => { 'type' => 'string', 'enum' => %w[title url] },
+                                      'contains' => { 'type' => 'string', 'minLength' => 1 } }
+                  }
+                }
+              }
+            },
+            'auto_source' => {
+              'type' => 'object', 'additionalProperties' => false,
+              'description' => 'Optional refine auto-source options; rejected together with selectors.',
+              'properties' => {
+                'cleanup' => { 'type' => 'object', 'additionalProperties' => false,
+                               'properties' => { 'keep_sponsored' => { 'type' => 'boolean' } } }
+              }
+            },
+            'channel' => {
+              'type' => 'object', 'additionalProperties' => false,
+              'description' => 'Optional refine channel options; the channel URL stays bound to url.',
+              'properties' => { 'language' => { 'type' => 'string', 'nullable' => true },
+                                'time_zone' => { 'type' => 'string', 'nullable' => true,
+                                                 'description' => 'IANA time zone.' } }
+            }
+          )
+        end
+
         if normalized.start_with?('/feeds/{token}')
           normalized_paths[normalized][verb]['parameters'] ||= []
           has_token_param = normalized_paths[normalized][verb]['parameters'].any? do |parameter|
