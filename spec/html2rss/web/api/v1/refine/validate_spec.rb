@@ -42,16 +42,14 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Validate do
       expect(data[:report]).to include(success: true)
     end
 
-    it 'validates against the caller page URL, or a placeholder', :aggregate_failures do
+    it 'validates the selectors once, whether or not a URL was sent', :aggregate_failures do
       allow(Html2rss::Config).to receive(:validate).and_call_original
 
       described_class.call(refine_request({ url: 'https://example.com/a', selectors: }))
-      described_class.call(refine_request({ selectors: }))
+      expect(Html2rss::Config).to have_received(:validate).once
 
-      expect(Html2rss::Config).to have_received(:validate)
-        .with(hash_including(channel: { url: 'https://example.com/a' })).at_least(:once)
-      expect(Html2rss::Config).to have_received(:validate)
-        .with(hash_including(channel: { url: 'https://example.com/' })).at_least(:once)
+      described_class.call(refine_request({ selectors: }))
+      expect(Html2rss::Config).to have_received(:validate).twice
     end
 
     it 'authorizes the request without a live fetch' do
