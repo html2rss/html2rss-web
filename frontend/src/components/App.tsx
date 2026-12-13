@@ -103,6 +103,22 @@ export function App() {
     return () => cancelAnimationFrame(focusHandle);
   }, [utilityHelp]);
 
+  // Back from Refine returns focus to the control that opened it, after the panel's own mount focus.
+  const isReturningFromRefine = useRef(false);
+  useEffect(() => {
+    if (!isReturningFromRefine.current || viewModel.kind === 'refine') return;
+    isReturningFromRefine.current = false;
+    const focusHandle = requestAnimationFrame(() => {
+      const triggers = document.querySelectorAll<HTMLButtonElement>('main button');
+      [...triggers].find((button) => button.textContent === COPY.refineEntry)?.focus();
+    });
+    return () => cancelAnimationFrame(focusHandle);
+  }, [viewModel.kind]);
+  const onCancelRefine = () => {
+    isReturningFromRefine.current = true;
+    onCloseRefine();
+  };
+
   // Refine needs an access token and an instance that enables it; guests never see selector controls.
   const refineAvailable = hasToken && metadata?.instance.refine?.enabled === true;
   const submitDisabled = flowSubmitDisabled || viewModel.kind === 'token_prompt';
@@ -145,7 +161,7 @@ export function App() {
         isSaving={isCreating}
         saveError={refineSaveError}
         onSave={(options) => void onRefineSave(options)}
-        onCancel={onCloseRefine}
+        onCancel={onCancelRefine}
         onAuthFailure={onRefineAuthFailure}
       />
     );

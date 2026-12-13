@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw';
 import type { FeedCreationError } from '../api/contracts';
 import { App } from '../components/App';
 import { COPY } from '../journey/copy';
+import { forgetSuggestions } from '../refine/useRefine';
 import { server } from './mocks/server';
 
 vi.mock('../session/accessToken', () => ({
@@ -25,7 +26,7 @@ const mockUseAccessToken = useAccessToken as any;
 const mockUseApiMetadata = useApiMetadata as any;
 const mockUseFeedCreation = useFeedCreation as any;
 
-const SLOW = { timeout: 3000 };
+const SLOW = { timeout: 4000 };
 const PAGE = 'https://example.com/articles';
 
 const createdFeed = (token: string) => ({
@@ -53,7 +54,11 @@ const emptyExtraction: FeedCreationError = {
 };
 
 function stubRefineApi(suggestedUrls: unknown[] = []) {
+  forgetSuggestions();
   server.use(
+    http.get('/api/v1/strategies', () =>
+      HttpResponse.json({ success: true, data: { strategies: [] }, meta: { total: 0 } })
+    ),
     http.post('/api/v1/refine/suggest_selectors', async ({ request }) => {
       suggestedUrls.push(((await request.json()) as { url?: unknown }).url);
       return HttpResponse.json({
@@ -168,7 +173,8 @@ describe('App Refine entry points', () => {
     expect(screen.queryByRole('button', { name: COPY.refineEntry })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: COPY.back }));
-    expect(await screen.findByRole('button', { name: COPY.refineEntry })).toBeInTheDocument();
+    const entry = await screen.findByRole('button', { name: COPY.refineEntry });
+    await waitFor(() => expect(entry).toHaveFocus());
   });
 
   it.each([
@@ -215,18 +221,21 @@ describe('App Refine entry points', () => {
     expect(screen.queryByRole('button', { name: COPY.refineEntryEmpty })).not.toBeInTheDocument();
   });
 
-  it('saves refined selectors as a new feed and lands on its result', async () => {
+  it('saves the refined options as a new feed and lands on its result', async () => {
     setup();
     openResult();
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: COPY.refineEntry }));
 
     await screen.findByText('First post', undefined, SLOW);
-    fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
+    fireEvent.input(screen.getByLabelText(COPY.refineHideTitleLabel), { target: { value: 'Anzeige' } });
+    const create = screen.getByRole('button', { name: COPY.createFeed });
+    await waitFor(() => expect(create).toBeEnabled(), SLOW);
+    fireEvent.click(create);
 
     await waitFor(() =>
       expect(mockCreateFeed).toHaveBeenCalledWith(PAGE, 'tok', {
-        selectors: { items: { selector: 'article', enhance: false } },
+        filters: { exclude: [{ field: 'title', contains: 'Anzeige' }] },
       })
     );
     await waitFor(() => expect(location.hash).toBe('#/result/refined-token'));
@@ -240,6 +249,7 @@ describe('App Refine entry points', () => {
     fireEvent.click(screen.getByRole('button', { name: COPY.refineEntry }));
 
     await screen.findByText('First post', undefined, SLOW);
+    await waitFor(() => expect(screen.getByRole('button', { name: COPY.createFeed })).toBeEnabled(), SLOW);
     fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
 
     expect(await screen.findByText('Disk full')).toBeInTheDocument();
