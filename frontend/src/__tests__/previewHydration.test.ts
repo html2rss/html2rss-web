@@ -62,6 +62,16 @@ describe('previewHydration', () => {
     });
   });
 
+  it('reports the full feed size beyond the five-item sample', async () => {
+    const items = Array.from({ length: 20 }, (_, index) => ({ title: `Item ${index}` }));
+    fetchMock.mockResolvedValueOnce(Response.json({ items }));
+
+    const result = await loadPreviewItems('/api/v1/feeds/feed-token-1.json');
+
+    expect(result.items).toHaveLength(5);
+    expect(result.totalItems).toBe(20);
+  });
+
   it('marks non-transient preview HTTP failures as non-retryable', async () => {
     fetchMock.mockResolvedValueOnce(new Response('', { status: 422 }));
 

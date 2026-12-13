@@ -18,6 +18,7 @@ export const PREVIEW_ERROR_BODY_MAX_CHARS = 500;
 
 export interface PreviewLoadResult {
   items: FeedPreviewItem[];
+  totalItems?: number;
   warnings: FeedPreviewWarning[];
   status: Extract<FeedPreviewStatus, 'preview_ready' | 'preview_failed'>;
 }
@@ -199,6 +200,7 @@ export async function loadPreviewItems(previewUrl: string, signal?: AbortSignal)
     const payload = (await response.json()) as JsonFeedResponse;
     return {
       items: normalizePreviewItems(payload.items),
+      totalItems: Array.isArray(payload.items) ? payload.items.length : undefined,
       warnings: [],
       status: 'preview_ready',
     };
