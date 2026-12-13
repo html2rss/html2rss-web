@@ -48,8 +48,9 @@ module Html2rss
           end
 
           ##
-          # Feed create parameters contract; +selectors+ are validated, or nil for automatic extraction.
-          CreateParams = Data.define(:url, :name, :selectors)
+          # Feed create parameters contract; +selectors+ are validated, or nil for automatic extraction;
+          # +options+ are validated Refine options, or nil.
+          CreateParams = Data.define(:url, :name, :selectors, :options)
 
           ##
           # Feed metadata contract used between creation services and API responses.

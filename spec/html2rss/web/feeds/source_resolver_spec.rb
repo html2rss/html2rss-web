@@ -140,7 +140,9 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
           username: 'admin',
           url: 'https://example.com/private',
           strategy: 'default',
-          selectors: nil
+          selectors: nil,
+          options: nil,
+          refine_version: nil
         )
       end
 
@@ -288,6 +290,54 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
 
     it 'handles configs without params' do
       expect(static_source(params: { 'x' => '1' }).generator_input[:params]).to eq('x' => '1')
+    end
+
+    context 'with a signed refined token' do
+      let(:url) { 'https://example.com/feed' }
+      let(:selectors) { { items: { selector: 'article' } } }
+      let(:options) do
+        { filters: { exclude: [{ field: 'title', contains: 'Anzeige' }] },
+          channel: { language: 'de', time_zone: 'Europe/Berlin' } }
+      end
+
+      before do
+        allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true)
+        allow(Html2rss::Web::AccountManager).to receive(:get_account_by_username)
+          .and_return({ username: 'alice', token: 'x', allowed_urls: ['*'] })
+        allow(Html2rss::Web::LocalConfig).to receive(:global).and_return({ headers: { 'X' => '1' } })
+      end
+
+      def resolve_signed(**claims)
+        token = Html2rss::Web::FeedToken.generate('alice', url, strategy: 'faraday', **claims)
+        described_class.call(request_for(:token, name: nil, token:))
+      end
+
+      it 'expands the verified selectors and options into the generator input', :aggregate_failures do
+        input = resolve_signed(selectors:, options:).generator_input
+
+        expect(input).to eq(
+          headers: { 'X' => '1' }, strategy: :faraday, selectors:, filters: options[:filters],
+          channel: { language: 'de', time_zone: 'Europe/Berlin', url: }
+        )
+      end
+
+      it 'rejects verified claims whose refine version is unsupported' do
+        token = Html2rss::Web::FeedToken.generate('alice', url, selectors:)
+        unversioned = Html2rss::Web::FeedToken.validate(token).with(refine_version: nil)
+        allow(Html2rss::Web::FeedToken).to receive(:validate).and_return(unversioned)
+
+        expect { described_class.call(request_for(:token, name: nil, token:)) }
+          .to raise_error(Html2rss::Web::BadRequestError, 'Unsupported refine version')
+      end
+
+      it 're-validates signed claims and rejects a schema-invalid one', :aggregate_failures do
+        expect { resolve_signed(selectors: { items: { selector: '' } }) }
+          .to raise_error(Html2rss::Web::BadRequestError)
+        expect { resolve_signed(options: { channel: { time_zone: 'Mars/Olympus' } }) }
+          .to raise_error(Html2rss::Web::BadRequestError, 'Invalid time_zone')
+        expect { resolve_signed(selectors:, options: { auto_source: { cleanup: { keep_sponsored: true } } }) }
+          .to raise_error(Html2rss::Web::BadRequestError, 'auto_source options require automatic extraction')
+      end
     end
 
     context 'with tokens' do

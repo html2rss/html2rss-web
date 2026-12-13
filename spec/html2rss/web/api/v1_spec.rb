@@ -833,6 +833,49 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       end
     end
 
+    describe 'with refine options' do
+      let(:options) do
+        { filters: { exclude: [{ field: 'title', contains: 'Anzeige' }] },
+          auto_source: { cleanup: { keep_sponsored: true } },
+          channel: { language: 'de', time_zone: 'Europe/Berlin' } }
+      end
+
+      def post_with_refine(enabled, **payload)
+        ClimateControl.modify(REFINE_ENABLED: enabled) { post_feed_request(url: feed_url, **payload) }
+      end
+
+      it 'signs validated options into the minted token', :aggregate_failures, openapi: false do
+        post_with_refine('true', **options)
+
+        expect(last_response.status).to eq(201)
+        token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
+        expect(Html2rss::Web::FeedToken.validate(token).options).to eq(options)
+      end
+
+      it 'forbids options while refine is disabled', openapi: false do
+        post_with_refine('false', channel: { language: 'de' })
+
+        expect(last_response.status).to eq(403)
+      end
+
+      it 'rejects malformed options', :aggregate_failures, openapi: false do
+        oversized = { filters: { exclude: [{ field: 'title', contains: 'x' * 1_100 }] } }
+        [{ channel: { url: 'https://evil.test/' } }, { channel: { title: 'x' } }, { filters: { regex: 'x' } },
+         oversized, { channel: { language: 'German' } }, { channel: { time_zone: 'Mars/Olympus' } }].each do |payload|
+          post_with_refine('true', **payload)
+
+          expect(last_response.status).to eq(400), payload.inspect
+        end
+      end
+
+      it 'rejects auto_source options beside selectors', openapi: false do
+        post_with_refine('true', selectors: { items: { selector: 'article' } },
+                                 auto_source: { cleanup: { keep_sponsored: true } })
+
+        expect(last_response.status).to eq(400)
+      end
+    end
+
     it 'prefers explicit requested name over scraped site_title', :aggregate_failures do
       allow(Html2rss::Web::Feeds::Service).to receive(:call)
         .and_return(feed_result_with_site_title('Live Scraped Site Title'))

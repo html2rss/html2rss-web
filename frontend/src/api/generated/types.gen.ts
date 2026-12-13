@@ -157,6 +157,33 @@ export type OptionsConfigCatalogResponse = OptionsConfigCatalogResponses[keyof O
 
 export type CreateFeedData = {
     body?: {
+        /**
+         * Optional refine auto-source options; rejected together with selectors.
+         */
+        auto_source?: {
+            cleanup?: {
+                keep_sponsored?: boolean;
+            };
+        };
+        /**
+         * Optional refine channel options; the channel URL stays bound to url.
+         */
+        channel?: {
+            language?: string | null;
+            /**
+             * IANA time zone.
+             */
+            time_zone?: string | null;
+        };
+        /**
+         * Optional refine item filters.
+         */
+        filters?: {
+            exclude?: Array<{
+                contains: string;
+                field: 'title' | 'url';
+            }>;
+        };
         name?: string;
         /**
          * Optional refine selectors, validated against the html2rss config schema.

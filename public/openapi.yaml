@@ -343,6 +343,53 @@ paths:
           application/json:
             schema:
               properties:
+                auto_source:
+                  additionalProperties: false
+                  description: Optional refine auto-source options; rejected together
+                    with selectors.
+                  properties:
+                    cleanup:
+                      additionalProperties: false
+                      properties:
+                        keep_sponsored:
+                          type: boolean
+                      type: object
+                  type: object
+                channel:
+                  additionalProperties: false
+                  description: Optional refine channel options; the channel URL stays
+                    bound to url.
+                  properties:
+                    language:
+                      nullable: true
+                      type: string
+                    time_zone:
+                      description: IANA time zone.
+                      nullable: true
+                      type: string
+                  type: object
+                filters:
+                  additionalProperties: false
+                  description: Optional refine item filters.
+                  properties:
+                    exclude:
+                      items:
+                        additionalProperties: false
+                        properties:
+                          contains:
+                            minLength: 1
+                            type: string
+                          field:
+                            enum:
+                            - title
+                            - url
+                            type: string
+                        required:
+                        - field
+                        - contains
+                        type: object
+                      type: array
+                  type: object
                 name:
                   type: string
                 selectors:

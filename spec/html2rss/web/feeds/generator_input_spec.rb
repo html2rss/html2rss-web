@@ -28,6 +28,31 @@ RSpec.describe Html2rss::Web::Feeds::GeneratorInput do
       expect(config).not_to have_key(:auto_source)
     end
 
+    it 'merges signed options into the auto-source config', :aggregate_failures do
+      options = { filters: { exclude: [{ field: 'url', contains: '/ads/' }] },
+                  auto_source: { cleanup: { keep_sponsored: true } },
+                  channel: { language: 'de', time_zone: 'Europe/Berlin' } }
+      config = described_class.for_token(url:, strategy: 'default', options:)
+
+      expect(config).to include(filters: options[:filters], auto_source: options[:auto_source],
+                                channel: { language: 'de', time_zone: 'Europe/Berlin', url: })
+    end
+
+    it 'keeps the bound channel URL over a signed channel option' do
+      config = described_class.for_token(url:, options: { channel: { url: 'https://evil.test/' } })
+
+      expect(config[:channel]).to eq(url:)
+    end
+
+    it 'merges filters and channel options beside selectors', :aggregate_failures do
+      selectors = { items: { selector: 'article' } }
+      config = described_class.for_token(url:, selectors:,
+                                         options: { filters: { exclude: [] }, channel: { language: 'en' } })
+
+      expect(config).to include(selectors:, filters: { exclude: [] }, channel: { language: 'en', url: })
+      expect(config).not_to have_key(:auto_source)
+    end
+
     it 'resolves nil and blank strategies to the configured default' do
       allow(Html2rss::Config).to receive(:default_strategy_name).and_return(:faraday)
 

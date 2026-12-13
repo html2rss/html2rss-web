@@ -232,7 +232,9 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
         url: feed_url,
         username: account[:username],
         strategy: 'default',
-        selectors: nil
+        selectors: nil,
+        options: nil,
+        refine_version: nil
       )
 
       allow(Html2rss::Web::FeedToken::Codec).to receive(:decode).with(raw_token).and_return(escaped_token_payload)

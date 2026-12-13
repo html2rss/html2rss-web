@@ -139,13 +139,16 @@ module Html2rss
             raise ForbiddenError, 'Access Denied'
           end
 
-          # Re-validates the signed selectors; only reached after the signature verified.
+          # Migrates, then re-validates the signed selectors and options; only reached after the signature verified.
           #
           # @param feed_token [Html2rss::Web::FeedToken]
           # @return [Hash{Symbol=>Object}]
           def token_generator_input(feed_token)
-            GeneratorInput.for_token(url: feed_token.url, strategy: feed_token.strategy,
-                                     selectors: SelectorsDocument.parse(feed_token.selectors))
+            claims = RefineSchema.migrate(version: feed_token.refine_version, selectors: feed_token.selectors,
+                                          options: feed_token.options)
+            selectors = SelectorsDocument.parse(claims.fetch(:selectors))
+            GeneratorInput.for_token(url: feed_token.url, strategy: feed_token.strategy, selectors:,
+                                     options: RefineOptionsDocument.parse(claims.fetch(:options), selectors:))
           end
         end
       end

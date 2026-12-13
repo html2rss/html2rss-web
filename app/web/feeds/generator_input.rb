@@ -14,17 +14,22 @@ module Html2rss
           # Without +selectors+ the config keeps +auto_source+. With them, the signed
           # selectors replace it, so the gem does not also run the general scrapers.
           #
+          # Signed +options+ merge in config-shaped: +filters+ on both paths, +channel+ language and time
+          # zone beside the bound URL, and +auto_source+ (only ever present without selectors).
+          #
           # @param url [String] channel URL bound to the token
           # @param strategy [String, nil] token strategy; nil or blank resolves to the default
           # @param selectors [Hash{Symbol=>Object}, nil] validated selectors, see {SelectorsDocument.parse}
+          # @param options [Hash{Symbol=>Object}, nil] validated options, see {RefineOptionsDocument.parse}
           # @return [Hash{Symbol=>Object}]
           # @raise [Html2rss::Web::BadRequestError] when the strategy is unsupported
-          def for_token(url:, strategy: nil, selectors: nil)
+          def for_token(url:, strategy: nil, selectors: nil, options: nil)
             expanded = LocalConfig.global.slice(:stylesheets, :headers).merge(
-              channel: { url: },
-              strategy: resolve_strategy(strategy).to_sym
+              strategy: resolve_strategy(strategy).to_sym,
+              **options,
+              channel: { **options&.dig(:channel), url: }
             )
-            selectors ? expanded.merge(selectors:) : expanded.merge(auto_source: {})
+            selectors ? expanded.merge(selectors:) : expanded.merge(auto_source: expanded.fetch(:auto_source, {}))
           end
 
           private

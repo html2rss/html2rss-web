@@ -5,6 +5,14 @@ require 'spec_helper'
 RSpec.describe Html2rss::Web::FeedToken do
   describe Html2rss::Web::FeedToken::Signer do
     describe '.create' do
+      it 'versions refine claims and leaves plain tokens unversioned', :aggregate_failures do
+        create = ->(**claims) { described_class.create(username: 'a', url: 'https://example.com', secret_key: 's', **claims) }
+
+        expect(create.call(selectors: { items: { selector: 'a' } }).refine_version).to eq(1)
+        expect(create.call(options: { channel: { language: 'de' } }).refine_version).to eq(1)
+        expect(create.call.refine_version).to be_nil
+      end
+
       it 'creates a valid feed token' do
         token = described_class.create(
           username: 'alice',
@@ -303,6 +311,21 @@ RSpec.describe Html2rss::Web::FeedToken do
         expect(described_class.decode(padded_wire_token(max + 1))).to be_nil
       end
 
+      it 'holds the 20 KB inflated bound: 20_480 bytes decode, 20_481 do not', :aggregate_failures do
+        expect(described_class.decode(padded_wire_token(20_480))&.username).to eq('alice')
+        expect(described_class.decode(padded_wire_token(20_481))).to be_nil
+      end
+
+      it 'round-trips a worst-case token with a maximum URL, selectors and options' do
+        url = "https://example.com/#{"\u0001" * (Html2rss::Web::UrlValidator::MAX_URL_LENGTH - 20)}"
+        selectors = { items: { selector: 'a' * (Html2rss::Web::SelectorsDocument::MAX_BYTES - 30) } }
+        options = { channel: { time_zone: 'b' * (Html2rss::Web::RefineOptionsDocument::MAX_BYTES - 30) } }
+        long = Html2rss::Web::FeedToken.new(username: 'a' * 100, url:, expires_at: 4_000_000_000, signature: 'f' * 64,
+                                            strategy: 's' * 50, selectors:, options:, refine_version: 1)
+
+        expect(described_class.decode(described_class.encode(long))).to eq(long)
+      end
+
       it 'accepts an encoded token exactly at the wire cap and rejects one byte more', :aggregate_failures do
         encoded = described_class.encode(token)
 
@@ -412,6 +435,78 @@ RSpec.describe Html2rss::Web::FeedToken do
     end
   end
 
+  describe 'signed refine options' do
+    let(:options) { { filters: { exclude: [{ field: 'title', contains: 'Ad' }] }, channel: { language: 'de' } } }
+    let(:secret) { 'test-secret' }
+
+    def token_with(options)
+      Html2rss::Web::FeedToken::Signer.create(
+        username: 'alice', url: 'https://example.com/feed', secret_key: secret, options:
+      )
+    end
+
+    def wire(token)
+      JSON.parse(Zlib::Inflate.inflate(Base64.urlsafe_decode64(Html2rss::Web::FeedToken::Codec.encode(token))))
+    end
+
+    it 'round-trips options under the o key and keeps them verifiable', :aggregate_failures do
+      token = token_with(options)
+      decoded = Html2rss::Web::FeedToken::Codec.decode(Html2rss::Web::FeedToken::Codec.encode(token))
+
+      expect(wire(token)['p']['o']).to eq(JSON.parse(options.to_json))
+      expect(decoded.options).to eq(options)
+      expect(Html2rss::Web::FeedToken::Signer.valid_signature?(decoded, secret)).to be(true)
+    end
+
+    it 'invalidates the signature when options are swapped or stripped', :aggregate_failures do
+      token = token_with(options)
+
+      expect(Html2rss::Web::FeedToken::Signer.valid_signature?(token.with(options: { channel: { language: 'en' } }),
+                                                               secret)).to be(false)
+      expect(Html2rss::Web::FeedToken::Signer.valid_signature?(token.with(options: nil), secret)).to be(false)
+    end
+
+    it 'omits the o and v keys without options' do
+      expect(wire(token_with(nil))['p'].keys).not_to include('o', 'v')
+    end
+
+    it 'mints and signs the refine schema version with the claims', :aggregate_failures do
+      token = token_with(options)
+
+      expect(wire(token)['p']['v']).to eq(Html2rss::Web::RefineSchema::VERSION)
+      expect(Html2rss::Web::FeedToken::Signer.valid_signature?(token.with(refine_version: 2), secret)).to be(false)
+      expect(Html2rss::Web::FeedToken::Signer.valid_signature?(token.with(refine_version: nil), secret)).to be(false)
+    end
+
+    it 'rejects a non-integer v payload' do
+      payload = { p: { u: 'a', l: 'https://example.com', e: 1, o: {}, v: '1' }, s: 'sig' }
+
+      expect(Html2rss::Web::FeedToken::Codec.decode(Base64.urlsafe_encode64(Zlib::Deflate.deflate(payload.to_json))))
+        .to be_nil
+    end
+
+    it 'refuses to sign non-hash options' do
+      expect(token_with('de')).to be_nil
+    end
+
+    it 'rejects a non-object o payload' do
+      payload = { p: { u: 'a', l: 'https://example.com', e: 1, o: 'x' }, s: 'sig' }
+
+      expect(Html2rss::Web::FeedToken::Codec.decode(Base64.urlsafe_encode64(Zlib::Deflate.deflate(payload.to_json))))
+        .to be_nil
+    end
+
+    it 'signs selectors and options under stable payload keys' do
+      selectors = { items: { selector: 'article' } }
+      token = Html2rss::Web::FeedToken::Signer.create(username: 'alice', url: 'https://example.com/feed',
+                                                      secret_key: secret, selectors:, options:)
+      payload = { username: 'alice', url: 'https://example.com/feed', expires_at: token.expires_at,
+                  selectors:, options:, refine_version: 1 }
+
+      expect(token.signature).to eq(OpenSSL::HMAC.hexdigest('SHA256', secret, JSON.generate(payload)))
+    end
+  end
+
   describe 'signed selectors' do
     let(:selectors) { { items: { selector: 'article' } } }
     let(:secret) { 'test-secret' }
@@ -503,6 +598,17 @@ RSpec.describe Html2rss::Web::FeedToken do
     end
 
     after { Html2rss::Web::RequestContext.clear! }
+
+    it 'mints selectors and options into the generated token', :aggregate_failures do
+      selectors = { items: { selector: 'article' } }
+      options = { channel: { language: 'de' } }
+      decoded = Html2rss::Web::FeedToken::Codec.decode(
+        described_class.generate('alice', 'https://example.com/feed', selectors:, options:)
+      )
+
+      expect(decoded.selectors).to eq(selectors)
+      expect(decoded.options).to eq(options)
+    end
 
     it 'round-trips a generated token with its url and strategy', :aggregate_failures do
       allow(Html2rss::Web::SecurityLogger).to receive(:log_token_usage)
