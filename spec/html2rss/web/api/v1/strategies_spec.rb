@@ -45,6 +45,12 @@ RSpec.describe Html2rss::Web::Api::V1::Strategies do
       expect(described_class.published?('faraday')).to be(false)
       expect(described_class.published?('botasaurus')).to be(false)
     end
+
+    it 'accepts any one of several published names' do
+      allow(Html2rss::RequestService).to receive(:strategy_registered?).and_return(true)
+
+      expect(described_class.published?('botasaurus')).to be(true)
+    end
   end
 
   describe 'display names' do
