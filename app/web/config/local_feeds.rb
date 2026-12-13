@@ -37,6 +37,18 @@ module Html2rss
         def directory = File.expand_path(ENV.fetch(DIRECTORY_ENV, DEFAULT_DIRECTORY))
 
         ##
+        # Whether the feeds directory is its own mount (a volume or bind mount) rather than a part of the
+        # container's writable layer, which is lost when the container is recreated.
+        #
+        # @param dir [String]
+        # @return [Boolean]
+        def own_mount?(dir = directory)
+          File.stat(dir).dev != File.stat(File.dirname(dir)).dev
+        rescue SystemCallError
+          false
+        end
+
+        ##
         # @param name [String] feed name from the URL: a +registry.id+ or one of its +registry.aliases+
         # @return [Hash{Symbol=>Object}, nil] a copy of the feed config
         def find(name)

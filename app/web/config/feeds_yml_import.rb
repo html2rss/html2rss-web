@@ -57,7 +57,14 @@ module Html2rss
         # @param path [String]
         # @return [Hash{Symbol=>Object}] the file parsed as plain YAML, ERB tags left untouched
         def raw_yaml(path)
-          LocalFeeds.parse(File.read(path)).freeze
+          text = File.read(path)
+          begin
+            LocalFeeds.parse(text).freeze
+          rescue Html2rss::FeedsDirectory::InvalidFeed
+            raise unless text.include?('<%')
+
+            raise Html2rss::FeedsDirectory::InvalidFeed, 'feeds.yml uses ERB outside feed values; import feeds by hand'
+          end
         rescue Errno::ENOENT => error
           raise LocalConfig::NotFound, "Configuration file not found: #{error}"
         end
@@ -69,7 +76,7 @@ module Html2rss
         def item(key, feed, taken)
           skip = erb?(key, feed) ? 'contains ERB tags; it stays in feeds: and keeps working' : nil
           config = registered(key, feed, taken)
-          skip ||= unkept_reason(key, config)
+          skip ||= no_id_reason(feed, config) || unkept_reason(key, config)
           taken << config.dig(:registry, :id) unless skip
           Item.new(key:, config:, error: skip ? nil : validation_error(config), skip:)
         rescue StandardError => error
@@ -80,6 +87,18 @@ module Html2rss
         # @param feed [Object]
         # @return [Boolean]
         def erb?(key, feed) = [key, feed].to_yaml.include?('<%')
+
+        # @param feed [Object]
+        # @param config [Hash{Symbol=>Object}]
+        # @return [String, nil] why a feed without its own +registry.id+ has no usable derived id
+        def no_id_reason(feed, config)
+          return if feed.is_a?(Hash) && feed.dig(:registry, :id)
+
+          Html2rss::FeedsDirectory::Feed.valid_id!(config.dig(:registry, :id).to_s)
+          nil
+        rescue Html2rss::FeedsDirectory::InvalidId
+          'no usable id can be derived; it stays in feeds: and keeps working'
+        end
 
         # @param key [String]
         # @param config [Hash{Symbol=>Object}]

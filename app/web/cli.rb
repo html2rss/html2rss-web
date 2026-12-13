@@ -5,16 +5,20 @@ require 'optparse'
 module Html2rss
   module Web
     ##
-    # Operator commands: +html2rss-web registry status|add|import-feeds-yml+.
+    # Operator commands: +bin/html2rss-web registry status|add|import-feeds-yml+.
     module CLI # rubocop:disable Metrics/ModuleLength
       USAGE = <<~TEXT
-        Usage: html2rss-web registry <command>
+        Usage: bin/html2rss-web registry <command>
 
           status                              List served feeds and files that failed to load
           add FILE|- [--force]                Validate FILE (or stdin) and serve it, no restart needed
-          import-feeds-yml [PATH] [--apply] [--force]
-                                      Move feeds: entries into the feeds directory (preview unless --apply)
+          import-feeds-yml [PATH] [--apply] [--force] [--ephemeral]
+                                      Move feeds: entries into the feeds directory (preview unless --apply);
+                                      refuses unless the directory is a volume, --ephemeral overrides
       TEXT
+
+      NOT_A_VOLUME = 'the feeds directory is not a volume, so feeds would be lost when the container is ' \
+                     'recreated. Add `feeds:/app/data/feeds` (or a bind mount) to the service and recreate it first.'
 
       module_function
 
@@ -95,6 +99,7 @@ module Html2rss
         file = args.find { !it.start_with?('--') }
         return usage_error(err, 'registry add FILE|- [--force]') if file.to_s.strip.empty?
 
+        err.puts "Warning: #{NOT_A_VOLUME}" unless LocalFeeds.own_mount?
         out.puts saved_lines(store(file, force: args.include?('--force'), out:))
         0
       rescue StandardError => error
@@ -144,9 +149,11 @@ module Html2rss
       # @return [Integer]
       def import_feeds_yml(args, out:, err:)
         apply = args.delete('--apply')
+        ephemeral = args.delete('--ephemeral')
         items = FeedsYmlImport.plan(args.find { !it.start_with?('--') } || LocalConfig.config_path)
         out.puts(*items.map { describe(it) })
         return preview_only(out) unless apply
+        return refuse_ephemeral(err) unless ephemeral || LocalFeeds.own_mount?
 
         apply_import(items, force: args.include?('--force'), out:, err:)
       end
@@ -161,6 +168,13 @@ module Html2rss
 
         out.puts imported_lines(FeedsYmlImport.apply(items, force:), items)
         0
+      end
+
+      # @param err [IO]
+      # @return [Integer]
+      def refuse_ephemeral(err)
+        err.puts "Nothing written: #{NOT_A_VOLUME} Pass --ephemeral to import anyway."
+        1
       end
 
       # @param out [IO]
@@ -203,7 +217,7 @@ module Html2rss
       # @param usage [String]
       # @return [Integer]
       def usage_error(err, usage)
-        err.puts usage.start_with?('Usage') ? usage : "Usage: html2rss-web #{usage}"
+        err.puts usage.start_with?('Usage') ? usage : "Usage: bin/html2rss-web #{usage}"
         1
       end
     end

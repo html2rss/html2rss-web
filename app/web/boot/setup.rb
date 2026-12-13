@@ -52,7 +52,7 @@ module Html2rss
             count = LocalConfig.feeds.size
             if count.positive?
               log_warning!('config.feeds_key', "The feeds: key holds #{count} feed(s). Move them to the local feeds " \
-                                               'directory with `html2rss-web registry import-feeds-yml`.')
+                                               'directory with `bin/html2rss-web registry import-feeds-yml`.')
             end
             LocalFeeds.snapshot
           end

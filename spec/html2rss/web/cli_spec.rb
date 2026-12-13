@@ -8,8 +8,12 @@ RSpec.describe Html2rss::Web::CLI do
 
   let(:out) { StringIO.new }
   let(:err) { StringIO.new }
+  # The temp directory shares its parent's mount; examples about the volume check set this to false.
+  let(:own_mount) { true }
 
   after { Html2rss::Web::AppLogger.reset_logger! }
+
+  before { allow(Html2rss::Web::LocalFeeds).to receive(:own_mount?).and_return(own_mount) }
 
   def run(*argv) = described_class.run(argv, out:, err:)
 
@@ -163,6 +167,47 @@ RSpec.describe Html2rss::Web::CLI do
       expect(run('registry', 'import-feeds-yml', path, '--apply')).to eq(1)
       expect(err.string).to include('Nothing written')
       expect(File).not_to exist(configs_dir)
+    end
+
+    context 'when the feeds directory is not a volume' do
+      let(:own_mount) { false }
+
+      it 'refuses --apply and writes nothing', :aggregate_failures do
+        expect(run('registry', 'import-feeds-yml', config_file, '--apply')).to eq(1)
+        expect(err.string).to include('not a volume', 'feeds:/app/data/feeds', '--ephemeral')
+        expect(File).not_to exist(configs_dir)
+      end
+
+      it 'imports with --ephemeral', :aggregate_failures do
+        expect(run('registry', 'import-feeds-yml', config_file, '--apply', '--ephemeral')).to eq(0)
+        expect(Html2rss::Web::LocalFeeds.find('oldkey')).not_to be_nil
+      end
+
+      it 'still previews' do
+        expect(run('registry', 'import-feeds-yml', config_file)).to eq(0)
+      end
+
+      it 'makes registry add warn on stderr and still save', :aggregate_failures do
+        expect(run('registry', 'add', source_file(feed_yaml))).to eq(0)
+        expect(err.string).to include('not a volume')
+        expect(Html2rss::Web::LocalFeeds.find('example.com/news')).not_to be_nil
+      end
+    end
+
+    it 'skips a feed with no derivable id and an invalid key instead of aborting', :aggregate_failures do
+      path = source_file("feeds:\n  good:\n    channel: { url: 'https://a.test/x' }\n    selectors:\n      " \
+                         "items: { selector: li }\n  'Bad Key!':\n    selectors:\n      items: { selector: li }\n")
+
+      expect(run('registry', 'import-feeds-yml', path, '--apply')).to eq(0)
+      expect(out.string).to include('Skipped Bad Key!')
+      expect(Html2rss::Web::LocalFeeds.configs.keys).to eq(['a.test/x'])
+    end
+
+    it 'says ERB control lines need a manual import', :aggregate_failures do
+      path = source_file("feeds:\n<% if true %>\n  a:\n    channel: { url: 'https://a.test/x' }\n<% end %>\n")
+
+      expect(run('registry', 'import-feeds-yml', path)).to eq(1)
+      expect(err.string).to include('ERB outside feed values; import feeds by hand')
     end
 
     context 'with feeds that cannot be imported' do

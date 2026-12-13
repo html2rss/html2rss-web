@@ -103,7 +103,9 @@ docker compose exec html2rss-web bin/html2rss-web registry import-feeds-yml --ap
 3. Recreate the container: `docker compose up -d --force-recreate html2rss-web`.
 4. Remove the imported entries from `feeds:`; keep the skipped ones.
 
-The import reads the file as plain text and never evaluates ERB. A feed is skipped, and stays in `feeds:` where it keeps working, when it contains ERB tags (`<%`) or when its key cannot be kept as a `registry.aliases` entry (it would stop resolving at its old URL). The preview and `--apply` name every skipped feed. `--apply` writes all other feeds or none: an invalid feed, or an id that already exists without `--force`, aborts the import. A later 1.x release imports remaining `feeds:` entries on boot and ignores the key.
+The import reads the file as plain text and never evaluates ERB. A feed is skipped, and stays in `feeds:` where it keeps working, when it contains ERB tags (`<%`) or when its key cannot be kept as a `registry.aliases` entry (it would stop resolving at its old URL). The preview and `--apply` name every skipped feed. `--apply` writes all other feeds or none: an invalid feed, or an id that already exists without `--force`, aborts the import. `--apply` also refuses unless the feeds directory is a volume or bind mount (feeds would vanish when the container is recreated); `--ephemeral` overrides that for tests and development. A later 1.x release imports remaining `feeds:` entries on boot and ignores the key.
+
+Upgrade note: the bundled `example` feed was removed, so `/example.rss` now returns 404.
 
 ## Development (Docker)
 
