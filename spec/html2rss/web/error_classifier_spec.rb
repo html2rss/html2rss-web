@@ -264,6 +264,12 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       )
     end
 
+    it 'handles every core error kind except :other' do
+      handled = described_class::CORE_KIND_HANDLERS.keys + described_class::CORE_KIND_DECISIONS.keys
+
+      expect(Html2rss::ErrorKind::ALL.keys - [:other] - handled).to be_empty
+    end
+
     it 'classifies web-owned Async timeouts as gateway timeouts' do
       expect(described_class.classify(Async::TimeoutError.new)).to eq(described_class::Decisions::GATEWAY_TIMEOUT)
     end

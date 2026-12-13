@@ -345,7 +345,7 @@ export type RenderFeedByTokenErrors = {
      */
     403: string;
     /**
-     * answers 422 when core raises ResponseTooLarge
+     * returns 422 for empty extraction feeds in xml representation
      */
     422: string;
     /**
@@ -535,7 +535,7 @@ export type PreviewRefineFeedData = {
             [key: string]: unknown;
         };
         /**
-         * Optional Refine strategy GET /strategies lists; ignored with Refine off.
+         * Optional strategy GET /strategies lists; blank uses the gem default.
          */
         strategy?: string;
         url: string;
@@ -667,7 +667,7 @@ export type PreviewRefineFeedError = PreviewRefineFeedErrors[keyof PreviewRefine
 
 export type PreviewRefineFeedResponses = {
     /**
-     * points at the native feed core found on the page
+     * previews with the expansion serving uses, without leaking the RSS
      */
     200: {
         data: {

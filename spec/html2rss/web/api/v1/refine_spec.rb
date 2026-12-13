@@ -94,7 +94,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       expect(data).not_to have_key('rss')
     end
 
-    it 'points at the native feed core found on the page', :aggregate_failures do
+    it 'points at the native feed core found on the page', :aggregate_failures, openapi: false do
       report = Html2rss::Curation::Test::QualityReport.new(
         warnings: [:native_feed_present], metrics: { item_count: 2 },
         native_feed: 'https://example.com/feed.xml', defer_reason: :native_feed

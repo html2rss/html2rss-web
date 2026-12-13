@@ -747,7 +747,7 @@ paths:
                 specific listing URL or explicit selectors.
               schema:
                 type: string
-          description: answers 422 when core raises ResponseTooLarge
+          description: returns 422 for empty extraction feeds in xml representation
         '429':
           content:
             text/plain:
@@ -1079,8 +1079,8 @@ paths:
                     config schema.
                   type: object
                 strategy:
-                  description: Optional Refine strategy GET /strategies lists; ignored
-                    with Refine off.
+                  description: Optional strategy GET /strategies lists; blank uses
+                    the gem default.
                   type: string
                 url:
                   type: string
@@ -1248,7 +1248,8 @@ paths:
                 - success
                 - data
                 type: object
-          description: points at the native feed core found on the page
+          description: previews with the expansion serving uses, without leaking the
+            RSS
         '400':
           content:
             application/json:

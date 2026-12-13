@@ -186,6 +186,8 @@ if ENV['OPENAPI']
     }.freeze
     strategy_property = { 'type' => 'string',
                           'description' => 'Optional Refine strategy GET /strategies lists; ignored with Refine off.' }
+    preview_strategy = { 'type' => 'string',
+                         'description' => 'Optional strategy GET /strategies lists; blank uses the gem default.' }
     sample_item = object.call({ 'title' => string, 'url' => nullable.call(string),
                                 'published_at' => nullable.call({ 'type' => 'string', 'format' => 'date-time' }) })
     integer = { 'type' => 'integer' }
@@ -225,7 +227,7 @@ if ENV['OPENAPI']
                           })
       },
       '/refine/preview' => {
-        request: object.call({ 'url' => string, 'selectors' => selectors_ref, 'strategy' => strategy_property,
+        request: object.call({ 'url' => string, 'selectors' => selectors_ref, 'strategy' => preview_strategy,
                                **refine_option_properties }, required: %w[url]),
         data: object.call({
                             'item_count' => { 'type' => 'integer',

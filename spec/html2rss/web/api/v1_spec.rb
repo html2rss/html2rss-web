@@ -596,6 +596,21 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       it 'still renders plain tokens', openapi: false do
         expect(render_status(valid_feed_token)).to eq(200)
       end
+
+      %w[false true].each do |enabled|
+        it "renders a token signed with t=faraday while REFINE_ENABLED=#{enabled}", :aggregate_failures,
+           openapi: false do
+          token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/faraday-#{enabled}", strategy: 'faraday')
+          stub_json_feed_success
+          ClimateControl.modify(REFINE_ENABLED: enabled) do
+            get "/api/v1/feeds/#{token}", {}, { 'HTTP_ACCEPT' => 'application/feed+json' }
+          end
+
+          expect(last_response.status).to eq(200)
+          expect(Html2rss::Web::Feeds::Service).to have_received(:call)
+            .with(having_attributes(generator_input: hash_including(strategy: :faraday)))
+        end
+      end
     end
 
     it 'prefers xml when Accept quality outranks json', :aggregate_failures do
@@ -772,7 +787,9 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       Html2rss::RequestService::UnsupportedResponseContentType => 502,
       Html2rss::RequestService::ResponseTooLarge => 422
     }.each do |error_class, status|
-      it "answers #{status} when core raises #{error_class.name.split('::').last}" do
+      # The 422 entry already documents an empty extraction; this one only pins the status.
+      it "answers #{status} when core raises #{error_class.name.split('::').last}",
+         openapi: status == 422 ? false : {} do
         name = error_class.name.split('::').last
         token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/#{name}", strategy: 'default')
         allow(Html2rss).to receive(:feed_result).and_raise(error_class.new('upstream response rejected'))
@@ -860,7 +877,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         allow(Html2rss::Web::Feeds::Service).to receive(:call).and_call_original
         allow(Html2rss).to receive(:feed_result).and_raise(error_class.new('upstream response rejected'))
 
-        post_feed_request(url: "#{feed_url}/#{error_class.name.split('::').last}", strategy: 'default')
+        post_feed_request(url: "#{feed_url}/#{error_class.name.split('::').last}")
 
         expect(last_response.status).to eq(status)
         expect(JSON.parse(last_response.body).dig('error', 'code')).to eq(code)
