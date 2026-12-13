@@ -218,8 +218,8 @@ describe('refineService', () => {
     let error: unknown;
     try {
       await previewOptions('https://example.com/a', {}, 'tok');
-    } catch (caught) {
-      error = caught;
+    } catch (error_) {
+      error = error_;
     }
     expect(classifyFailure(error)).toEqual({ kind: 'rate_limited', retryAfter: 42 });
   });

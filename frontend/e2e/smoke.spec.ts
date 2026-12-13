@@ -231,7 +231,9 @@ test.describe('frontend smoke', () => {
     await expect(page.locator('.result-recovery')).toHaveCount(0);
   });
 
-  test('refines the automatic feed into a new feed, with the same frame and focus handling', async ({ page }) => {
+  test('refines the automatic feed into a new feed, with the same frame and focus handling', async ({
+    page,
+  }) => {
     const created: unknown[] = [];
 
     await page.route(/\/api\/v1$/, (route) =>

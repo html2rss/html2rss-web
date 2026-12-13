@@ -747,11 +747,9 @@
   .refine-grid {
     min-height: 28rem;
     align-content: start;
-    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      "fields result"
-      "actions result";
+    grid-template:
+      "fields result" auto
+      "actions result" 1fr / minmax(0, 20rem) minmax(0, 1fr);
     align-items: start;
     column-gap: var(--space-5);
   }

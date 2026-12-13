@@ -302,7 +302,7 @@ export function RefineWorkspace({
   const grouped = groupIssues(issues);
   const problems = (place: keyof typeof grouped) => (grouped[place] ?? []).map((issue) => issue.message);
   const shown = preview.status === 'ready' ? preview.preview : undefined;
-  const isAnyway = shown !== undefined && isSevere(shown);
+  const createLabel = shown && isSevere(shown) ? COPY.refineCreateAnyway : COPY.createFeed;
   const hasNoCandidates = candidates !== undefined && candidates.items.length === 0;
   const sponsoredDropped = candidates?.sponsoredDropped ?? 0;
   const gains = shown && draft.enhance && refine.isUsingSelectors ? describeGains(shown) : '';
@@ -529,7 +529,7 @@ export function RefineWorkspace({
           )}
           <div class="ui-actions">
             <button type="submit" class="btn btn--primary" disabled={!refine.canSave || isSaving}>
-              {isSaving ? COPY.creating : (isAnyway ? COPY.refineCreateAnyway : COPY.createFeed)}
+              {isSaving ? COPY.creating : createLabel}
             </button>
             <button type="button" class="btn btn--quiet btn--linkish" onClick={onCancel} disabled={isSaving}>
               {COPY.back}
