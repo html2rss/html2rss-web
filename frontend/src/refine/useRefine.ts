@@ -1,24 +1,30 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { isAbortError } from '../feeds/feedsService';
-import { COPY } from '../journey/copy';
 import {
-  previewSelectors,
+  classifyFailure,
+  listStrategies,
+  previewOptions,
   suggestSelectors,
   validateSelectors,
   type RefineCandidates,
-  type RefineFeedOptions,
+  type RefineFailure,
   type RefineIssue,
   type RefinePreview,
 } from './refineService';
 import {
   emptyDraft,
-  isDraftComplete,
-  selectorsFromDraft,
+  optionsFromDraft,
+  isUsingSelectors,
   type RefineDraft,
+  type RefineFeedOptions,
   type RefineFieldId,
-} from './selectorDraft';
+} from './refineDraft';
 
-const CHECK_DELAY_MS = 400;
+/**
+Typing pauses shorter than this coalesce into one live fetch.
+*/
+const PREVIEW_DELAY_MS = 900;
+const BROWSER_STRATEGY = 'botasaurus';
 
 interface UseRefineOptions {
   readonly url: string;
@@ -29,38 +35,38 @@ interface UseRefineOptions {
   readonly onAuthFailure: () => void;
 }
 
-interface ApiFailure {
-  kind?: string;
-  nextAction?: string;
-  message?: unknown;
-}
+type SuggestionState =
+  | { readonly status: 'loading' }
+  | { readonly status: 'ready'; readonly candidates: RefineCandidates }
+  | { readonly status: 'failed'; readonly failure: RefineFailure };
 
-function isAuthFailure(error: unknown): boolean {
-  const { kind, nextAction } = (error ?? {}) as ApiFailure;
-  return kind === 'auth' || nextAction === 'enter_token';
+/**
+The last page's suggestions outlive the workspace, so Back and reopen does not fetch the page again.
+*/
+const remembered = new Map<string, RefineCandidates>();
+
+export function forgetSuggestions() {
+  remembered.clear();
 }
 
 /**
-Plain-language text; raw network errors and generic server defaults never reach the screen.
+Fills empty selector fields from the best suggestions so "Pick items yourself" opens almost right.
 */
-function errorMessage(error: unknown): string {
-  const { kind, message } = (error ?? {}) as ApiFailure;
-  if (kind === undefined || kind === 'network') return COPY.refineOffline;
-  if (kind === 'input' && typeof message === 'string' && message) return message;
-  return COPY.refineUnavailable;
-}
-
-/**
-Seeds an empty draft from the best capture candidates so the first view is almost right.
-*/
-function seedDraft(candidates: RefineCandidates): RefineDraft {
-  const [best] = candidates.items;
-  const first = (field: RefineFieldId) => candidates.fields[field][0]?.selector ?? '';
+function seedSelectors(draft: RefineDraft, candidates: RefineCandidates | undefined): RefineDraft {
+  const [best] = candidates?.items ?? [];
+  if (!best || draft.items) return draft;
+  const first = (field: RefineFieldId) => candidates?.fields[field][0]?.selector ?? '';
   return {
-    items: best?.selector ?? '',
-    enhance: best?.enhance ?? false,
+    ...draft,
+    items: best.selector,
+    enhance: best.enhance,
     fields: { title: first('title'), link: first('link'), published: first('published') },
   };
+}
+
+function initialSuggestion(url: string): SuggestionState {
+  const candidates = remembered.get(url);
+  return candidates ? { status: 'ready', candidates } : { status: 'loading' };
 }
 
 export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
@@ -68,89 +74,133 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
     | { readonly status: 'idle' }
     | { readonly status: 'loading' }
     | { readonly status: 'ready'; readonly preview: RefinePreview }
-    | { readonly status: 'failed'; readonly message: string };
-  type SuggestionState =
-    | { readonly status: 'loading' }
-    | { readonly status: 'ready'; readonly candidates: RefineCandidates }
-    | { readonly status: 'failed' };
+    | { readonly status: 'failed'; readonly failure: RefineFailure };
   const [draft, setDraft] = useState<RefineDraft>(emptyDraft);
-  const [suggestion, setSuggestion] = useState<SuggestionState>({ status: 'loading' });
+  const [suggestion, setSuggestion] = useState<SuggestionState>(() => initialSuggestion(url));
+  const [suggestAttempt, setSuggestAttempt] = useState(0);
+  const [strategies, setStrategies] = useState<readonly string[]>([]);
   const [issues, setIssues] = useState<readonly RefineIssue[]>([]);
   const [preview, setPreview] = useState<PreviewState>({ status: 'idle' });
-  // The draft the current preview belongs to and the options it sent; a newer draft is not saveable until it
-  // is previewed too, and saving sends exactly the previewed options.
-  const [previewed, setPreviewed] = useState<
-    { readonly draft: RefineDraft; readonly options: RefineFeedOptions } | undefined
-  >(undefined);
+  // The options the shown preview sent; saving sends exactly these, and only while the draft still maps to them.
+  const [previewed, setPreviewed] = useState<{ readonly key: string; readonly options: RefineFeedOptions }>();
   const [recheckCount, setRecheckCount] = useState(0);
+  const lastPreview = useRef<{ key: string; recheck: number; preview: RefinePreview }>(undefined);
+
+  const fail = (error: unknown, onFailure: (failure: RefineFailure) => void) => {
+    if (isAbortError(error)) return;
+    const failure = classifyFailure(error);
+    if (failure.kind === 'auth') onAuthFailure();
+    else onFailure(failure);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
     const load = async () => {
       try {
-        const candidates = await suggestSelectors(url, token, controller.signal);
-        setSuggestion({ status: 'ready', candidates });
-        setDraft((current) => (isDraftComplete(current) ? current : seedDraft(candidates)));
-      } catch (error) {
-        if (isAbortError(error)) return;
-        if (isAuthFailure(error)) onAuthFailure();
-        else setSuggestion({ status: 'failed' });
+        setStrategies(await listStrategies(controller.signal));
+      } catch {
+        // Without the list the default fetch method is the only choice.
       }
     };
     void load();
     return () => controller.abort();
-  }, [url, token]);
-
-  const strategy = suggestion.status === 'ready' ? suggestion.candidates.strategy : undefined;
+  }, []);
 
   useEffect(() => {
-    if (!isDraftComplete(draft)) {
-      setIssues([]);
-      setPreview({ status: 'idle' });
+    if (suggestAttempt === 0 && remembered.has(url)) return;
+    const controller = new AbortController();
+    setSuggestion({ status: 'loading' });
+    const load = async () => {
+      try {
+        const candidates = await suggestSelectors(url, token, controller.signal);
+        remembered.clear();
+        remembered.set(url, candidates);
+        setSuggestion({ status: 'ready', candidates });
+      } catch (error) {
+        fail(error, (failure) => setSuggestion({ status: 'failed', failure }));
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [url, token, suggestAttempt]);
+
+  const candidates = suggestion.status === 'ready' ? suggestion.candidates : undefined;
+  // A rate-limited suggest means a preview now would be rejected too; wait for Try again.
+  const isBlocked =
+    suggestion.status === 'loading' ||
+    (suggestion.status === 'failed' && suggestion.failure.kind === 'rate_limited');
+  const options = optionsFromDraft(draft);
+  const key = JSON.stringify(options);
+
+  useEffect(() => {
+    if (isBlocked) return;
+    const cached = lastPreview.current;
+    if (cached?.key === key && cached.recheck === recheckCount) {
+      setPreview({ status: 'ready', preview: cached.preview });
+      setPreviewed({ key, options });
       return;
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      const selectors = selectorsFromDraft(draft);
-      const options: RefineFeedOptions = { selectors };
+    const run = async () => {
       try {
-        const found = await validateSelectors(selectors, token, controller.signal);
-        setIssues(found);
-        if (found.length > 0) {
-          setPreview({ status: 'idle' });
-          return;
+        if (options.selectors) {
+          const found = await validateSelectors(options.selectors, token, controller.signal);
+          setIssues(found);
+          if (found.length > 0) {
+            setPreview({ status: 'idle' });
+            return;
+          }
+        } else {
+          setIssues([]);
         }
         setPreview({ status: 'loading' });
-        const result = await previewSelectors(url, options, token, controller.signal, strategy);
+        const result = await previewOptions(url, options, token, controller.signal, candidates?.strategy);
+        lastPreview.current = { key, recheck: recheckCount, preview: result };
         setPreview({ status: 'ready', preview: result });
-        setPreviewed({ draft, options });
+        setPreviewed({ key, options });
       } catch (error) {
-        if (isAbortError(error)) return;
-        if (isAuthFailure(error)) onAuthFailure();
-        else setPreview({ status: 'failed', message: errorMessage(error) });
+        fail(error, (failure) => setPreview({ status: 'failed', failure }));
       }
-    }, CHECK_DELAY_MS);
+    };
+    // The first preview runs at once; later edits wait for a typing pause.
+    const timer = setTimeout(() => void run(), lastPreview.current ? PREVIEW_DELAY_MS : 0);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [draft, url, token, strategy, recheckCount]);
+  }, [key, url, token, isBlocked, recheckCount]);
 
+  const shown = preview.status === 'ready' ? preview.preview : undefined;
   const canSave =
-    isDraftComplete(draft) &&
+    shown !== undefined &&
+    shown.failureKind === undefined &&
+    shown.itemCount > 0 &&
     issues.length === 0 &&
-    preview.status === 'ready' &&
-    previewed?.draft === draft &&
-    preview.preview.failureKind === undefined;
+    previewed?.key === key;
 
   /**
   The options the current preview sent; defined only when they may be saved as a new feed.
   */
   const saveOptions = canSave ? previewed?.options : undefined;
 
-  const recheck = () => setRecheckCount((count) => count + 1);
+  const setPick = (isOpen: boolean) =>
+    setDraft((current) => ({ ...(isOpen ? seedSelectors(current, candidates) : current), pick: isOpen }));
 
-  return { draft, setDraft, suggestion, issues, preview, canSave, saveOptions, recheck };
+  return {
+    draft,
+    setDraft,
+    setPick,
+    suggestion,
+    candidates,
+    isUsingSelectors: isUsingSelectors(draft),
+    browserAvailable: strategies.includes(BROWSER_STRATEGY),
+    issues,
+    preview,
+    canSave,
+    saveOptions,
+    recheck: () => setRecheckCount((count) => count + 1),
+    retrySuggest: () => setSuggestAttempt((count) => count + 1),
+  };
 }

@@ -1,6 +1,6 @@
 import { COPY } from '../journey/copy';
-import type { RefineFailureKind, RefineIssue } from './refineService';
-import { issueField, type RefineFieldId } from './selectorDraft';
+import type { RefineFailure, RefineFailureKind, RefineIssue, RefinePreview } from './refineService';
+import { issueField, type RefineFieldId } from './refineDraft';
 
 export const FIELD_LABELS: Record<'items' | RefineFieldId, string> = {
   items: COPY.refineItemsLabel,
@@ -8,6 +8,86 @@ export const FIELD_LABELS: Record<'items' | RefineFieldId, string> = {
   link: COPY.refineLinkLabel,
   published: COPY.refinePublishedLabel,
 };
+
+/**
+Control ids a warning can send the person to. Selector controls live in "Pick items yourself".
+*/
+export const CONTROL_IDS = {
+  hide: 'refine-hide-title',
+  enhance: 'refine-enhance',
+  items: 'refine-items',
+  title: 'refine-title',
+  link: 'refine-link',
+} as const;
+export type RefineControl = keyof typeof CONTROL_IDS;
+
+export const SELECTOR_CONTROLS: ReadonlySet<RefineControl> = new Set(['items', 'title', 'link']);
+
+interface WarningCopy {
+  readonly text: string;
+  readonly control?: RefineControl;
+}
+
+/**
+UI copy per quality warning code; the API sends codes, this app owns the words. Unknown codes fall back to
+a generic sentence so a new server code never shows raw.
+*/
+const WARNINGS: Readonly<Record<string, WarningCopy>> = {
+  items_without_url: { text: COPY.refineWarnNoUrl, control: 'link' },
+  duplicate_urls: { text: COPY.refineWarnDuplicateUrls, control: 'link' },
+  generic_titles: { text: COPY.refineWarnGenericTitles, control: 'hide' },
+  short_titles: { text: COPY.refineWarnShortTitles, control: 'hide' },
+  low_word_count: { text: COPY.refineWarnLowWordCount, control: 'hide' },
+  run_together_titles: { text: COPY.refineWarnRunTogether, control: 'title' },
+  list_descriptions: { text: COPY.refineWarnListDescriptions, control: 'enhance' },
+  enhance_no_op: { text: COPY.refineWarnEnhanceNoOp, control: 'enhance' },
+  enhance_category_only_description: { text: COPY.refineWarnEnhanceThin, control: 'enhance' },
+  enhance_image_only_description: { text: COPY.refineWarnEnhanceThin, control: 'enhance' },
+  native_feed_present: { text: COPY.refineWarnNativeFeed },
+};
+
+export function describeWarning(code: string): WarningCopy {
+  return WARNINGS[code] ?? { text: COPY.refineWarnUnknown };
+}
+
+/**
+Severe means the feed would mislead a reader: items without links, or mostly label-like titles. Creating
+such a feed takes an explicit "Create anyway".
+*/
+export function isSevere(preview: RefinePreview): boolean {
+  return preview.warnings.includes('items_without_url')
+    ? true
+    : preview.warnings.includes('low_word_count') && preview.lowWordCount * 2 > preview.itemCount;
+}
+
+const GAIN_FIELDS = [
+  ['title', COPY.refineGainTitles],
+  ['description', COPY.refineGainDescriptions],
+  ['published_at', COPY.refineGainDates],
+  ['image', COPY.refineGainImages],
+] as const;
+
+/**
+What "Fill in missing details" added, e.g. "Added 20 descriptions, 5 dates"; empty when it added nothing.
+*/
+export function describeGains(preview: RefinePreview): string {
+  const gains = preview.enhanceGains;
+  if (!gains) return '';
+  const parts = GAIN_FIELDS.filter(([key]) => (gains[key] ?? 0) > 0).map(([key, label]) =>
+    label(gains[key] ?? 0)
+  );
+  return parts.length > 0 ? COPY.refineGainsAdded(parts.join(', ')) : '';
+}
+
+/**
+"5 undated → 20 dated" when enhance supplied dates and the numbers reconcile with the shown items.
+*/
+export function describeDateGain(preview: RefinePreview): string {
+  const added = preview.enhanceGains?.published_at ?? 0;
+  if (added === 0 || preview.items.length !== preview.itemCount) return '';
+  const dated = preview.items.filter((item) => item.publishedLabel).length;
+  return added > dated ? '' : COPY.refineDateGain(preview.itemCount - (dated - added), dated);
+}
 
 /**
 One plain sentence that names the problem and the next step.
@@ -25,6 +105,24 @@ export function describeFailure(kind: RefineFailureKind): string {
     }
     case 'quality': {
       return COPY.refineFailureQuality;
+    }
+  }
+}
+
+/**
+Request failures: rate limits name the wait, server errors keep the wire message.
+*/
+export function describeRequestFailure(failure: RefineFailure): string {
+  switch (failure.kind) {
+    case 'rate_limited': {
+      return COPY.refineRateLimited(failure.retryAfter);
+    }
+    case 'message': {
+      return failure.message;
+    }
+    case 'offline':
+    case 'auth': {
+      return COPY.refineOffline;
     }
   }
 }
@@ -49,8 +147,4 @@ export function groupIssues(issues: readonly RefineIssue[]) {
     (groups[place] ??= []).push(issue);
   }
   return groups;
-}
-
-export function describeIssue(issue: RefineIssue): string {
-  return issue.message;
 }

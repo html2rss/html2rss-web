@@ -703,7 +703,44 @@
 }
 
 .refine-actions {
+  position: sticky;
+  bottom: var(--footer-nav-reserve);
+  z-index: 1;
   grid-area: actions;
+  padding-block: var(--space-3);
+  background: var(--canvas);
+  border-top: var(--border-default);
+}
+
+.refine-more > summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+}
+
+.refine-more > .field-stack {
+  padding-block-start: var(--space-2);
+}
+
+.refine-warnings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.refine-warning {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-danger);
+  border-radius: var(--radius-md);
+  background: var(--bg-danger);
+}
+
+.refine-gain {
+  display: block;
+  color: var(--text-soft);
 }
 
 @media (width >= 48rem) {
@@ -711,6 +748,7 @@
     min-height: 28rem;
     align-content: start;
     grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
     grid-template-areas:
       "fields result"
       "actions result";

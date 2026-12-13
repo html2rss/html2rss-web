@@ -1,14 +1,15 @@
 /* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
 import { COPY } from '../journey/copy';
 import { requestFeedCreation } from '../feeds/feedsService';
 import { RefineWorkspace } from '../refine';
+import { forgetSuggestions } from '../refine/useRefine';
 import { server } from './mocks/server';
 
 const URL_UNDER_REFINE = 'https://example.com/articles';
-const SLOW = { timeout: 3000 };
+const SLOW = { timeout: 4000 };
 
 const candidates = {
   items: [{ selector: 'article', enhance: true, sample: 'First' }],
@@ -17,45 +18,67 @@ const candidates = {
   published: [],
 };
 
+const autoPreview = {
+  item_count: 1,
+  sample_items: [{ title: 'First post', url: 'https://example.com/1', published_at: null }],
+  failure_kind: null,
+  quality_report: null,
+  validation_issues: null,
+};
+
 interface Stubs {
   issues?: object[];
   preview?: object;
   suggest?: object | 'fail';
+  sponsored?: number;
+  strategies?: string[];
 }
 
-function stub({ issues = [], preview, suggest = candidates }: Stubs = {}) {
-  const previews: unknown[] = [];
+function stub({
+  issues = [],
+  preview,
+  suggest = candidates,
+  sponsored = 0,
+  strategies = ['faraday'],
+}: Stubs = {}) {
+  const previews: Record<string, unknown>[] = [];
+  const calls = { suggest: 0 };
   server.use(
-    http.post('/api/v1/refine/suggest_selectors', () =>
-      suggest === 'fail'
-        ? HttpResponse.json({ success: false, error: { message: 'x' } }, { status: 500 })
-        : HttpResponse.json({ success: true, data: { candidates: suggest, strategy: 'botasaurus' } })
+    http.get('/api/v1/strategies', () =>
+      HttpResponse.json({
+        success: true,
+        data: { strategies: strategies.map((id) => ({ id, name: id, display_name: id })) },
+        meta: { total: strategies.length },
+      })
     ),
+    http.post('/api/v1/refine/suggest_selectors', () => {
+      calls.suggest += 1;
+      return suggest === 'fail'
+        ? HttpResponse.json(
+            { success: false, error: { kind: 'server', message: 'Upstream page timed out' } },
+            { status: 504 }
+          )
+        : HttpResponse.json({
+            success: true,
+            data: { candidates: suggest, strategy: 'botasaurus', admission_drops: { sponsored } },
+          });
+    }),
     http.post('/api/v1/refine/validate', () =>
       HttpResponse.json({ success: true, data: { report: { success: issues.length === 0, issues } } })
     ),
     http.post('/api/v1/refine/preview', async ({ request }) => {
-      previews.push(await request.json());
-      return HttpResponse.json({
-        success: true,
-        data: preview ?? {
-          item_count: 1,
-          sample_items: [{ title: 'First post', url: 'https://example.com/1', published_at: null }],
-          failure_kind: null,
-          quality_report: null,
-          validation_issues: null,
-        },
-      });
+      previews.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({ success: true, data: preview ?? autoPreview });
     })
   );
-  return previews;
+  return Object.assign(previews, { calls });
 }
 
 function renderWorkspace(overrides: Partial<Parameters<typeof RefineWorkspace>[0]> = {}) {
   const onSave = vi.fn();
   const onCancel = vi.fn();
   const onAuthFailure = vi.fn();
-  render(
+  const view = render(
     <RefineWorkspace
       url={URL_UNDER_REFINE}
       token="tok"
@@ -66,34 +89,30 @@ function renderWorkspace(overrides: Partial<Parameters<typeof RefineWorkspace>[0
       {...overrides}
     />
   );
-  return { onSave, onCancel, onAuthFailure };
+  return { onSave, onCancel, onAuthFailure, view };
 }
 
+const createButton = () => screen.getByRole('button', { name: COPY.createFeed });
+const openPick = () => fireEvent.click(screen.getByText(COPY.refinePickTitle));
+
 describe('RefineWorkspace', () => {
-  it('seeds from the best suggestions, previews, and saves the signed selector shape', async () => {
+  beforeEach(() => forgetSuggestions());
+
+  it('opens on the automatic feed with the hide filter focused, and creates it without selectors', async () => {
     const previews = stub();
     const { onSave } = renderWorkspace();
 
-    expect(await screen.findByLabelText(COPY.refineItemsLabel, undefined, SLOW)).toHaveValue('article');
-    expect(screen.getByLabelText(COPY.refineTitleLabel)).toHaveValue('h2');
-    expect(screen.getByLabelText(COPY.refineLinkLabel)).toHaveValue('a');
-    expect(screen.getByLabelText(COPY.refinePublishedLabel)).toHaveValue('');
-
+    expect(screen.getByLabelText(COPY.refineHideTitleLabel)).toHaveFocus();
     expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
     expect(previews).toHaveLength(1);
-    expect(previews[0]).toMatchObject({ strategy: 'botasaurus' });
+    expect(previews[0]).toEqual({ url: URL_UNDER_REFINE, strategy: 'botasaurus' });
 
-    fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
-    expect(onSave).toHaveBeenCalledWith({
-      selectors: {
-        items: { selector: 'article', enhance: true },
-        title: { selector: 'h2', extractor: 'text' },
-        url: { selector: 'a', extractor: 'href' },
-      },
-    });
+    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    fireEvent.click(createButton());
+    expect(onSave).toHaveBeenCalledWith({});
   });
 
-  it('creates the feed from exactly the options the preview sent, without the fetch strategy', async () => {
+  it('sends the hide filter and channel options to preview and to create, identically', async () => {
     const previews = stub();
     const created: unknown[] = [];
     server.use(
@@ -105,161 +124,208 @@ describe('RefineWorkspace', () => {
     renderWorkspace({
       onSave: (options) => void requestFeedCreation(URL_UNDER_REFINE, 'tok', options).catch(() => {}),
     });
-
     await screen.findByText('First post', undefined, SLOW);
-    await waitFor(() => expect(screen.getByRole('button', { name: COPY.createFeed })).toBeEnabled(), SLOW);
-    fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
 
+    fireEvent.input(screen.getByLabelText(COPY.refineHideTitleLabel), {
+      target: { value: 'Anzeige, heise+' },
+    });
+    fireEvent.input(screen.getByLabelText(COPY.refineHideLinkLabel), { target: { value: '/plus/' } });
+    fireEvent.input(screen.getByLabelText(COPY.refineLanguageLabel), { target: { value: 'de' } });
+    fireEvent.input(screen.getByLabelText(COPY.refineTimeZoneLabel), { target: { value: 'Europe/Berlin' } });
+
+    await waitFor(() => expect(previews).toHaveLength(2), SLOW);
+    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    fireEvent.click(createButton());
     await waitFor(() => expect(created).toHaveLength(1));
-    const { strategy, ...previewed } = previews.at(-1) as Record<string, unknown>;
+
+    const { strategy, ...previewed } = previews[1]!;
     expect(strategy).toBe('botasaurus');
-    expect(previewed).toHaveProperty('selectors.items.selector', 'article');
+    expect(previewed).toEqual({
+      url: URL_UNDER_REFINE,
+      filters: {
+        exclude: [
+          { field: 'title', contains: 'Anzeige' },
+          { field: 'title', contains: 'heise+' },
+          { field: 'url', contains: '/plus/' },
+        ],
+      },
+      channel: { language: 'de', time_zone: 'Europe/Berlin' },
+    });
     expect(created[0]).toEqual(previewed);
   });
 
-  it('lets the person switch automatic details off and previews again', async () => {
+  it('coalesces a burst of edits into one preview', async () => {
     const previews = stub();
-    const { onSave } = renderWorkspace();
-
-    const toggle = await screen.findByLabelText(COPY.refineEnhanceLabel, { exact: false }, SLOW);
-    expect(toggle).toBeChecked();
+    renderWorkspace();
     await screen.findByText('First post', undefined, SLOW);
 
-    fireEvent.click(toggle);
+    const field = screen.getByLabelText(COPY.refineHideTitleLabel);
+    for (const value of ['A', 'An', 'Anz', 'Anzeige']) fireEvent.input(field, { target: { value } });
+
     await waitFor(() => expect(previews).toHaveLength(2), SLOW);
-    await waitFor(() => expect(screen.getByRole('button', { name: COPY.createFeed })).toBeEnabled(), SLOW);
-    fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(previews).toHaveLength(2);
+  });
 
-    expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({
-        selectors: expect.objectContaining({ items: { selector: 'article', enhance: false } }),
-      })
+  it('offers keep sponsored only when sponsored items were dropped, and hides it with selectors', async () => {
+    const previews = stub({ sponsored: 2 });
+    renderWorkspace();
+
+    const keep = await screen.findByLabelText(new RegExp(COPY.refineKeepSponsoredLabel), undefined, SLOW);
+    expect(screen.getByText(COPY.refineSponsoredHidden(2))).toBeInTheDocument();
+    fireEvent.click(keep);
+    await waitFor(
+      () => expect(previews.at(-1)).toMatchObject({ auto_source: { cleanup: { keep_sponsored: true } } }),
+      SLOW
     );
+
+    openPick();
+    expect(await screen.findByLabelText(COPY.refineItemsLabel)).toHaveValue('article');
+    expect(screen.queryByLabelText(new RegExp(COPY.refineKeepSponsoredLabel))).not.toBeInTheDocument();
+    await waitFor(() => expect(previews.at(-1)).toHaveProperty('selectors.items.selector', 'article'), SLOW);
+    expect(previews.at(-1)).not.toHaveProperty('auto_source');
   });
 
-  it('lists ten items compactly and expands on request', async () => {
-    const items = Array.from({ length: 12 }, (_, index) => ({
-      title: `Post ${index + 1}`,
-      url: `https://example.com/posts/${index + 1}?utm=x`,
-      published_at: '2024-01-05T00:00:00Z',
-    }));
-    stub({ preview: { item_count: 12, sample_items: items } });
-    renderWorkspace();
+  it('says why when there is nothing to pick, and keeps the automatic feed creatable', async () => {
+    stub({ suggest: { items: [], title: [], link: [], published: [] } });
+    const { onSave } = renderWorkspace();
 
-    expect(await screen.findByText('Post 10', undefined, SLOW)).toBeInTheDocument();
-    expect(screen.queryByText('Post 11')).not.toBeInTheDocument();
-    expect(screen.getAllByText('example.com/posts/1')).toHaveLength(1);
-
-    fireEvent.click(screen.getByRole('button', { name: COPY.refineShowAll(12) }));
-    expect(screen.getByText('Post 12')).toBeInTheDocument();
+    openPick();
+    expect(await screen.findByText(COPY.refineNoSuggestions, undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
+    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    fireEvent.click(createButton());
+    expect(onSave).toHaveBeenCalledWith({});
   });
 
-  it('shows a clear loading panel instead of an empty form while reading the page', async () => {
-    stub();
-    renderWorkspace();
-
-    expect(screen.getByText(COPY.refineSuggesting)).toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: COPY.createFeed })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: COPY.back })).toBeInTheDocument();
-
-    expect(await screen.findByLabelText(COPY.refineItemsLabel, undefined, SLOW)).toBeInTheDocument();
-    expect(screen.queryByText(COPY.refineSuggesting)).not.toBeInTheDocument();
-  });
-
-  it('moves focus to the chosen item once suggestions arrive', async () => {
-    stub();
-    renderWorkspace();
-
-    const choice = await screen.findByLabelText(COPY.refineItemsLabel, undefined, SLOW);
-    await waitFor(() => expect(choice).toHaveFocus());
-  });
-
-  it('shows a plain-language next step instead of schema codes when nothing matches', async () => {
-    stub({ preview: { item_count: 0, sample_items: [], failure_kind: 'min_items' } });
-    renderWorkspace();
-
-    expect(await screen.findByText(COPY.refineFailureMinItems, undefined, SLOW)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: COPY.createFeed })).toBeDisabled();
-  });
-
-  it('places validation issues under their field and does not preview', async () => {
-    const previews = stub({
-      issues: [{ path: ['selectors', 'title', 'selector'], code: 'invalid_value', message: 'is blank' }],
-    });
-    renderWorkspace();
-
-    expect(await screen.findByText('is blank', undefined, SLOW)).toBeInTheDocument();
-    expect(document.querySelector('#refine-title-problems')).toHaveTextContent('is blank');
-    expect(previews).toHaveLength(0);
-    expect(screen.getByRole('button', { name: COPY.createFeed })).toBeDisabled();
-  });
-
-  it('lets a person pick another suggestion', async () => {
-    stub({
-      suggest: {
-        ...candidates,
-        items: [
-          { selector: 'article', enhance: true, sample: 'First' },
-          { selector: 'li.post', enhance: false, sample: 'Other' },
-        ],
-      },
-    });
-    renderWorkspace();
-
-    const select = await screen.findByLabelText(COPY.refineItemsLabel, undefined, SLOW);
-    fireEvent.change(select, { target: { value: 'li.post' } });
-
-    expect(select).toHaveValue('li.post');
-  });
-
-  it('keeps manual editing available when suggestions fail', async () => {
+  it('keeps the automatic preview when suggestions fail, showing the server message', async () => {
     stub({ suggest: 'fail' });
     renderWorkspace();
 
-    expect(await screen.findByText(COPY.refineSuggestionsFailed, undefined, SLOW)).toBeInTheDocument();
-    expect(screen.getByLabelText(COPY.refineItemsLabel)).toBeEnabled();
-    expect(screen.getByRole('button', { name: COPY.createFeed })).toBeDisabled();
+    expect(await screen.findByText('Upstream page timed out', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
   });
 
-  it('shows plain copy for a server preview error', async () => {
-    stub();
+  it('names the wait on a rate limit, does not preview, and retries on request', async () => {
+    const previews = stub();
     server.use(
-      http.post('/api/v1/refine/preview', () =>
-        HttpResponse.json(
-          { success: false, error: { code: 'X', message: 'Upstream exploded', kind: 'server' } },
-          { status: 500 }
-        )
+      http.post(
+        '/api/v1/refine/suggest_selectors',
+        () =>
+          HttpResponse.json(
+            { success: false, error: { kind: 'server', message: 'Too many requests' } },
+            { status: 429, headers: { 'Retry-After': '17' } }
+          ),
+        { once: true }
       )
     );
     renderWorkspace();
 
-    expect(await screen.findByText(COPY.refineUnavailable, undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText(COPY.refineRateLimited(17), undefined, SLOW)).toBeInTheDocument();
+    expect(previews).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.tryAgain }));
+    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
   });
 
-  it('surfaces a save failure and disables actions while saving', async () => {
+  it('reuses the suggestions after Back and reopen', async () => {
+    const previews = stub();
+    const { view } = renderWorkspace();
+    await screen.findByText('First post', undefined, SLOW);
+    view.unmount();
+
+    renderWorkspace();
+    await screen.findByText('First post', undefined, SLOW);
+    expect(previews.calls.suggest).toBe(1);
+  });
+
+  it('shows warnings above the preview, links each to its control, and asks for Create anyway', async () => {
+    stub({
+      preview: {
+        ...autoPreview,
+        item_count: 2,
+        quality_report: { warnings: ['items_without_url'], metrics: { items_without_url: 1 } },
+      },
+    });
+    const { onSave } = renderWorkspace();
+
+    expect(await screen.findByText(COPY.refineWarnNoUrl, undefined, SLOW)).toBeInTheDocument();
+    const anyway = await screen.findByRole('button', { name: COPY.refineCreateAnyway }, SLOW);
+    expect(screen.queryByRole('button', { name: COPY.createFeed })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.refineWarnFix }));
+    await waitFor(() => expect(screen.getByLabelText(COPY.refineLinkLabel)).toHaveFocus());
+
+    await waitFor(() => expect(anyway).toBeEnabled(), SLOW);
+    fireEvent.click(anyway);
+    expect(onSave).toHaveBeenCalled();
+  });
+
+  it('offers a browser fetch only when the instance has it, and signs it on create', async () => {
+    const previews = stub({ strategies: ['faraday', 'botasaurus'] });
+    const { onSave } = renderWorkspace();
+
+    await screen.findByText('First post', undefined, SLOW);
+    const fetchMethod = await screen.findByLabelText(COPY.refineFetchLabel, undefined, SLOW);
+    fireEvent.change(fetchMethod, { target: { value: 'botasaurus' } });
+    await waitFor(() => expect(previews).toHaveLength(2), SLOW);
+    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+    fireEvent.click(createButton());
+    expect(onSave).toHaveBeenCalledWith({ strategy: 'botasaurus' });
+  });
+
+  it('hides the fetch method when the instance has no browser', async () => {
     stub();
-    renderWorkspace({ saveError: 'Could not save' });
-    expect(await screen.findByText('Could not save', undefined, SLOW)).toBeInTheDocument();
+    renderWorkspace();
+    await screen.findByText('First post', undefined, SLOW);
+    expect(screen.queryByLabelText(COPY.refineFetchLabel)).not.toBeInTheDocument();
   });
 
-  it('disables save and back while saving', async () => {
-    stub();
-    renderWorkspace({ isSaving: true });
+  it('sends selector-level toggles from "Pick items yourself"', async () => {
+    const previews = stub();
+    renderWorkspace();
+    await screen.findByText('First post', undefined, SLOW);
+    openPick();
 
-    expect(await screen.findByRole('button', { name: COPY.creating }, SLOW)).toBeDisabled();
-    expect(screen.getByRole('button', { name: COPY.back })).toBeDisabled();
+    fireEvent.input(await screen.findByLabelText(COPY.refineItemsExcludeLabel), { target: { value: '.ad' } });
+    fireEvent.change(screen.getByLabelText(COPY.refinePagesLabel), { target: { value: '3' } });
+    fireEvent.click(screen.getByLabelText(new RegExp(COPY.refineEnhanceLabel)));
+
+    await waitFor(
+      () =>
+        expect(previews.at(-1)).toMatchObject({
+          selectors: {
+            items: { selector: 'article', enhance: false, exclude: '.ad', pagination: 3 },
+            title: { selector: 'h2', extractor: 'text' },
+            url: { selector: 'a', extractor: 'href' },
+          },
+        }),
+      SLOW
+    );
   });
 
-  it('goes back', async () => {
-    stub();
-    const { onCancel } = renderWorkspace();
+  it('places validation issues under their field and does not preview them', async () => {
+    const previews = stub({
+      issues: [{ path: ['selectors', 'items', 'selector'], message: 'is not valid CSS' }],
+    });
+    renderWorkspace();
+    await screen.findByText('First post', undefined, SLOW);
+    openPick();
 
-    fireEvent.click(await screen.findByRole('button', { name: COPY.back }, SLOW));
-    expect(onCancel).toHaveBeenCalled();
+    expect(await screen.findByText('is not valid CSS', undefined, SLOW)).toBeInTheDocument();
+    expect(previews).toHaveLength(1);
+    expect(createButton()).toBeDisabled();
   });
 
-  it('hands a rejected token during preview to the caller instead of dead-ending', async () => {
+  it('shows a plain next step instead of schema codes when nothing matches', async () => {
+    stub({ preview: { ...autoPreview, item_count: 0, sample_items: [], failure_kind: 'min_items' } });
+    renderWorkspace();
+
+    expect(await screen.findByText(COPY.refineFailureMinItems, undefined, SLOW)).toBeInTheDocument();
+    expect(createButton()).toBeDisabled();
+  });
+
+  it('hands a rejected token to the caller instead of dead-ending', async () => {
     stub();
     server.use(
       http.post('/api/v1/refine/preview', () =>
@@ -279,62 +345,43 @@ describe('RefineWorkspace', () => {
 
   it('never shows raw network text and offers to check again', async () => {
     stub();
-    server.use(http.post('/api/v1/refine/preview', () => HttpResponse.error()));
+    server.use(http.post('/api/v1/refine/preview', () => HttpResponse.error(), { once: true }));
     renderWorkspace();
 
     expect(await screen.findByText(COPY.refineOffline, undefined, SLOW)).toBeInTheDocument();
     expect(screen.queryByText(/failed to fetch/i)).not.toBeInTheDocument();
 
-    server.use(
-      http.post('/api/v1/refine/preview', () =>
-        HttpResponse.json({
-          success: true,
-          data: { item_count: 1, sample_items: [{ title: 'Back again', url: 'https://example.com/1' }] },
-        })
-      )
-    );
     fireEvent.click(screen.getByRole('button', { name: COPY.tryAgain }));
-
-    expect(await screen.findByText('Back again', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
   });
 
   it('does not let a newer, unchecked draft be saved', async () => {
-    stub({
-      suggest: {
-        ...candidates,
-        items: [
-          { selector: 'article', enhance: true, sample: 'First' },
-          { selector: 'li.post', enhance: false, sample: 'Other' },
-        ],
-      },
-    });
-    const { onSave } = renderWorkspace();
-    await screen.findByText('First post', undefined, SLOW);
-
-    fireEvent.change(screen.getByLabelText(COPY.refineItemsLabel), { target: { value: 'li.post' } });
-
-    expect(screen.getByRole('button', { name: COPY.createFeed })).toBeDisabled();
-    fireEvent.submit(screen.getByRole('button', { name: COPY.createFeed }).closest('form')!);
-    expect(onSave).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByRole('button', { name: COPY.createFeed })).toBeEnabled(), SLOW);
-  });
-
-  it('explains why there is no result yet when suggestions fail', async () => {
-    stub({ suggest: 'fail' });
-    renderWorkspace();
-
-    expect(await screen.findByRole('button', { name: COPY.createFeed }, SLOW)).toBeDisabled();
-    expect(screen.getByText(COPY.refineResultIdle)).toBeVisible();
-  });
-
-  it('offers None for the optional date and keeps a custom selector available', async () => {
     stub();
-    renderWorkspace();
+    const { onSave } = renderWorkspace();
+    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
 
-    const date = await screen.findByLabelText(COPY.refinePublishedLabel, undefined, SLOW);
-    expect(date).toHaveValue('');
-    fireEvent.change(date, { target: { value: '__custom__' } });
+    fireEvent.input(screen.getByLabelText(COPY.refineHideTitleLabel), { target: { value: 'Anzeige' } });
 
-    expect(screen.getByLabelText(COPY.refineCustomSelector(COPY.refinePublishedLabel))).toBeEnabled();
+    expect(createButton()).toBeDisabled();
+    fireEvent.submit(createButton().closest('form')!);
+    expect(onSave).not.toHaveBeenCalled();
+    await waitFor(() => expect(createButton()).toBeEnabled(), SLOW);
+  });
+
+  it('surfaces a save failure and disables actions while saving', async () => {
+    stub();
+    renderWorkspace({ saveError: 'Could not save', isSaving: true });
+
+    expect(screen.getByText('Could not save')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.creating })).toBeDisabled();
+    expect(screen.getByRole('button', { name: COPY.back })).toBeDisabled();
+  });
+
+  it('goes back', () => {
+    stub();
+    const { onCancel } = renderWorkspace();
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.back }));
+    expect(onCancel).toHaveBeenCalled();
   });
 });

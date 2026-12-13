@@ -5,18 +5,26 @@ import {
   resolveApiUrl,
 } from '../feeds/feedsService';
 import type {
-  CreateFeedData,
+  ListStrategiesResponses,
   PreviewRefineFeedData,
   PreviewRefineFeedResponses,
   SuggestRefineSelectorsResponses,
   ValidateRefineSelectorsResponses,
 } from '../api/generated';
-import type { RefineFieldId, RefineSelectors } from './selectorDraft';
+import type { RefineFeedOptions, RefineFieldId, RefineSelectors } from './refineDraft';
 
 type SuggestData = SuggestRefineSelectorsResponses[200]['data'];
 type ValidateData = ValidateRefineSelectorsResponses[200]['data'];
 type PreviewData = PreviewRefineFeedResponses[200]['data'];
-type CreateBody = NonNullable<CreateFeedData['body']>;
+
+/**
+Preview fields the API is adding (#1219). Read through this one widened type so the UI lights up when they
+arrive and the generated contract stays untouched.
+*/
+type PreviewWire = PreviewData & {
+  failure?: { kind?: string; message?: string } | null;
+  excluded_items?: number | unknown[] | null;
+};
 
 export interface RefineCandidate {
   readonly selector: string;
@@ -31,20 +39,15 @@ export interface RefineCandidates {
   readonly strategy?: string;
   readonly items: readonly RefineCandidate[];
   readonly fields: Readonly<Record<RefineFieldId, readonly RefineCandidate[]>>;
+  /**
+  Sponsored items automatic extraction dropped from this page.
+  */
+  readonly sponsoredDropped: number;
 }
 
 export type RefineIssue = Pick<ValidateData['report']['issues'][number], 'path' | 'message'>;
 
 export type RefineFailureKind = NonNullable<PreviewData['failure_kind']>;
-
-/**
-What a refined feed token signs. Preview and create send the same value, so the minted token serves what
-preview showed; only preview adds the fetch `strategy`.
-*/
-export type RefineFeedOptions = { selectors?: RefineSelectors } & Pick<
-  CreateBody,
-  'filters' | 'auto_source' | 'channel'
->;
 
 interface RefineSampleItem {
   readonly title: string;
@@ -59,6 +62,51 @@ export interface RefinePreview {
   readonly itemCount: number;
   readonly items: readonly RefineSampleItem[];
   readonly failureKind?: RefineFailureKind;
+  /**
+  Server sentence for the failure, when the API sends one.
+  */
+  readonly failureMessage?: string;
+  /**
+  Quality warning codes; the UI owns their copy.
+  */
+  readonly warnings: readonly string[];
+  readonly lowWordCount: number;
+  /**
+  Fields "Fill in missing details" added, by field, when enhance ran.
+  */
+  readonly enhanceGains?: Readonly<Record<string, number>>;
+  readonly excludedCount?: number;
+  /**
+  URL of the site's own feed, when the page advertises one.
+  */
+  readonly nativeFeedUrl?: string;
+}
+
+/**
+Why a Refine request failed, in the terms the UI acts on.
+*/
+export type RefineFailure =
+  | { readonly kind: 'rate_limited'; readonly retryAfter: number }
+  | { readonly kind: 'auth' }
+  | { readonly kind: 'offline' }
+  | { readonly kind: 'message'; readonly message: string };
+
+interface ThrownFailure {
+  kind?: string;
+  nextAction?: string;
+  message?: unknown;
+  status?: number;
+  retryAfter?: number;
+}
+
+const DEFAULT_RETRY_AFTER_SECONDS = 30;
+
+export function classifyFailure(error: unknown): RefineFailure {
+  const { kind, nextAction, message, status, retryAfter } = (error ?? {}) as ThrownFailure;
+  if (kind === 'auth' || nextAction === 'enter_token') return { kind: 'auth' };
+  if (status === 429) return { kind: 'rate_limited', retryAfter: retryAfter ?? DEFAULT_RETRY_AFTER_SECONDS };
+  if (kind === undefined || kind === 'network') return { kind: 'offline' };
+  return typeof message === 'string' && message ? { kind: 'message', message } : { kind: 'offline' };
 }
 
 export async function suggestSelectors(url: string, token: string, signal?: AbortSignal) {
@@ -69,16 +117,32 @@ export async function validateSelectors(selectors: RefineSelectors, token: strin
   return parseIssues((await post('validate', { selectors }, token, signal)) as ValidateData);
 }
 
-export async function previewSelectors(
+/**
+`fallbackStrategy` (from suggest) applies only when the options name no fetch method of their own.
+*/
+export async function previewOptions(
   url: string,
   options: RefineFeedOptions,
   token: string,
   signal?: AbortSignal,
-  strategy?: string
+  fallbackStrategy?: string
 ) {
   type PreviewBody = NonNullable<PreviewRefineFeedData['body']>;
-  const body: PreviewBody = { url, ...options, strategy };
-  return parsePreview((await post('preview', body, token, signal)) as PreviewData);
+  const body: PreviewBody = { url, ...options, strategy: options.strategy ?? fallbackStrategy };
+  return parsePreview((await post('preview', body, token, signal)) as PreviewWire);
+}
+
+/**
+Fetch strategies this instance offers.
+*/
+export async function listStrategies(signal?: AbortSignal): Promise<string[]> {
+  const response = await fetch(resolveApiUrl('strategies'), {
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+  if (!response.ok) return [];
+  const payload = await readJsonResponse<ListStrategiesResponses[200]>(response);
+  return (payload?.data?.strategies ?? []).map((strategy) => strategy.id);
 }
 
 async function post(path: string, body: object, token: string, signal?: AbortSignal): Promise<unknown> {
@@ -90,7 +154,12 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
   });
   const payload = await readJsonResponse<{ data?: unknown; error?: unknown }>(response);
 
-  if (!response.ok) throw normalizeFeedCreationErrorFromResponse(response.status, payload?.error, payload);
+  if (!response.ok) {
+    const error = normalizeFeedCreationErrorFromResponse(response.status, payload?.error, payload);
+    const header = response.headers.get('Retry-After');
+    const retryAfter = header ? Number(header) : NaN;
+    throw Number.isFinite(retryAfter) ? { ...error, retryAfter } : error;
+  }
 
   return payload?.data;
 }
@@ -113,6 +182,7 @@ function parseCandidates(data: SuggestData | undefined): RefineCandidates {
       link: toCandidates(candidates?.link),
       published: toCandidates(candidates?.published),
     },
+    sponsoredDropped: data?.admission_drops?.sponsored ?? 0,
   };
 }
 
@@ -127,7 +197,26 @@ function dateLabel(value: string | null | undefined): string {
     : '';
 }
 
-function parsePreview(data: PreviewData | undefined): RefinePreview {
+function count(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+function enhanceGains(metrics: Record<string, unknown>): Record<string, number> | undefined {
+  const gains = metrics.enhance_gains as { keys_added?: Record<string, unknown> } | undefined;
+  return gains?.keys_added
+    ? Object.fromEntries(Object.entries(gains.keys_added).map(([key, value]) => [key, count(value)]))
+    : undefined;
+}
+
+function excludedCount(value: PreviewWire['excluded_items']): number | undefined {
+  if (Array.isArray(value)) return value.length;
+  return typeof value === 'number' ? value : undefined;
+}
+
+function parsePreview(data: PreviewWire | undefined): RefinePreview {
+  const report = data?.quality_report ?? undefined;
+  const metrics = report?.metrics ?? {};
+  const nativeUrl = report?.native_feed?.url;
   return {
     itemCount: data?.item_count ?? 0,
     items: (data?.sample_items ?? []).map((item) => ({
@@ -136,5 +225,11 @@ function parsePreview(data: PreviewData | undefined): RefinePreview {
       publishedLabel: dateLabel(item.published_at),
     })),
     failureKind: data?.failure_kind ?? undefined,
+    failureMessage: data?.failure?.message || undefined,
+    warnings: report?.warnings ?? [],
+    lowWordCount: count(metrics.low_word_count),
+    enhanceGains: enhanceGains(metrics),
+    excludedCount: excludedCount(data?.excluded_items),
+    nativeFeedUrl: typeof nativeUrl === 'string' ? nativeUrl : undefined,
   };
 }

@@ -1,7 +1,12 @@
 /* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
 import { describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { previewSelectors, suggestSelectors, validateSelectors } from '../refine/refineService';
+import {
+  classifyFailure,
+  previewOptions,
+  suggestSelectors,
+  validateSelectors,
+} from '../refine/refineService';
 import type {
   PreviewRefineFeedResponses,
   SuggestRefineSelectorsResponses,
@@ -95,7 +100,7 @@ describe('refineService', () => {
       })
     );
 
-    expect(await previewSelectors('https://example.com/a', { selectors }, 'tok')).toEqual({
+    expect(await previewOptions('https://example.com/a', { selectors }, 'tok')).toEqual({
       itemCount: 120,
       items: [
         { title: 'A', url: 'https://example.com/1', publishedLabel: expect.stringContaining('2024') },
@@ -103,6 +108,8 @@ describe('refineService', () => {
         { title: 'C', url: '', publishedLabel: '' },
       ],
       failureKind: 'min_items',
+      warnings: [],
+      lowWordCount: 0,
     });
   });
 
@@ -122,10 +129,12 @@ describe('refineService', () => {
       )
     );
 
-    expect(await previewSelectors('https://example.com/a', { selectors }, 'tok')).toEqual({
+    expect(await previewOptions('https://example.com/a', { selectors }, 'tok')).toEqual({
       itemCount: 0,
       items: [],
       failureKind: undefined,
+      warnings: [],
+      lowWordCount: 0,
     });
   });
 
@@ -152,9 +161,67 @@ describe('refineService', () => {
       channel: { language: 'en', time_zone: 'Europe/Berlin' },
     };
 
-    await previewSelectors('https://example.com/a', options, 'tok', undefined, 'browserless');
+    await previewOptions('https://example.com/a', options, 'tok', undefined, 'browserless');
 
     expect(body).toEqual({ url: 'https://example.com/a', ...options, strategy: 'browserless' });
+  });
+
+  it('reads quality signals, and the failure, exclusion and native feed fields when the API sends them', async () => {
+    server.use(
+      http.post('/api/v1/refine/preview', () =>
+        HttpResponse.json({
+          success: true,
+          data: {
+            item_count: 4,
+            sample_items: [],
+            failure_kind: 'quality',
+            failure: { kind: 'quality', message: 'Titles look like navigation' },
+            excluded_items: [{ title: 'Ad' }, { title: 'Ad 2' }],
+            quality_report: {
+              warnings: ['low_word_count', 'native_feed_present'],
+              native_feed: { url: 'https://example.com/feed.xml' },
+              metrics: {
+                low_word_count: 3,
+                enhance_gains: { keys_added: { description: 4, published_at: 2 } },
+              },
+            },
+            validation_issues: null,
+          },
+        })
+      )
+    );
+
+    expect(await previewOptions('https://example.com/a', {}, 'tok')).toMatchObject({
+      failureMessage: 'Titles look like navigation',
+      warnings: ['low_word_count', 'native_feed_present'],
+      lowWordCount: 3,
+      enhanceGains: { description: 4, published_at: 2 },
+      excludedCount: 2,
+      nativeFeedUrl: 'https://example.com/feed.xml',
+    });
+  });
+
+  it('carries Retry-After on a rate limit', async () => {
+    server.use(
+      http.post('/api/v1/refine/preview', () =>
+        HttpResponse.json(
+          buildStructuredErrorResponse({
+            code: 'RATE_LIMITED',
+            message: 'Too many requests',
+            kind: 'server',
+          }),
+          { status: 429, headers: { 'Retry-After': '42' } }
+        )
+      )
+    );
+
+    let error: unknown;
+    try {
+      await previewOptions('https://example.com/a', {}, 'tok');
+    } catch (caught) {
+      error = caught;
+    }
+    expect(classifyFailure(error)).toEqual({ kind: 'rate_limited', retryAfter: 42 });
   });
 
   it('throws a structured error for rejected requests', async () => {
@@ -172,7 +239,7 @@ describe('refineService', () => {
       )
     );
 
-    await expect(previewSelectors('https://example.com/a', { selectors }, 'bad')).rejects.toMatchObject({
+    await expect(previewOptions('https://example.com/a', { selectors }, 'bad')).rejects.toMatchObject({
       kind: 'auth',
       nextAction: 'enter_token',
     });
