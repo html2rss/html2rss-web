@@ -129,8 +129,7 @@
   margin: 0 auto;
 }
 
-.form-shell--minimal,
-.result-shell {
+.form-shell--minimal {
   width: 100%;
   margin: 0 auto;
   padding: 0 0 var(--section-gap);
@@ -143,17 +142,7 @@
   box-shadow: none;
 }
 
-.result-shell {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  gap: var(--section-gap);
-}
-
 .form-shell--minimal,
-.result-shell,
 .field-stack,
 .token-gate {
   gap: var(--section-gap-tight);
@@ -199,8 +188,8 @@
   margin: 0 auto;
 }
 
-/* Only the create URL field keeps the prominent control height; the result feed URL is a standard control. */
-.result-shell .dominant-field {
+/* Only the create URL field keeps the prominent control height; the feed URL is a standard control. */
+.feed-summary .dominant-field {
   --control-input-lg-min-height: var(--control-height);
   --dominant-field-action-soft-bg: var(--surface-base);
   --dominant-field-action-soft-hover-bg: var(--border-subtle);
@@ -223,7 +212,7 @@
   justify-items: stretch;
 }
 
-.result-shell .field-block--centered {
+.feed-summary .field-block--centered {
   justify-items: start;
 }
 
@@ -237,8 +226,7 @@
   display: none;
 }
 
-.field-help,
-.result-meta {
+.field-help {
   margin: 0;
   color: var(--text-muted);
   text-align: center;
@@ -535,12 +523,6 @@
   text-align: left;
 }
 
-.result-header {
-  text-align: left;
-  justify-items: start;
-  padding-top: var(--space-2);
-}
-
 .preview-feedback {
   display: inline-flex;
   align-items: center;
@@ -618,13 +600,8 @@
     gap: var(--space-4);
   }
 
-  .result-shell {
-    padding: 0;
-  }
-
   .layout-section-divided,
-  .form-shell--minimal .dominant-field,
-  .result-shell .dominant-field {
+  .form-shell--minimal .dominant-field {
     width: 100%;
   }
 
@@ -645,28 +622,8 @@
   }
 }
 
-/* Refine is preview-first: widen the page frame for this view only, through the shared rail tokens. */
-.page-main:has(.refine-shell) {
-  --layout-page-max-width: 76rem;
-  --layout-rail-shell: 72rem;
-}
-
-.refine-shell {
-  width: min(100%, var(--layout-rail-shell));
-  margin: 0 auto;
-}
-
 .refine-note {
   text-align: start;
-}
-
-.refine-grid {
-  display: grid;
-  gap: var(--space-4);
-  grid-template-areas:
-    "fields"
-    "result"
-    "actions";
 }
 
 .refine-check {
@@ -684,36 +641,6 @@
 .refine-check .field-help {
   display: block;
   text-align: start;
-}
-
-/* Stacked layouts place fields, preview and actions on the grid directly; wide ones make it a sidebar. */
-.refine-side {
-  display: contents;
-}
-
-.refine-fields {
-  grid-area: fields;
-  max-inline-size: 40rem;
-}
-
-.refine-result[hidden] {
-  display: none;
-}
-
-.refine-result {
-  grid-area: result;
-  align-content: start;
-  min-height: 14rem;
-}
-
-.refine-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  grid-area: actions;
-  padding-block: var(--space-3);
-  background: var(--canvas);
-  border-top: var(--border-default);
 }
 
 .refine-more > summary {
@@ -752,34 +679,122 @@
   color: var(--text-soft);
 }
 
-/* Wide: the controls are a sticky sidebar that scrolls inside itself, with the actions as its last row,
-   so Create stays beside the controls and never covers a field. */
-@media (width >= 72rem) {
-  .refine-grid {
-    grid-template: "side result" auto / minmax(22rem, 26rem) minmax(0, 1fr);
-    align-items: start;
-    column-gap: var(--space-5);
+/* Feed workspace: the created feed and its controls beside the preview. The workspace widens the shared
+   frame (top bar included) through the page token, so their content edges stay aligned. */
+.page-shell:has(.feed-workspace) {
+  --layout-page-max-width: 76rem;
+  --layout-rail-shell: 100%;
+}
+
+.feed-workspace {
+  display: grid;
+  grid-template-areas:
+    "side"
+    "preview"
+    "actions";
+  gap: var(--space-4);
+  align-content: start;
+}
+
+.feed-workspace__side {
+  grid-area: side;
+  align-content: start;
+  min-width: 0;
+}
+
+.feed-workspace__preview {
+  grid-area: preview;
+  align-content: start;
+  min-width: 0;
+}
+
+/* Stacked, the actions are a sticky bar in flow: content scrolls above it and the last item ends before it. */
+.feed-workspace__actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  grid-area: actions;
+  padding-block: var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  border-top: var(--border-default);
+  background: var(--canvas);
+}
+
+.feed-summary__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: var(--font-size-2);
+  line-height: var(--line-height-tight, 1.25);
+  overflow-wrap: anywhere;
+}
+
+.feed-summary .dominant-field {
+  transition: opacity 120ms ease;
+}
+
+.feed-summary[data-stale] .dominant-field {
+  opacity: 0.55;
+}
+
+.feed-summary__status:empty {
+  display: none;
+}
+
+.feed-summary__status,
+.feed-workspace__unsaved {
+  text-align: start;
+}
+
+.feed-summary__links .btn {
+  min-height: var(--control-height-sm, 2.25rem);
+  padding-inline: var(--space-3);
+  font-size: var(--font-size-0);
+}
+
+/* Wide: two columns fill the viewport under the top bar; the page stays still and each pane scrolls itself. */
+@media (width >= 64rem) {
+  .page-main:has(.feed-workspace) {
+    height: calc(100dvh - var(--top-bar-height));
+    min-height: 0;
   }
 
-  .refine-side {
-    position: sticky;
-    top: var(--space-4);
+  .page-main:has(.feed-workspace) > .workspace-shell,
+  .page-main:has(.feed-workspace) .workspace-content {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    grid-area: side;
-    max-block-size: calc(100dvh - var(--space-4) * 2);
+    min-height: 0;
   }
 
-  .refine-fields {
-    flex: 1 1 auto;
-    min-block-size: 0;
-    max-inline-size: none;
+  .feed-workspace {
+    flex: 1;
+    min-height: 0;
+    grid-template: "side preview" minmax(0, 1fr) "actions preview" auto / 23.75rem minmax(0, 1fr);
+    column-gap: var(--space-5);
+    row-gap: 0;
+  }
+
+  .feed-workspace__side,
+  .feed-workspace__preview {
     overflow-y: auto;
-    padding-inline-end: var(--space-2);
+    overscroll-behavior: contain;
+    min-height: 0;
   }
 
-  .refine-actions {
-    position: static;
-    flex: none;
+  .feed-workspace__side {
+    padding-inline-end: var(--space-2);
+    padding-block-end: var(--space-3);
   }
+
+  .feed-workspace__preview {
+    padding-inline-end: var(--space-1);
+  }
+
+  .feed-workspace__actions {
+    position: static;
+    padding-block-end: 0;
+  }
+}
+
+.feed-workspace__preview > [role="status"]:empty {
+  display: none;
 }

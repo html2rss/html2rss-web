@@ -1,60 +1,54 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { CreatedFeedResult, FeedCreationError } from '../api/contracts';
+import type { FeedCreationError, FeedRecord } from '../api/contracts';
 import type { RefineFeedOptions } from '../refine';
-import {
-  normalizeFeedCreationError,
-  requestFeedCreation,
-  buildCreatedFeedResult,
-  buildPreviewLoadingResult,
-  buildPreviewWarning,
-  loadPreviewItemsWithRetry,
-  PREVIEW_UNAVAILABLE_MESSAGE,
-  isAbortError,
-} from '../feeds/feedsService';
+import { normalizeFeedCreationError, requestFeedCreation } from '../feeds/feedsService';
 
 interface CreationState {
   isCreating: boolean;
-  result?: CreatedFeedResult;
+  result?: FeedRecord;
   error?: FeedCreationError;
 }
 
 /**
 Feed creation IO only. Callers must pass an already-expanded http(s) URL
 from `expandCreateUrl` — this module does not re-normalize or validate emptiness.
+The created feed's preview is the workspace's job, so creating never fetches the feed itself.
 */
 export function useFeedCreation() {
   const requestIdReference = useRef(0);
-  const previewAbortControllerReference = useRef<AbortController | undefined>(undefined);
   const [state, setState] = useState<CreationState>({ isCreating: false });
-
-  const cancelPreview = () => {
-    previewAbortControllerReference.current?.abort();
-    previewAbortControllerReference.current = undefined;
-  };
 
   useEffect(
     () => () => {
       requestIdReference.current += 1;
-      cancelPreview();
     },
     []
   );
 
-  async function createFeed(normalizedUrl: string, token: string, refineOptions?: RefineFeedOptions) {
+  /**
+  `onCreated` runs in the same tick that commits the new feed, so a route change it makes renders
+  together with the feed instead of one frame later.
+  */
+  async function createFeed(
+    normalizedUrl: string,
+    token: string,
+    refineOptions?: RefineFeedOptions,
+    onCreated?: (feed: FeedRecord) => void
+  ) {
     const requestId = requestIdReference.current + 1;
     requestIdReference.current = requestId;
-    cancelPreview();
     setState((previous) => ({ ...previous, isCreating: true, error: undefined }));
 
     try {
       const feed = await requestFeedCreation(normalizedUrl, token, refineOptions);
-      const result = buildCreatedFeedResult(feed);
-      commitResult(result, requestId, setState, requestIdReference);
-      void hydrateFeedPreview(feed, requestId, setState, requestIdReference, previewAbortControllerReference);
-      return result;
+      if (requestIdReference.current === requestId) {
+        onCreated?.(feed);
+        setState((previous) => ({ ...previous, isCreating: false, error: undefined, result: feed }));
+      }
+      return feed;
     } catch (error) {
       const structuredError = normalizeFeedCreationError(error);
-      failCreation(setState, structuredError);
+      setState((previous) => ({ ...previous, isCreating: false, error: structuredError }));
       throw structuredError;
     }
   }
@@ -62,33 +56,11 @@ export function useFeedCreation() {
   const clearResult = () => {
     globalThis.document?.body?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     requestIdReference.current += 1;
-    cancelPreview();
-    setState((previous) => ({
-      ...previous,
-      isCreating: false,
-      result: undefined,
-    }));
+    setState((previous) => ({ ...previous, isCreating: false, result: undefined }));
   };
 
   const clearError = () => {
     setState((previous) => ({ ...previous, error: undefined }));
-  };
-
-  const retryPreviewFetch = () => {
-    const currentResult = state.result;
-    if (!currentResult) return;
-
-    const requestId = requestIdReference.current + 1;
-    requestIdReference.current = requestId;
-    cancelPreview();
-
-    void hydrateFeedPreview(
-      currentResult.feed,
-      requestId,
-      setState,
-      requestIdReference,
-      previewAbortControllerReference
-    );
   };
 
   return {
@@ -98,93 +70,5 @@ export function useFeedCreation() {
     createFeed,
     clearError,
     clearResult,
-    retryPreviewFetch,
   };
-}
-
-async function hydrateFeedPreview(
-  feed: CreatedFeedResult['feed'],
-  requestId: number,
-  setState: (value: CreationState | ((previous: CreationState) => CreationState)) => void,
-  requestIdReference: { current: number },
-  previewAbortControllerReference: { current: AbortController | undefined }
-) {
-  previewAbortControllerReference.current?.abort();
-  const controller = new AbortController();
-  previewAbortControllerReference.current = controller;
-
-  commitResult(buildPreviewLoadingResult(feed), requestId, setState, requestIdReference);
-
-  try {
-    const previewResult = await loadPreviewItemsWithRetry(feed.json_public_url, controller.signal);
-    if (requestIdReference.current !== requestId) return;
-
-    commitResult(
-      {
-        feed,
-        preview: {
-          status: previewResult.status,
-          items: previewResult.items,
-          totalItems: previewResult.totalItems,
-          isLoading: false,
-        },
-        warnings: previewResult.warnings,
-      },
-      requestId,
-      setState,
-      requestIdReference
-    );
-  } catch (error) {
-    if (isAbortError(error)) return;
-
-    commitResult(
-      {
-        feed,
-        preview: {
-          status: 'preview_failed',
-          items: [],
-          isLoading: false,
-        },
-        warnings: [buildPreviewWarning('PREVIEW_FAILED', PREVIEW_UNAVAILABLE_MESSAGE, true, 'retry')],
-      },
-      requestId,
-      setState,
-      requestIdReference
-    );
-  } finally {
-    if (previewAbortControllerReference.current === controller) {
-      previewAbortControllerReference.current = undefined;
-    }
-  }
-}
-
-function commitResult(
-  result: CreatedFeedResult,
-  requestId: number,
-  setState: (value: CreationState | ((previous: CreationState) => CreationState)) => void,
-  requestIdReference: { current: number }
-) {
-  setState((previous) => {
-    if (requestIdReference.current !== requestId) {
-      return previous;
-    }
-
-    return {
-      ...previous,
-      isCreating: false,
-      error: undefined,
-      result,
-    };
-  });
-}
-
-function failCreation(
-  setState: (value: CreationState | ((previous: CreationState) => CreationState)) => void,
-  error: FeedCreationError
-) {
-  setState((previous) => ({
-    ...previous,
-    isCreating: false,
-    error,
-  }));
 }

@@ -53,7 +53,6 @@ export function useFeedFlow({
     createFeed,
     clearError,
     clearResult,
-    retryPreviewFetch,
   } = useFeedCreation();
 
   const [feedFormData, setFeedFormData] = useState(() => loadFeedDraftState() ?? { url: '' });
@@ -128,9 +127,10 @@ export function useFeedFlow({
 
     try {
       setFeedFormData((previous) => ({ ...previous, url: normalizedUrl }));
-      const createdResult = await createFeed(normalizedUrl, accessToken);
+      await createFeed(normalizedUrl, accessToken, undefined, (feed) =>
+        navigate({ kind: 'result', feedToken: feed.feed_token })
+      );
       clearFeedDraftState();
-      navigate({ kind: 'result', feedToken: createdResult.feed.feed_token });
       setTokenError('');
       return true;
     } catch (submitError) {
@@ -202,7 +202,7 @@ export function useFeedFlow({
     void attemptFeedCreation(token ?? '');
   }, [feedFormData.url, isLoading, mayCreate, navigate, route.kind, token]);
 
-  // Refine overlays the current frame; leaving that frame (back button, new result) closes it.
+  // Refining a page without a feed overlays create; leaving that frame (back button, new result) closes it.
   const routeKey = route.kind === 'result' ? `result:${route.feedToken}` : route.kind;
   useEffect(() => {
     setRefineUrl(undefined);
@@ -213,31 +213,34 @@ export function useFeedFlow({
     setRefineUrl(url);
   };
 
-  const onRefineAuthFailure = () => {
-    const returnUrl = refineUrl;
+  const onRefineAuthFailure = (pageUrl: string) => {
     clearToken();
     setTokenDraft('');
     setTokenError(COPY.tokenRejected);
     setRefineUrl(undefined);
-    if (returnUrl) navigate({ kind: 'token', prefillUrl: returnUrl });
+    navigate({ kind: 'token', prefillUrl: pageUrl });
   };
 
-  const onRefineSave = async (options: RefineFeedOptions) => {
-    if (!refineUrl) return;
-
+  /**
+  Creates the refined feed of `pageUrl` and swaps it in; resolves whether it was created.
+  */
+  const onRefineSave = async (pageUrl: string, options: RefineFeedOptions) => {
     setRefineSaveError('');
     try {
-      const created = await createFeed(refineUrl, token ?? '', options);
-      setRefineUrl(undefined);
-      navigate({ kind: 'result', feedToken: created.feed.feed_token });
+      await createFeed(pageUrl, token ?? '', options, (feed) => {
+        setRefineUrl(undefined);
+        navigate({ kind: 'result', feedToken: feed.feed_token });
+      });
+      return true;
     } catch (submitError) {
       const failure = submitError as FeedCreationError;
       clearError();
       if (failure.kind === 'auth' || failure.nextAction === 'enter_token') {
-        onRefineAuthFailure();
-        return;
+        onRefineAuthFailure(pageUrl);
+        return false;
       }
       setRefineSaveError(failure.message);
+      return false;
     }
   };
 
@@ -245,12 +248,12 @@ export function useFeedFlow({
   useEffect(() => {
     if (route.kind !== 'result') return;
 
-    const isMatched = Boolean(result && result.feed.feed_token === route.feedToken);
+    const isMatched = result?.feed_token === route.feedToken;
     if (isMatched) return;
 
     // Do not carry a prefill URL — that would re-trigger auto-submit and bounce back to result.
     navigate({ kind: 'create' }, { replace: true });
-    // Judge on route entry only: a new result may land one render before its route does (Refine save).
+    // Judge on route entry only.
   }, [navigate, route]);
 
   useEffect(() => {
@@ -306,7 +309,6 @@ export function useFeedFlow({
     creationError,
     clearError,
     clearResult,
-    retryPreviewFetch,
     feedFormData,
     feedFieldErrors,
     tokenDraft,
@@ -334,7 +336,6 @@ export function useFeedFlow({
       setFocusCreateComposerKey((current) => current + 1);
       navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
     },
-    onRetryPreview: retryPreviewFetch,
     refineSaveError,
     onOpenRefine,
     onCloseRefine: () => setRefineUrl(undefined),

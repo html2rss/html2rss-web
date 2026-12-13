@@ -1,10 +1,4 @@
-import type {
-  CreatedFeedResult,
-  FeedCreationError,
-  FeedPreviewState,
-  FeedPreviewWarning,
-  FeedRecord,
-} from '../api/contracts';
+import type { FeedCreationError, FeedRecord } from '../api/contracts';
 import type { AppRoute } from '../routes/appRoute';
 
 /**
@@ -15,12 +9,7 @@ export type AppViewModel =
   | { kind: 'refine'; url: string }
   | { kind: 'submitting' }
   | { kind: 'token_prompt'; tokenError: string; error?: FeedCreationError }
-  | {
-      kind: 'result';
-      feed: FeedRecord;
-      preview: FeedPreviewState;
-      warnings: FeedPreviewWarning[];
-    }
+  | { kind: 'result'; feed: FeedRecord }
   | {
       kind: 'error';
       message: string;
@@ -46,22 +35,17 @@ export function decideJourney({
   feedFieldErrors: { url: string; form: string };
   isCreating: boolean;
   /**
-  URL being refined; set only while the Refine workspace is open.
+  Page being refined before any feed exists (the automatic feed came out empty).
   */
   refineUrl?: string;
   route: AppRoute;
   tokenError: string;
-  result?: CreatedFeedResult;
+  result?: FeedRecord;
 }): AppViewModel {
   if (refineUrl) return { kind: 'refine', url: refineUrl };
 
-  if (result && route.kind === 'result' && result.feed.feed_token === route.feedToken) {
-    return {
-      kind: 'result',
-      feed: result.feed,
-      preview: result.preview,
-      warnings: result.warnings,
-    };
+  if (result && route.kind === 'result' && result.feed_token === route.feedToken) {
+    return { kind: 'result', feed: result };
   }
 
   // Token prompt: URL adapter kind and/or in-field token error after Feed Flow navigates.

@@ -30,15 +30,6 @@ interface UseRefineOptions {
   readonly url: string;
   readonly token: string;
   /**
-  Suggestions by page URL, owned by the caller so Back and reopen does not fetch the page again.
-  */
-  readonly suggestions: Map<string, RefineCandidates>;
-  /**
-  Previews already shown, by page URL and options, owned by the caller so Back and reopen does not
-  spend another preview on options it has seen.
-  */
-  readonly previews: Map<string, RefinePreview>;
-  /**
   Called when the server rejects the access token, so the caller can ask for a new one.
   */
   readonly onAuthFailure: () => void;
@@ -59,39 +50,23 @@ function seedSelectors(draft: RefineDraft, candidates: RefineCandidates | undefi
   };
 }
 
-/**
-Keeps previews of one page only, like the suggestions: opening Refine on another page starts over.
-*/
-function rememberPreview(
-  previews: Map<string, RefinePreview>,
-  url: string,
-  cacheKey: string,
-  preview: RefinePreview
-) {
-  for (const stored of previews.keys()) {
-    if ((JSON.parse(stored) as [string])[0] !== url) previews.delete(stored);
-  }
-  previews.set(cacheKey, preview);
-}
-
 const isRateLimited = (state: { status: string; failure?: RefineFailure }) =>
   state.status === 'failed' && state.failure?.kind === 'rate_limited';
 
-export function useRefine({ url, token, suggestions, previews, onAuthFailure }: UseRefineOptions) {
+export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
   type PreviewState =
     | { readonly status: 'loading' }
     | { readonly status: 'invalid' }
     | { readonly status: 'ready'; readonly preview: RefinePreview }
     | { readonly status: 'failed'; readonly failure: RefineFailure };
   type SuggestionState =
+    | { readonly status: 'idle' }
     | { readonly status: 'loading' }
     | { readonly status: 'ready'; readonly candidates: RefineCandidates }
     | { readonly status: 'failed'; readonly failure: RefineFailure };
   const [draft, setDraft] = useState<RefineDraft>(emptyDraft);
-  const [suggestion, setSuggestion] = useState<SuggestionState>(() => {
-    const remembered = suggestions.get(url);
-    return remembered ? { status: 'ready', candidates: remembered } : { status: 'loading' };
-  });
+  const [suggestion, setSuggestion] = useState<SuggestionState>({ status: 'idle' });
+  // Suggest reads the whole page (up to a minute, and rate limited), so it waits until "Pick items yourself" opens.
   const [suggestAttempt, setSuggestAttempt] = useState(0);
   const [strategies, setStrategies] = useState<readonly string[]>([]);
   const [issues, setIssues] = useState<readonly RefineIssue[]>([]);
@@ -100,6 +75,8 @@ export function useRefine({ url, token, suggestions, previews, onAuthFailure }: 
   const [previewed, setPreviewed] = useState<{ readonly key: string; readonly options: RefineFeedOptions }>();
   const [recheckCount, setRecheckCount] = useState(0);
   const hasStarted = useRef(false);
+  // Previews already shown, by options, so returning to earlier options does not spend another preview.
+  const previews = useRef(new Map<string, RefinePreview>()).current;
 
   const fail = (error: unknown, onFailure: (failure: RefineFailure) => void) => {
     if (isAbortError(error)) return;
@@ -122,15 +99,13 @@ export function useRefine({ url, token, suggestions, previews, onAuthFailure }: 
   }, []);
 
   useEffect(() => {
-    if (suggestAttempt === 0 && suggestions.has(url)) return;
+    if (suggestAttempt === 0) return;
     const controller = new AbortController();
     setSuggestion({ status: 'loading' });
     const load = async () => {
       try {
         const candidates = await suggestSelectors(url, token, controller.signal);
         if (controller.signal.aborted) return;
-        suggestions.clear();
-        suggestions.set(url, candidates);
         setSuggestion({ status: 'ready', candidates });
         setDraft((current) => (current.pick ? seedSelectors(current, candidates) : current));
       } catch (error) {
@@ -148,6 +123,7 @@ export function useRefine({ url, token, suggestions, previews, onAuthFailure }: 
   const options = optionsFromDraft(draft);
   const key = JSON.stringify(options);
   const cacheKey = JSON.stringify([url, key]);
+  const suggestWanted = suggestAttempt > 0;
 
   useEffect(() => {
     if (isBlocked) return;
@@ -177,7 +153,7 @@ export function useRefine({ url, token, suggestions, previews, onAuthFailure }: 
         setPreview({ status: 'loading' });
         const result = await previewOptions(url, options, token, signal);
         if (signal.aborted) return;
-        rememberPreview(previews, url, cacheKey, result);
+        previews.set(cacheKey, result);
         setPreview({ status: 'ready', preview: result });
         setPreviewed({ key, options });
       } catch (error) {
@@ -207,11 +183,21 @@ export function useRefine({ url, token, suggestions, previews, onAuthFailure }: 
   */
   const saveOptions = canSave ? previewed?.options : undefined;
 
-  const setPick = (isOpen: boolean) =>
+  const setPick = (isOpen: boolean) => {
+    if (isOpen && !suggestWanted) {
+      // Loading from the first open frame, so the fields never render empty before suggestions arrive.
+      setSuggestion({ status: 'loading' });
+      setSuggestAttempt(1);
+    }
     setDraft((current) => ({ ...(isOpen ? seedSelectors(current, candidates) : current), pick: isOpen }));
+  };
 
   return {
     draft,
+    /**
+    The options the draft maps to, serialized; equal drafts share one key.
+    */
+    key,
     setDraft,
     setPick,
     suggestion,

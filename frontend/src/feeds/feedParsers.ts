@@ -9,18 +9,12 @@ export function normalizeBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
 
-export const PREVIEW_SAMPLE_SIZE = 5;
-
 export function normalizeRenderableItems(items: unknown[] | undefined): FeedPreviewItem[] {
   return Array.isArray(items)
     ? items
         .map((item) => normalizePreviewItem(item))
         .filter((item): item is FeedPreviewItem => item !== undefined)
     : [];
-}
-
-export function normalizePreviewItems(items: unknown[] | undefined): FeedPreviewItem[] {
-  return normalizeRenderableItems(items).slice(0, PREVIEW_SAMPLE_SIZE);
 }
 
 export function normalizePreviewItem(value: unknown): FeedPreviewItem | undefined {

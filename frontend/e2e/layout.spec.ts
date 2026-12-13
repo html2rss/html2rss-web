@@ -9,11 +9,11 @@ const VIEWPORTS = [
   { width: 390, height: 844 },
 ] as const;
 
-// Each state's first block: the URL field, the token prompt card, the result header.
+// Each state's first block: the URL field, the token prompt card, the feed workspace summary.
 const STATE_TOP = {
   create: '.form-shell[data-state="create"] .dominant-field',
   token: '.token-dialog .token-gate',
-  result: '.result-shell .result-header',
+  result: '.feed-workspace .feed-summary',
 } as const;
 
 const json = (body: unknown, status = 200) => ({
@@ -73,13 +73,13 @@ const LONG_TITLE =
 
 const PREVIEW_ITEMS = [
   { title: LONG_TITLE, url: 'https://example.com/articles/2026/04/an-unusually-long-preview-headline-slug' },
-  ...Array.from({ length: 7 }, (_, index) => ({
+  ...Array.from({ length: 39 }, (_, index) => ({
     title: `Sample preview item ${index + 1}`,
     url: `https://example.com/articles/sample-${index + 1}`,
   })),
 ];
 
-async function mockRefine(page: Page) {
+async function mockRefine(page: Page, quality?: { warnings: string[] }) {
   await page.route(/\/api\/v1$/, (route) =>
     route.fulfill(
       json({
@@ -118,7 +118,10 @@ async function mockRefine(page: Page) {
   );
   await page.route(/\/api\/v1\/refine\/preview$/, (route) =>
     route.fulfill(
-      json({ success: true, data: { item_count: PREVIEW_ITEMS.length, sample_items: PREVIEW_ITEMS } })
+      json({
+        success: true,
+        data: { item_count: 140, sample_items: PREVIEW_ITEMS, quality_report: quality ?? null },
+      })
     )
   );
 }
@@ -135,8 +138,8 @@ async function boxOf(page: Page, selector: string) {
 // The Copy / Copied! action sits in the input's reserved end padding, never over the URL text.
 async function expectCopyActionClear(page: Page) {
   await page.getByRole('button', { name: COPY.copyFeedUrl }).click();
-  await expect(page.locator('.result-shell .dominant-field__action')).toHaveText(COPY.copied);
-  const { actionLeft, textRight, actionFits } = await page.locator('.result-shell .dominant-field').evaluate((field) => {
+  await expect(page.locator('.feed-summary .dominant-field__action')).toHaveText(COPY.copied);
+  const { actionLeft, textRight, actionFits } = await page.locator('.feed-summary .dominant-field').evaluate((field) => {
     const input = field.querySelector('input')!;
     const action = field.querySelector<HTMLElement>('.dominant-field__action')!;
     const inputBox = input.getBoundingClientRect();
@@ -175,6 +178,45 @@ async function expectCompactRow(page: Page, scope: string) {
   expect(metrics.overflow).toBe('ellipsis');
 }
 
+async function createFeed(page: Page) {
+  await page.goto('/');
+  await page.getByLabel(COPY.urlLabel).fill('https://example.com/articles');
+  await page.getByRole('button', { name: COPY.createFeed }).click();
+  await page.locator('#access-token').fill('token-123');
+  await page.getByRole('button', { name: COPY.saveAndContinue }).click();
+  await expect(page.getByText(COPY.feedReady)).toBeVisible();
+}
+
+// Wide workspace: the grid ends inside the viewport, the preview scrolls inside itself, the side pane is
+// its own scroller, and both pane edges sit on the top bar's content edges.
+async function expectWorkspaceFillsViewport(page: Page) {
+  const metrics = await page.evaluate(() => {
+    const grid = document.querySelector('.feed-workspace')!.getBoundingClientRect();
+    const side = document.querySelector<HTMLElement>('.feed-workspace__side')!;
+    const preview = document.querySelector<HTMLElement>('.feed-workspace__preview')!;
+    const inner = document.querySelector<HTMLElement>('.top-bar__inner')!;
+    const innerBox = inner.getBoundingClientRect();
+    const innerStyle = getComputedStyle(inner);
+    return {
+      gridBottom: grid.bottom,
+      innerHeight: window.innerHeight,
+      sideOverflow: getComputedStyle(side).overflowY,
+      previewScrolls: preview.scrollHeight > preview.clientHeight,
+      previewOverflow: getComputedStyle(preview).overflowY,
+      sideLeft: side.getBoundingClientRect().left,
+      previewRight: preview.getBoundingClientRect().right,
+      barLeft: innerBox.left + Number.parseFloat(innerStyle.paddingLeft),
+      barRight: innerBox.right - Number.parseFloat(innerStyle.paddingRight),
+    };
+  });
+  expect(metrics.gridBottom).toBeLessThanOrEqual(metrics.innerHeight);
+  expect(metrics.sideOverflow).toBe('auto');
+  expect(metrics.previewOverflow).toBe('auto');
+  expect(metrics.previewScrolls).toBe(true);
+  expect(Math.abs(metrics.sideLeft - metrics.barLeft)).toBeLessThanOrEqual(1);
+  expect(Math.abs(metrics.previewRight - metrics.barRight)).toBeLessThanOrEqual(1);
+}
+
 async function topOf(page: Page, selector: string): Promise<number> {
   const locator = page.locator(selector).first();
   await expect(locator).toBeVisible();
@@ -201,7 +243,7 @@ async function expectFrameInvariants(page: Page) {
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
 }
 
-async function screenshot(page: Page, state: string, width: number, fullPage = true) {
+async function screenshot(page: Page, state: string, width: number | string, fullPage = true) {
   const directory = process.env.SCREENSHOT_DIR;
   if (!directory) return;
   const prefix = process.env.SCREENSHOT_PREFIX ?? 'layout';
@@ -240,35 +282,67 @@ for (const viewport of VIEWPORTS) {
       const resultTop = await topOf(page, STATE_TOP.result);
       await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toBeFocused();
       expect(Math.abs(resultTop - createTop)).toBeLessThanOrEqual(1);
-      const resultBox = await boxOf(page, STATE_TOP.result);
-      expect(Math.abs(resultBox.left - createBox.left)).toBeLessThanOrEqual(1);
-      expect(Math.abs(resultBox.width - createBox.width)).toBeLessThanOrEqual(1);
-      await expectCompactRow(page, '.result-shell');
+      if (viewport.width < 1024) {
+        const resultBox = await boxOf(page, STATE_TOP.result);
+        expect(Math.abs(resultBox.left - createBox.left)).toBeLessThanOrEqual(1);
+      }
+      // Without Refine the workspace lists every item the feed serves, uncapped, and no controls.
+      await expect(page.locator('.feed-workspace__preview .ui-item')).toHaveCount(PREVIEW_ITEMS.length);
+      await expect(page.getByLabel(COPY.refineHideTitleLabel)).toHaveCount(0);
+      await expectCompactRow(page, '.feed-workspace__preview');
       await expectCopyActionClear(page);
       await expectFrameInvariants(page);
-      await screenshot(page, 'result', viewport.width);
+      if (viewport.width >= 1024) await expectWorkspaceFillsViewport(page);
+      await screenshot(page, 'workspace-norefine', viewport.width, false);
     });
 
-    test('refine preview rows stay compact without overflow', async ({ page }) => {
+    test('the feed workspace previews through refine beside its controls', async ({ page }) => {
       await mockApi(page);
       await mockRefine(page);
-      await page.goto('/');
-      await page.getByLabel(COPY.urlLabel).fill('https://example.com/articles');
-      await page.getByRole('button', { name: COPY.createFeed }).click();
-      await page.locator('#access-token').fill('token-123');
-      await page.getByRole('button', { name: COPY.saveAndContinue }).click();
-      await page.getByRole('button', { name: COPY.refineEntry }).click();
-      await expect(page.getByRole('heading', { name: COPY.refineTitle })).toBeVisible();
+      await createFeed(page);
 
-      await expectCompactRow(page, '.refine-result');
-      await expect(page.locator('.refine-result .ui-item')).toHaveCount(8);
+      await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toBeFocused();
+      await expect(page.locator('.feed-workspace__preview .ui-item')).toHaveCount(PREVIEW_ITEMS.length);
+      await expect(page.getByText(COPY.previewItemCount(PREVIEW_ITEMS.length, 140))).toBeVisible();
+      await expectCompactRow(page, '.feed-workspace__preview');
       await expectFrameInvariants(page);
-      await screenshot(page, 'refine', viewport.width, false);
-      if (viewport.width === 1440) {
-        const rowsInView = await page
-          .locator('.refine-result .ui-item')
-          .evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().bottom <= window.innerHeight).length);
-        expect(rowsInView).toBeGreaterThanOrEqual(8);
+
+      if (viewport.width >= 1024) {
+        await expectWorkspaceFillsViewport(page);
+        await screenshot(page, 'workspace', viewport.width, false);
+        return;
+      }
+
+      // Stacked: the page scrolls, the actions are a sticky bar, and the last item ends above it.
+      await screenshot(page, 'workspace', viewport.width, false);
+      await page.evaluate(() => window.scrollTo(0, document.scrollingElement!.scrollHeight));
+      const { lastItemBottom, barTop, barBottom } = await page.evaluate(() => {
+        const items = document.querySelectorAll('.feed-workspace__preview .ui-item');
+        const bar = document.querySelector('.feed-workspace__actions')!.getBoundingClientRect();
+        return {
+          lastItemBottom: items[items.length - 1]!.getBoundingClientRect().bottom,
+          barTop: bar.top,
+          barBottom: bar.bottom,
+        };
+      });
+      expect(lastItemBottom).toBeLessThanOrEqual(barTop + 1);
+      expect(barBottom).toBeLessThanOrEqual(viewport.height + 1);
+      await screenshot(page, 'workspace', `${viewport.width}-bottom`, false);
+    });
+
+    test('quality warnings sit atop the preview and Update turns into Update anyway', async ({ page }) => {
+      await mockApi(page);
+      await mockRefine(page, { warnings: ['items_without_url'] });
+      await createFeed(page);
+
+      await expect(page.locator('.feed-workspace__preview .refine-warnings')).toBeVisible();
+      await page.getByLabel(COPY.refineHideTitleLabel).fill('Sponsored');
+      await expect(page.getByText(COPY.unsavedChanges)).toBeVisible();
+      await expect(page.getByRole('button', { name: COPY.updateAnyway })).toBeEnabled();
+      await expectFrameInvariants(page);
+      if (viewport.width >= 1024) {
+        await expectWorkspaceFillsViewport(page);
+        await screenshot(page, 'workspace-issues', viewport.width, false);
       }
     });
 

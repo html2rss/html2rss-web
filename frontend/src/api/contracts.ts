@@ -49,20 +49,6 @@ export interface FeedPreviewWarning {
   nextAction: FeedNextAction;
 }
 
-export interface FeedPreviewState {
-  status: FeedPreviewStatus;
-  items: FeedPreviewItem[];
-  // Items the feed serves; `items` is only a sample.
-  totalItems?: number;
-  isLoading: boolean;
-}
-
-export interface CreatedFeedResult {
-  feed: FeedRecord;
-  preview: FeedPreviewState;
-  warnings: FeedPreviewWarning[];
-}
-
 export interface FeedCreationError {
   kind: FeedErrorKind;
   code: FeedCreationErrorCode;

@@ -1,10 +1,10 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { ResultDisplay } from './ResultDisplay';
+import { FeedWorkspace } from './FeedWorkspace';
 import { CreateFeedPanel, ProjectLinks, TaskLinks } from './AppPanels';
 import { focusTopBarControl, TopBar } from './TopBar';
 import { IosShortcutHelp } from './IosShortcutHelp';
-import { REFINE_ENTRY_ID, RefineWorkspace, type RefineCandidates, type RefinePreview } from '../refine';
+import { REFINE_ENTRY_ID, RefineWorkspace } from '../refine';
 import { Notice } from './Notice';
 import { COPY } from '../journey/copy';
 import { useSession } from '../session';
@@ -52,7 +52,6 @@ export function App() {
     onCancelTokenPrompt,
     onRetryCreate,
     onCreateAnother,
-    onRetryPreview,
     refineSaveError,
     onOpenRefine,
     onCloseRefine,
@@ -83,11 +82,8 @@ export function App() {
     return () => cancelAnimationFrame(focusHandle);
   }, [utilityHelp]);
 
-  // Back from Refine returns focus to the control that opened it, after the panel's own mount focus.
+  // Back from refining a page without a feed returns focus to the control that opened it.
   const isReturningFromRefine = useRef(false);
-  // Suggestions and previews outlive the workspace, so Back and reopen does not fetch the page again.
-  const refineSuggestions = useRef(new Map<string, RefineCandidates>());
-  const refinePreviews = useRef(new Map<string, RefinePreview>());
   useEffect(() => {
     if (!isReturningFromRefine.current || viewModel.kind === 'refine') return;
     isReturningFromRefine.current = false;
@@ -138,27 +134,23 @@ export function App() {
         <p>{COPY.loadingInstanceBody}</p>
       </Notice>
     );
-  } else if (viewModel.kind === 'refine') {
+  } else if (viewModel.kind === 'result' && !refineAvailable) {
+    bodyContent = <FeedWorkspace feed={viewModel.feed} onCreateAnother={onCreateAnother} />;
+  } else if (viewModel.kind === 'refine' || viewModel.kind === 'result') {
+    // One instance across Update and the first save of a page without a feed, so the controls keep their draft.
+    const feed = viewModel.kind === 'result' ? viewModel.feed : undefined;
+    const pageUrl = feed ? feed.url : (viewModel as { url: string }).url;
     bodyContent = (
       <RefineWorkspace
-        url={viewModel.url}
+        url={pageUrl}
         token={token ?? ''}
+        feed={feed}
         isSaving={isCreating}
         saveError={refineSaveError}
-        onSave={(options) => void onRefineSave(options)}
+        onSave={(options) => onRefineSave(pageUrl, options)}
         onCancel={onCancelRefine}
-        suggestions={refineSuggestions.current}
-        previews={refinePreviews.current}
-        onAuthFailure={onRefineAuthFailure}
-      />
-    );
-  } else if (viewModel.kind === 'result') {
-    bodyContent = (
-      <ResultDisplay
-        viewModel={viewModel}
         onCreateAnother={onCreateAnother}
-        onRetryPreview={onRetryPreview}
-        onRefine={refineAvailable ? () => onOpenRefine(viewModel.feed.url) : undefined}
+        onAuthFailure={() => onRefineAuthFailure(pageUrl)}
       />
     );
   } else {
