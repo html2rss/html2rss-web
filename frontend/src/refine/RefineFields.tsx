@@ -13,6 +13,12 @@ interface FieldRowProperties {
   id: string;
   label: string;
   hint?: string;
+  /**
+  Keeps the hint's line in the flow (hidden until focus) and shows it regardless of focus, so a note that
+  appears on blur never moves the rows below.
+  */
+  isHintPinned?: boolean;
+  isHintReserved?: boolean;
   errors?: readonly string[];
   children: ComponentChildren;
 }
@@ -21,9 +27,22 @@ interface FieldRowProperties {
 One control in the customize column: label left, control right (stacked in a narrow column). The hint shows
 while the control has focus; errors always show.
 */
-function FieldRow({ id, label, hint, errors = [], children }: FieldRowProperties) {
+function FieldRow({
+  id,
+  label,
+  hint,
+  isHintPinned,
+  isHintReserved,
+  errors = [],
+  children,
+}: FieldRowProperties) {
   return (
-    <div class="field-row" data-invalid={errors.length > 0 || undefined}>
+    <div
+      class="field-row"
+      data-invalid={errors.length > 0 || undefined}
+      data-hint-reserved={isHintReserved || undefined}
+      data-hint-pinned={isHintPinned || undefined}
+    >
       <label class="field-row__label" htmlFor={id}>
         {label}
       </label>
@@ -362,7 +381,8 @@ export function ComboField({ id, label, value, hint, options, canonical, onChang
   const listId = `${id}-listbox`;
   const needle = query?.trim().toLowerCase() ?? '';
   const shown = needle ? options.filter((option) => matches(option, needle)) : options;
-  const notes = isUnsent ? [COPY.refineComboUnsent] : [];
+  // An unapplied value takes the hint's reserved line, so the note never reflows the column.
+  const shownHint = isUnsent ? COPY.refineComboUnsent : hint;
 
   useEffect(() => {
     const option = list.current?.children[active] as HTMLElement | undefined;
@@ -416,7 +436,7 @@ export function ComboField({ id, label, value, hint, options, canonical, onChang
   };
 
   return (
-    <FieldRow id={id} label={label} hint={hint} errors={notes}>
+    <FieldRow id={id} label={label} hint={shownHint} isHintReserved isHintPinned={isUnsent}>
       <div class="combo-field">
         <input
           id={id}
@@ -431,7 +451,7 @@ export function ComboField({ id, label, value, hint, options, canonical, onChang
           aria-expanded={isOpen}
           aria-controls={listId}
           aria-activedescendant={isOpen && active >= 0 ? `${id}-option-${active}` : undefined}
-          aria-describedby={describedBy(id, hint, notes)}
+          aria-describedby={describedBy(id, shownHint, [])}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
             setIsUnsent(false);

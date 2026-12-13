@@ -729,14 +729,25 @@
   pointer-events: none;
 }
 
-.field-row[data-invalid] .field-row__hint {
+.field-row:focus-within .field-row__hint {
+  display: block;
+}
+
+.field-row[data-invalid] .field-row__hint,
+.field-row[data-hint-reserved] .field-row__hint {
   position: static;
+  display: block;
   padding-block: 0;
 }
 
-.field-row:focus-within .field-row__hint,
-.field-row[data-invalid] .field-row__hint {
-  display: block;
+/* A reserved hint line always holds its space; focus or a pinned note only reveals it. */
+.field-row[data-hint-reserved] .field-row__hint {
+  visibility: hidden;
+}
+
+.field-row[data-hint-pinned] .field-row__hint,
+.field-row[data-hint-reserved]:focus-within .field-row__hint {
+  visibility: visible;
 }
 
 @container refine-fields (width < 22rem) {

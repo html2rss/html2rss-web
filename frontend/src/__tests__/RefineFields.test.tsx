@@ -183,6 +183,9 @@ describe('ComboField', () => {
     expect(seen.value).toBe('unset');
     expect(input).toHaveValue('germ');
     expect(screen.getByText(COPY.refineComboUnsent)).toBeInTheDocument();
+    // The note takes the hint's reserved line, so the rows below never move.
+    expect(input.closest('.field-row')).toHaveAttribute('data-hint-reserved');
+    expect(input.closest('.field-row')).toHaveAttribute('data-hint-pinned');
 
     fireEvent.input(input, { target: { value: 'German — de' } });
     fireEvent.blur(input);
