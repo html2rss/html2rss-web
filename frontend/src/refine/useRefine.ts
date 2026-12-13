@@ -124,8 +124,9 @@ export function useRefine({ url, token, suggestions, onAuthFailure }: UseRefineO
   }, [url, token, suggestAttempt]);
 
   const candidates = suggestion.status === 'ready' ? suggestion.candidates : undefined;
-  // While rate-limited, another request would be rejected too; wait for Try again.
-  const isBlocked = suggestion.status === 'loading' || isRateLimited(suggestion) || isRateLimited(preview);
+  // The preview reads the page alongside suggest (the server shares one fetch between them). Only a
+  // rate limit holds it back, since another request would be rejected too; wait for Try again.
+  const isBlocked = isRateLimited(preview);
   const options = optionsFromDraft(draft);
   const key = JSON.stringify(options);
 

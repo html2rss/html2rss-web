@@ -273,7 +273,7 @@ describe('RefineWorkspace', () => {
     expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
   });
 
-  it('names the wait on a rate limit, does not preview, and retries on request', async () => {
+  it('names the wait on a rate limit and retries suggestions on request', async () => {
     const previews = stub();
     server.use(
       http.post(
@@ -289,10 +289,26 @@ describe('RefineWorkspace', () => {
     renderWorkspace();
 
     expect(await screen.findByText(COPY.refineRateLimited(17), undefined, SLOW)).toBeInTheDocument();
-    expect(previews).toHaveLength(0);
+    expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: COPY.tryAgain }));
+    await waitFor(() => expect(previews.calls.suggest).toBe(1), SLOW);
+    await waitFor(() => expect(screen.queryByText(COPY.refineRateLimited(17))).not.toBeInTheDocument(), SLOW);
+  });
+
+  it('previews the automatic feed without waiting for suggestions', async () => {
+    stub();
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    server.use(
+      http.post('/api/v1/refine/suggest_selectors', async () => {
+        await gate;
+        return HttpResponse.json({ success: true, data: { candidates, admission_drops: {} } });
+      })
+    );
+    renderWorkspace();
+
     expect(await screen.findByText('First post', undefined, SLOW)).toBeInTheDocument();
+    release();
   });
 
   it('shows one card when suggestions and preview fail for the same reason', async () => {
