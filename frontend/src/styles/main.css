@@ -80,7 +80,7 @@
   justify-self: end;
 }
 
-.top-bar__toggle {
+.top-bar .top-bar__toggle {
   display: none;
   min-width: 2.5rem;
   min-height: 2.5rem;
@@ -98,7 +98,7 @@
 
 /* Below 1024px the task links fold into the ☰ disclosure; the open menu drops below the bar. */
 @media (width < 64rem) {
-  .top-bar__toggle {
+  .top-bar .top-bar__toggle {
     display: inline-grid;
     place-items: center;
   }
@@ -665,8 +665,7 @@
     padding-inline: var(--space-3);
   }
 
-  .utility-link,
-  .utility-button {
+  .app-footer .utility-link {
     color: var(--text-faint);
     font-size: var(--font-size-00);
     opacity: 0.92;
