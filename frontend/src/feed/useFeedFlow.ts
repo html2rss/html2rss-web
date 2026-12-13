@@ -120,9 +120,12 @@ export function useFeedFlow({
 
     try {
       setFeedFormData((previous) => ({ ...previous, url: normalizedUrl }));
-      await createFeed(normalizedUrl, accessToken, undefined, (feed) =>
-        navigate({ kind: 'result', feedToken: feed.feed_token })
-      );
+      // The token step is transient: the result replaces it, so Back never replays its auto-create.
+      await createFeed(normalizedUrl, accessToken, undefined, (feed) => {
+        const next = { kind: 'result', feedToken: feed.feed_token } as const;
+        if (route.kind === 'token') navigate(next, { replace: true });
+        else navigate(next);
+      });
       clearFeedDraftState();
       setTokenError('');
       return true;
