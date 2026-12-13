@@ -704,6 +704,7 @@
 .field-row__control {
   --radius-pill: 6px;
 
+  position: relative;
   display: grid;
   gap: var(--space-1);
   min-width: 0;
@@ -715,8 +716,22 @@
   text-align: start;
 }
 
+/* The focus hint overlays the gap below its control instead of reflowing the column: a reflow on blur would
+   move whatever the pointer pressed before the click lands. With an error it joins the flow. */
 .field-row__hint {
+  position: absolute;
+  top: 100%;
+  inset-inline: 0;
+  z-index: 1;
   display: none;
+  padding-block: 2px;
+  background: var(--canvas);
+  pointer-events: none;
+}
+
+.field-row[data-invalid] .field-row__hint {
+  position: static;
+  padding-block: 0;
 }
 
 .field-row:focus-within .field-row__hint,

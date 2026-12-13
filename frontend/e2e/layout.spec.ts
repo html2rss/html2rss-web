@@ -459,7 +459,11 @@ for (const viewport of VIEWPORTS) {
         const link = nav.getByRole('link', { name });
         await link.click();
         await page.waitForTimeout(300);
-        await expect(link).toHaveAttribute('aria-expanded', 'true');
+        // Below 1024px activating an item closes the ☰ menu, so the link is hidden but still expanded.
+        await expect(nav.getByRole('link', { name, includeHidden: true })).toHaveAttribute(
+          'aria-expanded',
+          'true'
+        );
         await expect(page.getByRole('button', { name: COPY.close })).toBeFocused();
         await page.keyboard.press('Enter');
       };
