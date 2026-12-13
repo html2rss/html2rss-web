@@ -117,6 +117,28 @@ RSpec.describe Html2rss::Web::Boot::Setup do
       end
     end
 
+    context 'with a captured boot log and the legacy config layout' do
+      include_context 'with captured boot log'
+
+      before do
+        allow(Html2rss::Web::LocalConfig).to receive_messages(
+          config_path: Html2rss::Web::LocalConfig::LEGACY_CONFIG_FILE,
+          feeds: { one: {}, two: {} }, global: {}
+        )
+        allow(Html2rss::Web::EnvironmentValidator).to receive_messages(validate_environment!: nil,
+                                                                       validate_production_security!: nil)
+      end
+
+      it 'warns, never refuses, and names the import command', :aggregate_failures do
+        ClimateControl.modify(boot_env) { expect { described_class.call! }.not_to raise_error }
+
+        warnings = lines.select { it[:event_name]&.start_with?('config.') }
+        expect(warnings.map { it[:event_name] }).to eq(%w[config.legacy_file config.feeds_key])
+        expect(warnings.first[:message]).to include('Rename config/feeds.yml to config/config.yml')
+        expect(warnings.last[:message]).to include('2 feed(s)', 'registry import-feeds-yml')
+      end
+    end
+
     it 'exposes stable documentation URLs', :aggregate_failures do
       expect(described_class::DOCS_URL).to eq('https://html2rss.github.io')
       expect(described_class::TROUBLESHOOTING_URL)

@@ -141,7 +141,7 @@ RUN apk add --no-cache \
   --ingroup "$USER" \
   --no-create-home \
   --uid "$UID" "$USER" \
-  && mkdir -p /app \
+  && mkdir -p /app /app/data/feeds \
   && chown "$USER":"$USER" -R /app
 
 WORKDIR /app
@@ -149,7 +149,7 @@ WORKDIR /app
 USER 991
 
 COPY --from=builder /usr/local/bundle /usr/local/bundle
-COPY --chown=$USER:$USER bin/docker-healthcheck ./bin/docker-healthcheck
+COPY --chown=$USER:$USER bin/docker-healthcheck bin/html2rss-web ./bin/
 COPY --chown=$USER:$USER Gemfile Gemfile.lock app.rb config.ru ./
 COPY --chown=$USER:$USER app ./app
 COPY --chown=$USER:$USER config ./config

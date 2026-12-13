@@ -14,6 +14,20 @@ RSpec.describe Html2rss::Web::Catalog::Merge do
     expect(entries.first.to_h.fetch(:last_result)).to eq(state: 'unknown', code: nil, at: nil)
   end
 
+  context 'with a local feeds directory' do
+    include_context 'with a local feeds directory'
+
+    it 'lists directory feeds that name a directory.title and leaves out untitled ones', :aggregate_failures do
+      place_feed('titled.yml', feed_yaml(id: 'a.test/titled', directory: { title: 'Titled' }))
+      place_feed('untitled.yml', feed_yaml(id: 'a.test/untitled'))
+
+      ids = described_class.call.map(&:id)
+
+      expect(ids).to include('a.test/titled')
+      expect(ids).not_to include('a.test/untitled')
+    end
+  end
+
   it 'joins recorded LastResults onto matching ids' do
     render = Html2rss::Web::Feeds::Contracts::RenderResult.new(
       status: :ok,

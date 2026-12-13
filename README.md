@@ -70,20 +70,37 @@ TLS_CERTIFICATE_PATH=/path/to/fullchain.pem
 TLS_KEY_PATH=/path/to/privkey.pem
 ```
 
-## Custom feeds (escape hatch)
+## Custom feeds
 
-When auto-source is not enough, mount a YAML feeds file:
+A custom feed is one YAML file in the local feeds directory (`HTML2RSS_FEEDS_DIR`, default `/app/data/feeds` in the image, a named volume in `docker-compose.yml`). It is served at `/<registry.id>.rss` without a restart. Feeds under the `feeds:` key of the config file keep working.
 
-```yaml
-# In docker-compose.yml:
-volumes:
-  - type: bind
-    source: ./config/feeds.yml
-    target: /app/config/feeds.yml
-    read_only: true
+```bash
+# Add an MCP `capture` result (or any feed YAML) from the host, then check:
+docker compose exec -T web bin/html2rss-web registry add - < feed.yml
+docker compose exec web bin/html2rss-web registry status
 ```
 
-See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/).
+- `registry add` validates the feed first. An invalid feed is rejected with a message and nothing is written. Without `registry.id`, the id is derived from the channel URL (or the file name) and printed.
+- Files you place in `<dir>/configs/*.yml` yourself are served too and need `registry.id`. One invalid file is logged and listed by `registry status`; every other feed keeps serving.
+- A feed with `directory.title` is listed in the public catalog (`GET /api/v1/configs`, off with `CONFIG_CATALOG_ENABLED=false`). `registry add` always sets one.
+- On a name clash, the `feeds:` entry wins over the directory feed. `registry status` lists shadowed names.
+
+See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/) for the YAML format.
+
+### Migrating `feeds:` and `feeds.yml`
+
+The app settings file is now `config/config.yml`. `config/feeds.yml` is still read when `config.yml` is absent, and boot logs a warning for it and for a non-empty `feeds:` key. Nothing breaks if you do nothing. To move over and keep every feed URL:
+
+```bash
+# 1. Rename the settings file (accounts, headers and stylesheets stay in it).
+# 2. Preview, then move the feeds: entries into the feeds directory; old URLs keep working as aliases.
+# 3. Delete the feeds: key from config.yml.
+mv config/feeds.yml config/config.yml
+docker compose exec web bin/html2rss-web registry import-feeds-yml
+docker compose exec web bin/html2rss-web registry import-feeds-yml --apply
+```
+
+If you bind-mount the file, mount it at `/app/config/config.yml`. A later 1.x release imports remaining `feeds:` entries on boot and ignores the key.
 
 ## Development (Docker)
 

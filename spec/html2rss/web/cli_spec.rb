@@ -1,0 +1,158 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'tempfile'
+
+RSpec.describe Html2rss::Web::CLI do
+  include_context 'with a local feeds directory'
+
+  let(:out) { StringIO.new }
+  let(:err) { StringIO.new }
+
+  def run(*argv) = described_class.run(argv, out:, err:)
+
+  def source_file(yaml, name: 'feed.yml')
+    path = File.join(Dir.mktmpdir('source'), name)
+    File.write(path, yaml)
+    path
+  end
+
+  describe 'registry add' do
+    it 'validates, stores and serves the feed without a restart', :aggregate_failures do
+      expect(Html2rss::Web::LocalFeeds.find('example.com/news')).to be_nil
+      expect(run('registry', 'add', source_file(feed_yaml))).to eq(0)
+      expect(Html2rss::Web::LocalConfig.find('example.com/news').dig(:channel, :url)).to eq('https://example.com/news')
+      expect(out.string).to include('/example.com/news.rss')
+    end
+
+    it 'rejects an invalid feed with a message and writes nothing', :aggregate_failures do
+      path = source_file("registry:\n  id: bad.com/feed\nchannel: nope\n")
+
+      expect(run('registry', 'add', path)).to eq(1)
+      expect(err.string).to include('Not added')
+      expect(Dir.glob(File.join(feeds_dir, '**', '*')).select { File.file?(it) }).to be_empty
+    end
+
+    it 'derives registry.id from the channel URL and says so', :aggregate_failures do
+      expect(run('registry', 'add', source_file(feed_yaml(id: nil)))).to eq(0)
+      expect(out.string).to include('using example.com/news')
+      expect(File).to exist(File.join(configs_dir, 'example.com/news.yml'))
+    end
+
+    it 'falls back to the file name when the URL yields no id', :aggregate_failures do
+      allow(Html2rss::Registry::LocalBundle::FeedId).to receive(:default).and_return('')
+
+      expect(run('registry', 'add', source_file(feed_yaml(id: nil), name: 'My Feed.yml'))).to eq(0)
+      expect(out.string).to include('using my-feed')
+    end
+
+    it 'reads stdin for -', :aggregate_failures do
+      allow($stdin).to receive(:read).and_return(feed_yaml)
+
+      expect(run('registry', 'add', '-')).to eq(0)
+      expect(Html2rss::Web::LocalFeeds.find('example.com/news')).not_to be_nil
+    end
+
+    it 'does not require directory.title' do
+      run('registry', 'add', source_file(feed_yaml))
+
+      expect(Html2rss::Web::LocalFeeds.find('example.com/news')).not_to be_nil
+    end
+
+    it 'needs a file argument', :aggregate_failures do
+      expect(run('registry', 'add')).to eq(1)
+      expect(err.string).to include('Usage')
+    end
+  end
+
+  describe 'registry status' do
+    it 'lists served feeds and invalid files', :aggregate_failures do
+      place_feed('good.yml')
+      place_feed('bad.yml', "registry:\n  id: bad.com/feed\nchannel: nope\n")
+
+      expect(run('registry', 'status')).to eq(0)
+      expect(out.string).to include('ok       example.com/news', 'invalid  configs/bad.yml', '1 served, 1 invalid')
+    end
+
+    it 'names directory feeds that a feeds: entry shadows' do
+      place_feed('news.yml', feed_yaml(registry: { aliases: ['clash'] }))
+      allow(Html2rss::Web::LocalConfig).to receive(:feeds).and_return(clash: {})
+
+      run('registry', 'status')
+
+      expect(out.string).to include('shadowed clash')
+    end
+  end
+
+  describe 'registry import-feeds-yml' do
+    let(:config_file) do
+      source_file(<<~YAML)
+        auth:
+          accounts:
+            - username: extra
+              token: secret
+              allowed_urls: ['*']
+        headers:
+          User-Agent: custom
+        stylesheets:
+          - href: /rss.xsl
+        feeds:
+          oldkey:
+            channel:
+              url: https://example.com/news
+              title: Example
+            selectors:
+              items: { selector: li }
+              title: { selector: a }
+      YAML
+    end
+
+    it 'previews by default and writes nothing', :aggregate_failures do
+      expect(run('registry', 'import-feeds-yml', config_file)).to eq(0)
+      expect(out.string).to include('oldkey -> example.com/news', 'Preview only')
+      expect(File).not_to exist(configs_dir)
+    end
+
+    it 'writes with --apply and keeps the old URL through registry.aliases', :aggregate_failures do
+      expect(run('registry', 'import-feeds-yml', config_file, '--apply')).to eq(0)
+      expect(Html2rss::Web::LocalFeeds.find('oldkey')).to eq(Html2rss::Web::LocalFeeds.find('example.com/news'))
+      expect(Html2rss::Web::LocalFeeds.find('oldkey').dig(:registry, :aliases)).to eq(['oldkey'])
+    end
+
+    it 'leaves accounts, headers and stylesheets in the file without warning', :aggregate_failures do
+      before = File.read(config_file)
+
+      run('registry', 'import-feeds-yml', config_file, '--apply')
+
+      expect(File.read(config_file)).to eq(before)
+      expect(out.string + err.string).not_to match(/account|header|stylesheet|dropped|not migrated/i)
+    end
+
+    it 'writes nothing when one feed is invalid', :aggregate_failures do
+      path = source_file("feeds:\n  ok:\n    channel: { url: 'https://a.test/x' }\n  broken:\n    channel: nope\n")
+
+      expect(run('registry', 'import-feeds-yml', path, '--apply')).to eq(1)
+      expect(err.string).to include('Nothing written')
+      expect(File).not_to exist(configs_dir)
+    end
+
+    it 'warns when an old key cannot resolve as an alias' do
+      path = source_file(<<~YAML)
+        feeds:
+          Mixed_Case:
+            channel: { url: 'https://a.test/x' }
+            selectors:
+              items: { selector: li }
+      YAML
+
+      run('registry', 'import-feeds-yml', path)
+
+      expect(out.string).to include('old URL /Mixed_Case will not resolve')
+    end
+  end
+
+  it 'prints usage for unknown commands', :aggregate_failures do
+    expect(run('nope')).to eq(1)
+    expect(run('--help')).to eq(0)
+  end
+end

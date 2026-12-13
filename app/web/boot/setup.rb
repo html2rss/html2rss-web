@@ -37,7 +37,31 @@ module Html2rss
             RuntimeEnv.capture!
             Sentry.configure!
             configure_gem_defaults!
+            warn_about_config_migration!
             log_startup!
+          end
+
+          # Warns (never refuses) while the config still uses the pre-directory layout, and loads the local
+          # feeds directory so invalid files show up in the boot log.
+          #
+          # @return [void]
+          def warn_about_config_migration!
+            if LocalConfig.config_path == LocalConfig::LEGACY_CONFIG_FILE
+              log_warning!('config.legacy_file', "Rename #{LocalConfig::LEGACY_CONFIG_FILE} to #{LocalConfig::CONFIG_FILE}.")
+            end
+            count = LocalConfig.feeds.size
+            if count.positive?
+              log_warning!('config.feeds_key', "The feeds: key holds #{count} feed(s). Move them to the local feeds " \
+                                               'directory with `html2rss-web registry import-feeds-yml`.')
+            end
+            LocalFeeds.snapshot
+          end
+
+          # @param event_name [String]
+          # @param message [String]
+          # @return [void]
+          def log_warning!(event_name, message)
+            AppLogger.logger.warn({ component: 'boot', event_name:, message: }.to_json)
           end
 
           # @return [void]
