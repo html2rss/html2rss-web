@@ -5,15 +5,22 @@ module Html2rss
     module ErrorClassifier
       ##
       # Immutable HTTP decision for a classified error.
+      # +issues+ names the config keys core rejected, when it reported them.
       Decision = Data.define(
-        :status, :code, :message, :kind, :cacheable, :retryable, :next_action, :retry_action
+        :status, :code, :message, :kind, :cacheable, :retryable, :next_action, :retry_action, :issues
       ) do
+        # Every other member stays required.
+        #
+        # @param issues [Array<Hash{Symbol=>Object}>, nil] wire-shaped +{ path:, message: }+ entries
+        def initialize(issues: nil, **) = super
+
         # Builds an uncacheable-by-default decision from positional identity and keyword meta.
         #
         # @param status [Integer]
         # @param code [String]
         # @param message [String]
-        # @param attrs [Hash{Symbol=>Object}] +cacheable+ (default +false+), kind, retryable, next_action, retry_action
+        # @param attrs [Hash{Symbol=>Object}] +cacheable+ (default +false+), kind, retryable, next_action, retry_action,
+        #   issues
         # @return [Decision]
         def self.of(status, code, message, attrs = {}) = new(status:, code:, message:, cacheable: false, **attrs)
 

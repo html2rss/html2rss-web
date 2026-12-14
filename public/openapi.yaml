@@ -1246,6 +1246,20 @@ paths:
                     properties:
                       code:
                         type: string
+                      issues:
+                        items:
+                          properties:
+                            message:
+                              type: string
+                            path:
+                              items:
+                                type: string
+                              type: array
+                          required:
+                          - path
+                          - message
+                          type: object
+                        type: array
                       kind:
                         type: string
                       message:

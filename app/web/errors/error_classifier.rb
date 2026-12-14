@@ -63,6 +63,7 @@ module Html2rss
           case error
           in TooManyRequestsError then http_decision(error, Decisions::RETRY_META.merge(kind: 'client'))
           in UnauthorizedError then http_decision(error, Decisions::AUTH_META)
+          in SchemaInvalidError then http_decision(error, Decisions::INPUT_META.merge(issues: issues(error.report)))
           in BadRequestError | ForbiddenError then http_decision(error, Decisions::INPUT_META)
           in HealthCheckFailedError then http_decision(error,
                                                        Decisions::INPUT_META.merge(kind: 'server', next_action: 'none'))
@@ -110,6 +111,12 @@ module Html2rss
         def timeout_decision(error)
           QUEUE_OR_BOOT_PHASES.include?(error.timeout_phase) ? Decisions::SERVICE_UNAVAILABLE : Decisions::GATEWAY_TIMEOUT
         end
+
+        # Core's issues on the wire: the rejected key path and core's sentence, nothing re-judged.
+        #
+        # @param report [Html2rss::Config::ValidationReport]
+        # @return [Array<Hash{Symbol=>Object}>]
+        def issues(report) = report.issues.map { { path: it.path.map(&:to_s), message: it.message } }
 
         # @param error [HttpError]
         # @param meta [Hash{Symbol=>Object}]

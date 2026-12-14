@@ -360,4 +360,20 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       expect { respond_with(error: StandardError.new('x'), path: '/x') }.not_to raise_error
     end
   end
+
+  describe 'schema issues in the API envelope' do
+    def api_error_body(error)
+      _response, body = respond_with(error:, path: '/api/v1/refine/preview', target: Html2rss::Web::RequestTarget::API)
+      JSON.parse(body).fetch('error')
+    end
+
+    it 'lists the rejected keys only when core reported them', :aggregate_failures do
+      report = Html2rss::Config.validate({ auto_source: {},
+                                           channel: { url: 'https://example.com/', time_zone: 'Mars/Olympus' } })
+
+      expect(api_error_body(Html2rss::Web::SchemaInvalidError.new(report))['issues'])
+        .to eq([{ 'path' => %w[channel time_zone], 'message' => 'is not a known IANA time zone identifier' }])
+      expect(api_error_body(Html2rss::Web::BadRequestError.new('nope'))).not_to have_key('issues')
+    end
+  end
 end
