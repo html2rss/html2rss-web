@@ -7,7 +7,7 @@ import type { FeedCreationError } from '../api/contracts';
 import { COPY } from '../journey/copy';
 import { consumeRoutePrefill, type AppRoute } from '../routes/appRoute';
 import type { MayCreateResult } from '../session';
-import type { RefineFeedOptions } from '../refine';
+import type { CustomizeFeedOptions } from '../customize';
 
 const EMPTY_FEED_ERRORS = { url: '', form: '' };
 
@@ -54,8 +54,8 @@ export function useFeedFlow({
   const [tokenError, setTokenError] = useState('');
   const [utilityHelp, setUtilityHelp] = useState<UtilityHelpKind | undefined>(undefined);
   const [focusCreateComposerKey, setFocusCreateComposerKey] = useState(0);
-  const [refineUrl, setRefineUrl] = useState<string | undefined>(undefined);
-  const [refineSaveError, setRefineSaveError] = useState('');
+  const [customizeUrl, setCustomizeUrl] = useState<string | undefined>(undefined);
+  const [customizeSaveError, setCustomizeSaveError] = useState('');
 
   const routePrefillUrl = route.kind === 'result' ? undefined : route.prefillUrl;
   // Armed only by the prefill effect below, for an external create link.
@@ -203,35 +203,35 @@ export function useFeedFlow({
     void attemptFeedCreation(token ?? '');
   }, [feedFormData.url, isLoading, mayCreate, navigate, route.kind, token]);
 
-  // Refining a page without a feed overlays create; leaving that frame (back button, new result) closes it.
+  // Customizing a page without a feed overlays create; leaving that frame (back button, new result) closes it.
   const routeKey = route.kind === 'result' ? `result:${route.feedToken}` : route.kind;
   useEffect(() => {
-    setRefineUrl(undefined);
+    setCustomizeUrl(undefined);
   }, [routeKey]);
 
-  const onOpenRefine = (url: string) => {
-    setRefineSaveError('');
-    setRefineUrl(url);
+  const onOpenCustomize = (url: string) => {
+    setCustomizeSaveError('');
+    setCustomizeUrl(url);
   };
 
-  const onRefineAuthFailure = (pageUrl: string) => {
+  const onCustomizeAuthFailure = (pageUrl: string) => {
     clearToken();
     setTokenDraft('');
     setTokenError(COPY.tokenRejected);
-    setRefineUrl(undefined);
+    setCustomizeUrl(undefined);
     navigate({ kind: 'token', prefillUrl: pageUrl });
   };
 
   /**
-  Creates the refined feed of `pageUrl` and swaps it in; resolves whether it was created.
+  Creates the customized feed of `pageUrl` and swaps it in; resolves whether it was created.
   */
-  const onRefineSave = async (pageUrl: string, options: RefineFeedOptions) => {
-    setRefineSaveError('');
+  const onCustomizeSave = async (pageUrl: string, options: CustomizeFeedOptions) => {
+    setCustomizeSaveError('');
     try {
       // An update replaces the feed's history entry, so Back never lands on the superseded token.
       const isUpdate = route.kind === 'result';
       await createFeed(pageUrl, token ?? '', options, (feed) => {
-        setRefineUrl(undefined);
+        setCustomizeUrl(undefined);
         navigate({ kind: 'result', feedToken: feed.feed_token }, { replace: isUpdate });
       });
       return true;
@@ -239,10 +239,10 @@ export function useFeedFlow({
       const failure = submitError as FeedCreationError;
       clearError();
       if (failure.kind === 'auth' || failure.nextAction === 'enter_token') {
-        onRefineAuthFailure(pageUrl);
+        onCustomizeAuthFailure(pageUrl);
         return false;
       }
-      setRefineSaveError(failure.message);
+      setCustomizeSaveError(failure.message);
       return false;
     }
   };
@@ -292,7 +292,7 @@ export function useFeedFlow({
     creationError,
     feedFieldErrors,
     isCreating,
-    refineUrl,
+    customizeUrl,
     route,
     tokenError,
     result,
@@ -339,11 +339,11 @@ export function useFeedFlow({
       setFocusCreateComposerKey((current) => current + 1);
       navigate({ kind: 'create' });
     },
-    refineSaveError,
-    onOpenRefine,
-    onCloseRefine: () => setRefineUrl(undefined),
-    onRefineSave,
-    onRefineAuthFailure,
+    customizeSaveError,
+    onOpenCustomize,
+    onCloseCustomize: () => setCustomizeUrl(undefined),
+    onCustomizeSave,
+    onCustomizeAuthFailure,
     setUtilityHelp,
     setTokenDraft,
     setTokenError,

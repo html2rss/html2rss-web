@@ -1,13 +1,13 @@
 import type { CreateFeedData } from '../api/generated';
 
-export const REFINE_FIELDS = ['title', 'link', 'published'] as const;
-export type RefineFieldId = (typeof REFINE_FIELDS)[number];
+export const CUSTOMIZE_FIELDS = ['title', 'link', 'published'] as const;
+export type CustomizeFieldId = (typeof CUSTOMIZE_FIELDS)[number];
 
 /**
-Everything the person set in Refine. The first level tunes the automatic feed; `pick` switches to the second
+Everything the person set in Customize. The first level tunes the automatic feed; `pick` switches to the second
 level, where their own selectors replace automatic extraction.
 */
-export interface RefineDraft {
+export interface CustomizeDraft {
   /**
   Comma-separated words; an item whose title or link contains one is hidden.
   */
@@ -23,7 +23,7 @@ export interface RefineDraft {
   readonly pick: boolean;
   readonly items: string;
   readonly enhance: boolean;
-  readonly fields: Readonly<Record<RefineFieldId, string>>;
+  readonly fields: Readonly<Record<CustomizeFieldId, string>>;
   /**
   CSS selector; an item that matches it, or contains a match, is dropped.
   */
@@ -37,17 +37,17 @@ export interface RefineDraft {
 /**
 Selector map signed into the feed token; the server (SelectorsDocument) is the authority on shape.
 */
-export type RefineSelectors = {
+export type CustomizeSelectors = {
   items: { selector: string; enhance: boolean; exclude?: string; pagination?: number };
 } & Partial<Record<'title' | 'url' | 'published_at', { selector: string; extractor: 'text' | 'href' }>>;
 
 type CreateBody = NonNullable<CreateFeedData['body']>;
 
 /**
-What a refined feed token signs. Preview and create send the same value, so the minted token serves what
+What a customized feed token signs. Preview and create send the same value, so the minted token serves what
 preview showed, fetched the same way.
 */
-export type RefineFeedOptions = { selectors?: RefineSelectors; strategy?: string } & Pick<
+export type CustomizeFeedOptions = { selectors?: CustomizeSelectors; strategy?: string } & Pick<
   CreateBody,
   'filters' | 'auto_source' | 'channel'
 >;
@@ -60,7 +60,7 @@ const FIELD_WIRE = {
 
 export const MAX_PAGES = 10;
 
-export function emptyDraft(): RefineDraft {
+export function emptyDraft(): CustomizeDraft {
   return {
     hideTitle: '',
     hideLink: '',
@@ -77,29 +77,29 @@ export function emptyDraft(): RefineDraft {
   };
 }
 
-export function withItems(draft: RefineDraft, items: string, enhance = draft.enhance): RefineDraft {
+export function withItems(draft: CustomizeDraft, items: string, enhance = draft.enhance): CustomizeDraft {
   return { ...draft, items, enhance };
 }
 
-export function withField(draft: RefineDraft, field: RefineFieldId, selector: string): RefineDraft {
+export function withField(draft: CustomizeDraft, field: CustomizeFieldId, selector: string): CustomizeDraft {
   return { ...draft, fields: { ...draft.fields, [field]: selector } };
 }
 
 /**
 True when the person's own selectors are in use: the second level is open and names an item.
 */
-export function isUsingSelectors(draft: RefineDraft): boolean {
+export function isUsingSelectors(draft: CustomizeDraft): boolean {
   return draft.pick && draft.items.trim().length > 0;
 }
 
-export function selectorsFromDraft(draft: RefineDraft): RefineSelectors {
-  const items: RefineSelectors['items'] = { selector: draft.items.trim(), enhance: draft.enhance };
+export function selectorsFromDraft(draft: CustomizeDraft): CustomizeSelectors {
+  const items: CustomizeSelectors['items'] = { selector: draft.items.trim(), enhance: draft.enhance };
   const exclude = draft.itemsExclude.trim();
   if (exclude) items.exclude = exclude;
   if (draft.pages > 1) items.pagination = Math.min(draft.pages, MAX_PAGES);
-  const selectors: RefineSelectors = { items };
+  const selectors: CustomizeSelectors = { items };
 
-  for (const field of REFINE_FIELDS) {
+  for (const field of CUSTOMIZE_FIELDS) {
     const selector = draft.fields[field].trim();
     if (!selector) continue;
     const { key, extractor } = FIELD_WIRE[field];
@@ -125,8 +125,8 @@ The one mapping from draft to wire options: empty choices are left out, so an un
 automatic feed. Only a fetch method the person chose is signed; otherwise the feed keeps core's automatic
 fetch, so its link survives an instance dropping a strategy.
 */
-export function optionsFromDraft(draft: RefineDraft): RefineFeedOptions {
-  const options: RefineFeedOptions = {};
+export function optionsFromDraft(draft: CustomizeDraft): CustomizeFeedOptions {
+  const options: CustomizeFeedOptions = {};
   const selectors = isUsingSelectors(draft) ? selectorsFromDraft(draft) : undefined;
   if (selectors) options.selectors = selectors;
 
@@ -162,8 +162,8 @@ const CHANNEL_FIELDS: ReadonlyMap<string, ChannelFieldId> = new Map([
 /**
 Which draft control a gem validation issue belongs to; unplaced issues are shown in the summary.
 */
-export function issueField(path: readonly string[]): 'items' | RefineFieldId | ChannelFieldId | undefined {
+export function issueField(path: readonly string[]): 'items' | CustomizeFieldId | ChannelFieldId | undefined {
   if (path[0] === 'channel') return CHANNEL_FIELDS.get(path[1] ?? '');
   const head = path[path.indexOf('selectors') + 1];
-  return head === 'items' ? 'items' : REFINE_FIELDS.find((field) => FIELD_WIRE[field].key === head);
+  return head === 'items' ? 'items' : CUSTOMIZE_FIELDS.find((field) => FIELD_WIRE[field].key === head);
 }

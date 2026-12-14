@@ -53,6 +53,15 @@ paths:
                             - enabled
                             - url
                             type: object
+                          customize:
+                            description: Customize capability, present only for an
+                              authenticated caller.
+                            properties:
+                              enabled:
+                                type: boolean
+                            required:
+                            - enabled
+                            type: object
                           feed_creation:
                             properties:
                               access_token_required:
@@ -62,15 +71,6 @@ paths:
                             required:
                             - enabled
                             - access_token_required
-                            type: object
-                          refine:
-                            description: Refine capability, present only for an authenticated
-                              caller.
-                            properties:
-                              enabled:
-                                type: boolean
-                            required:
-                            - enabled
                             type: object
                         required:
                         - feed_creation
@@ -361,7 +361,7 @@ paths:
               properties:
                 auto_source:
                   additionalProperties: false
-                  description: Optional refine auto-source options; rejected together
+                  description: Optional customize auto-source options; rejected together
                     with selectors.
                   properties:
                     cleanup:
@@ -373,8 +373,8 @@ paths:
                   type: object
                 channel:
                   additionalProperties: false
-                  description: Optional refine channel options; the channel URL stays
-                    bound to url.
+                  description: Optional customize channel options; the channel URL
+                    stays bound to url.
                   properties:
                     language:
                       anyOf:
@@ -388,7 +388,7 @@ paths:
                   type: object
                 filters:
                   additionalProperties: false
-                  description: Optional refine item filters.
+                  description: Optional customize item filters.
                   properties:
                     exclude:
                       items:
@@ -412,12 +412,12 @@ paths:
                   type: string
                 selectors:
                   additionalProperties: true
-                  description: Optional refine selectors, validated against the html2rss
-                    config schema.
+                  description: Optional customize selectors, validated against the
+                    html2rss config schema.
                   type: object
                 strategy:
-                  description: Optional Refine strategy GET /strategies lists; ignored
-                    with Refine off.
+                  description: Optional strategy GET /strategies lists; ignored with
+                    Customize off.
                   type: string
                 url:
                   type: string
@@ -707,313 +707,10 @@ paths:
       summary: Create a feed
       tags:
       - Feeds
-  "/feeds/{token}":
-    get:
-      description: Render feed by token
-      operationId: renderFeedByToken
-      parameters:
-      - in: path
-        name: token
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          content:
-            application/feed+json:
-              schema:
-                type: string
-            application/xml:
-              schema:
-                type: string
-          description: renders feed for a valid token
-        '401':
-          content:
-            text/plain:
-              example: 'Failed to generate feed: Invalid token'
-              schema:
-                type: string
-          description: returns unauthorized for invalid tokens
-        '403':
-          content:
-            text/plain:
-              example: 'Failed to generate feed: Invalid token'
-              schema:
-                type: string
-          description: returns forbidden when auto source is disabled
-        '422':
-          content:
-            text/plain:
-              example: We could not extract feed items from this page yet. Try a more
-                specific listing URL or explicit selectors.
-              schema:
-                type: string
-          description: returns 422 for empty extraction feeds in xml representation
-        '429':
-          content:
-            text/plain:
-              example: 'Failed to generate feed: Invalid token'
-              schema:
-                type: string
-          description: returns 429 when rate limit is exceeded
-          headers:
-            Retry-After:
-              description: The number of seconds to wait before retrying the request.
-              schema:
-                type: integer
-        '500':
-          content:
-            text/plain:
-              example: 'Failed to generate feed: Invalid token'
-              schema:
-                type: string
-          description: returns non-cacheable feed errors when service generation fails
-        '502':
-          content:
-            text/plain:
-              schema:
-                type: string
-          description: answers 502 when core raises MalformedResponse
-        '503':
-          content:
-            text/plain:
-              example: 'Failed to generate feed: Invalid token'
-              schema:
-                type: string
-          description: returns 503 when the scraper queue times out
-          headers:
-            Retry-After:
-              description: The number of seconds to wait before retrying the request.
-              schema:
-                type: integer
-        '504':
-          content:
-            text/plain:
-              example: 'Failed to generate feed: Invalid token'
-              schema:
-                type: string
-          description: returns 504 when the gateway times out
-          headers:
-            Retry-After:
-              description: The number of seconds to wait before retrying the request.
-              schema:
-                type: integer
-      security:
-      - {}
-      summary: Render feed by token
-      tags:
-      - Feeds
-  "/health":
-    get:
-      description: Authenticated health check
-      operationId: getHealthStatus
-      parameters:
-      - in: header
-        name: Authorization
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                properties:
-                  data:
-                    properties:
-                      health:
-                        properties:
-                          checks:
-                            properties: {}
-                            type: object
-                          environment:
-                            type: string
-                          status:
-                            type: string
-                          timestamp:
-                            type: string
-                          uptime:
-                            format: float
-                            type: number
-                        required:
-                        - status
-                        - timestamp
-                        - environment
-                        - uptime
-                        - checks
-                        type: object
-                    required:
-                    - health
-                    type: object
-                  success:
-                    type: boolean
-                required:
-                - success
-                - data
-                type: object
-          description: returns health status when token is valid
-        '401':
-          content:
-            application/json:
-              schema:
-                properties:
-                  error:
-                    properties:
-                      code:
-                        type: string
-                      kind:
-                        type: string
-                      message:
-                        type: string
-                      next_action:
-                        type: string
-                      retry_action:
-                        type: string
-                      retryable:
-                        type: boolean
-                    required:
-                    - code
-                    - message
-                    - kind
-                    - retryable
-                    - next_action
-                    - retry_action
-                    type: object
-                  success:
-                    type: boolean
-                required:
-                - success
-                - error
-                type: object
-          description: returns 401 with UNAUTHORIZED error payload
-        '500':
-          content:
-            application/json:
-              schema:
-                properties:
-                  error:
-                    properties:
-                      code:
-                        type: string
-                      kind:
-                        type: string
-                      message:
-                        type: string
-                      next_action:
-                        type: string
-                      retry_action:
-                        type: string
-                      retryable:
-                        type: boolean
-                    required:
-                    - code
-                    - message
-                    - kind
-                    - retryable
-                    - next_action
-                    - retry_action
-                    type: object
-                  success:
-                    type: boolean
-                required:
-                - success
-                - error
-                type: object
-          description: returns error when configuration fails
-      security:
-      - BearerAuth: []
-      summary: Authenticated health check
-      tags:
-      - Health
-  "/health/live":
-    get:
-      description: Liveness probe
-      operationId: getLivenessProbe
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                properties:
-                  data:
-                    properties:
-                      health:
-                        properties:
-                          status:
-                            type: string
-                          timestamp:
-                            type: string
-                        required:
-                        - status
-                        - timestamp
-                        type: object
-                    required:
-                    - health
-                    type: object
-                  success:
-                    type: boolean
-                required:
-                - success
-                - data
-                type: object
-          description: returns liveness status without authentication
-      security:
-      - {}
-      summary: Liveness probe
-      tags:
-      - Health
-  "/health/ready":
-    get:
-      description: Readiness probe
-      operationId: getReadinessProbe
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                properties:
-                  data:
-                    properties:
-                      health:
-                        properties:
-                          checks:
-                            properties: {}
-                            type: object
-                          environment:
-                            type: string
-                          status:
-                            type: string
-                          timestamp:
-                            type: string
-                          uptime:
-                            format: float
-                            type: number
-                        required:
-                        - status
-                        - timestamp
-                        - environment
-                        - uptime
-                        - checks
-                        type: object
-                    required:
-                    - health
-                    type: object
-                  success:
-                    type: boolean
-                required:
-                - success
-                - data
-                type: object
-          description: returns readiness status without authentication
-      security:
-      - {}
-      summary: Readiness probe
-      tags:
-      - Health
-  "/refine/preview":
+  "/feeds/preview":
     post:
       description: Preview an extraction
-      operationId: previewRefineFeed
+      operationId: previewFeed
       parameters:
       - in: header
         name: Authorization
@@ -1027,7 +724,7 @@ paths:
               properties:
                 auto_source:
                   additionalProperties: false
-                  description: Optional refine auto-source options; rejected together
+                  description: Optional customize auto-source options; rejected together
                     with selectors.
                   properties:
                     cleanup:
@@ -1039,8 +736,8 @@ paths:
                   type: object
                 channel:
                   additionalProperties: false
-                  description: Optional refine channel options; the channel URL stays
-                    bound to url.
+                  description: Optional customize channel options; the channel URL
+                    stays bound to url.
                   properties:
                     language:
                       anyOf:
@@ -1054,7 +751,7 @@ paths:
                   type: object
                 filters:
                   additionalProperties: false
-                  description: Optional refine item filters.
+                  description: Optional customize item filters.
                   properties:
                     exclude:
                       items:
@@ -1366,7 +1063,7 @@ paths:
                 - success
                 - error
                 type: object
-          description: is forbidden while the refine is disabled
+          description: is forbidden while the customize is disabled
         '422':
           content:
             application/json:
@@ -1404,37 +1101,9 @@ paths:
             does
         '429':
           content:
-            application/json:
+            text/plain:
               schema:
-                properties:
-                  error:
-                    properties:
-                      code:
-                        type: string
-                      kind:
-                        type: string
-                      message:
-                        type: string
-                      next_action:
-                        type: string
-                      retry_action:
-                        type: string
-                      retryable:
-                        type: boolean
-                    required:
-                    - code
-                    - message
-                    - kind
-                    - retryable
-                    - next_action
-                    - retry_action
-                    type: object
-                  success:
-                    type: boolean
-                required:
-                - success
-                - error
-                type: object
+                type: string
           description: is rate limited
           headers:
             Retry-After:
@@ -1558,11 +1227,11 @@ paths:
       - BearerAuth: []
       summary: Preview an extraction
       tags:
-      - Refine
-  "/refine/suggest_selectors":
+      - Feeds
+  "/feeds/suggestions":
     post:
       description: Suggest selectors
-      operationId: suggestRefineSelectors
+      operationId: suggestFeedSelectors
       parameters:
       - in: header
         name: Authorization
@@ -1795,7 +1464,7 @@ paths:
                 - success
                 - error
                 type: object
-          description: is forbidden while the refine is disabled
+          description: is forbidden while the customize is disabled
         '422':
           content:
             application/json:
@@ -1832,37 +1501,9 @@ paths:
           description: answers a RequestBudgetExceeded capture failure
         '429':
           content:
-            application/json:
+            text/plain:
               schema:
-                properties:
-                  error:
-                    properties:
-                      code:
-                        type: string
-                      kind:
-                        type: string
-                      message:
-                        type: string
-                      next_action:
-                        type: string
-                      retry_action:
-                        type: string
-                      retryable:
-                        type: boolean
-                    required:
-                    - code
-                    - message
-                    - kind
-                    - retryable
-                    - next_action
-                    - retry_action
-                    type: object
-                  success:
-                    type: boolean
-                required:
-                - success
-                - error
-                type: object
+                type: string
           description: is rate limited
           headers:
             Retry-After:
@@ -1985,11 +1626,11 @@ paths:
       - BearerAuth: []
       summary: Suggest selectors
       tags:
-      - Refine
-  "/refine/validate":
+      - Feeds
+  "/feeds/validate":
     post:
-      description: Validate refine selectors
-      operationId: validateRefineSelectors
+      description: Validate feed selectors
+      operationId: validateFeedSelectors
       parameters:
       - in: header
         name: Authorization
@@ -2170,8 +1811,169 @@ paths:
                 - success
                 - error
                 type: object
-          description: is forbidden while the refine is disabled
+          description: is forbidden while the customize is disabled
         '429':
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: is rate limited
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+      security:
+      - BearerAuth: []
+      summary: Validate feed selectors
+      tags:
+      - Feeds
+  "/feeds/{token}":
+    get:
+      description: Render feed by token
+      operationId: renderFeedByToken
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/feed+json:
+              schema:
+                type: string
+            application/xml:
+              schema:
+                type: string
+          description: renders feed for a valid token
+        '401':
+          content:
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
+              schema:
+                type: string
+          description: returns unauthorized for invalid tokens
+        '403':
+          content:
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
+              schema:
+                type: string
+          description: returns forbidden when auto source is disabled
+        '422':
+          content:
+            text/plain:
+              example: We could not extract feed items from this page yet. Try a more
+                specific listing URL or explicit selectors.
+              schema:
+                type: string
+          description: returns 422 for empty extraction feeds in xml representation
+        '429':
+          content:
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
+              schema:
+                type: string
+          description: returns 429 when rate limit is exceeded
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+        '500':
+          content:
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
+              schema:
+                type: string
+          description: returns non-cacheable feed errors when service generation fails
+        '502':
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: answers 502 when core raises MalformedResponse
+        '503':
+          content:
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
+              schema:
+                type: string
+          description: returns 503 when the scraper queue times out
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+        '504':
+          content:
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
+              schema:
+                type: string
+          description: returns 504 when the gateway times out
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+      security:
+      - {}
+      summary: Render feed by token
+      tags:
+      - Feeds
+  "/health":
+    get:
+      description: Authenticated health check
+      operationId: getHealthStatus
+      parameters:
+      - in: header
+        name: Authorization
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    properties:
+                      health:
+                        properties:
+                          checks:
+                            properties: {}
+                            type: object
+                          environment:
+                            type: string
+                          status:
+                            type: string
+                          timestamp:
+                            type: string
+                          uptime:
+                            format: float
+                            type: number
+                        required:
+                        - status
+                        - timestamp
+                        - environment
+                        - uptime
+                        - checks
+                        type: object
+                    required:
+                    - health
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - data
+                type: object
+          description: returns health status when token is valid
+        '401':
           content:
             application/json:
               schema:
@@ -2204,17 +2006,131 @@ paths:
                 - success
                 - error
                 type: object
-          description: is rate limited
-          headers:
-            Retry-After:
-              description: The number of seconds to wait before retrying the request.
+          description: returns 401 with UNAUTHORIZED error payload
+        '500':
+          content:
+            application/json:
               schema:
-                type: integer
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: returns error when configuration fails
       security:
       - BearerAuth: []
-      summary: Validate refine selectors
+      summary: Authenticated health check
       tags:
-      - Refine
+      - Health
+  "/health/live":
+    get:
+      description: Liveness probe
+      operationId: getLivenessProbe
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    properties:
+                      health:
+                        properties:
+                          status:
+                            type: string
+                          timestamp:
+                            type: string
+                        required:
+                        - status
+                        - timestamp
+                        type: object
+                    required:
+                    - health
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - data
+                type: object
+          description: returns liveness status without authentication
+      security:
+      - {}
+      summary: Liveness probe
+      tags:
+      - Health
+  "/health/ready":
+    get:
+      description: Readiness probe
+      operationId: getReadinessProbe
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    properties:
+                      health:
+                        properties:
+                          checks:
+                            properties: {}
+                            type: object
+                          environment:
+                            type: string
+                          status:
+                            type: string
+                          timestamp:
+                            type: string
+                          uptime:
+                            format: float
+                            type: number
+                        required:
+                        - status
+                        - timestamp
+                        - environment
+                        - uptime
+                        - checks
+                        type: object
+                    required:
+                    - health
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - data
+                type: object
+          description: returns readiness status without authentication
+      security:
+      - {}
+      summary: Readiness probe
+      tags:
+      - Health
   "/strategies":
     get:
       description: List extraction strategies
@@ -2282,6 +2198,4 @@ tags:
 - name: Strategies
   description: Feed extraction strategy discovery.
 - name: Feeds
-  description: Feed creation and feed rendering operations.
-- name: Refine
-  description: Selector validation, preview and suggestions (REFINE_ENABLED).
+  description: Feed creation, rendering, and Customize validate, preview and suggestions.

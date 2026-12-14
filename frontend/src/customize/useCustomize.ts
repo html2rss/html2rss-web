@@ -6,20 +6,20 @@ import {
   previewOptions,
   suggestSelectors,
   validateSelectors,
-  type RefineCandidates,
-  type RefineFailure,
-  type RefineIssue,
-  type RefinePreview,
-} from './refineService';
+  type CustomizeCandidates,
+  type CustomizeFailure,
+  type CustomizeIssue,
+  type CustomizePreview,
+} from './customizeService';
 import {
   emptyDraft,
   issueField,
   optionsFromDraft,
   isUsingSelectors,
-  type RefineDraft,
-  type RefineFeedOptions,
-  type RefineFieldId,
-} from './refineDraft';
+  type CustomizeDraft,
+  type CustomizeFeedOptions,
+  type CustomizeFieldId,
+} from './customizeDraft';
 
 /**
 Typing pauses shorter than this coalesce into one live fetch.
@@ -27,7 +27,7 @@ Typing pauses shorter than this coalesce into one live fetch.
 const PREVIEW_DELAY_MS = 900;
 const BROWSER_STRATEGY = 'botasaurus';
 
-interface UseRefineOptions {
+interface UseCustomizeOptions {
   readonly url: string;
   readonly token: string;
   /**
@@ -39,10 +39,10 @@ interface UseRefineOptions {
 /**
 Fills empty selector fields from the best suggestions so "Pick items yourself" opens almost right.
 */
-function seedSelectors(draft: RefineDraft, candidates: RefineCandidates | undefined): RefineDraft {
+function seedSelectors(draft: CustomizeDraft, candidates: CustomizeCandidates | undefined): CustomizeDraft {
   const [best] = candidates?.items ?? [];
   if (!best || draft.items) return draft;
-  const first = (field: RefineFieldId) => candidates?.fields[field][0]?.selector ?? '';
+  const first = (field: CustomizeFieldId) => candidates?.fields[field][0]?.selector ?? '';
   return {
     ...draft,
     items: best.selector,
@@ -51,35 +51,38 @@ function seedSelectors(draft: RefineDraft, candidates: RefineCandidates | undefi
   };
 }
 
-const isRateLimited = (state: { status: string; failure?: RefineFailure }) =>
+const isRateLimited = (state: { status: string; failure?: CustomizeFailure }) =>
   state.status === 'failed' && state.failure?.kind === 'rate_limited';
 
-export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
+export function useCustomize({ url, token, onAuthFailure }: UseCustomizeOptions) {
   type PreviewState =
     | { readonly status: 'loading' }
     | { readonly status: 'invalid' }
-    | { readonly status: 'ready'; readonly preview: RefinePreview }
-    | { readonly status: 'failed'; readonly failure: RefineFailure };
+    | { readonly status: 'ready'; readonly preview: CustomizePreview }
+    | { readonly status: 'failed'; readonly failure: CustomizeFailure };
   type SuggestionState =
     | { readonly status: 'idle' }
     | { readonly status: 'loading' }
-    | { readonly status: 'ready'; readonly candidates: RefineCandidates }
-    | { readonly status: 'failed'; readonly failure: RefineFailure };
-  const [draft, setDraft] = useState<RefineDraft>(emptyDraft);
+    | { readonly status: 'ready'; readonly candidates: CustomizeCandidates }
+    | { readonly status: 'failed'; readonly failure: CustomizeFailure };
+  const [draft, setDraft] = useState<CustomizeDraft>(emptyDraft);
   const [suggestion, setSuggestion] = useState<SuggestionState>({ status: 'idle' });
   // Suggest reads the whole page (up to a minute, and rate limited), so it waits until "Pick items yourself" opens.
   const [suggestAttempt, setSuggestAttempt] = useState(0);
   const [strategies, setStrategies] = useState<readonly string[]>([]);
-  const [issues, setIssues] = useState<readonly RefineIssue[]>([]);
+  const [issues, setIssues] = useState<readonly CustomizeIssue[]>([]);
   const [preview, setPreview] = useState<PreviewState>({ status: 'loading' });
   // The options the shown preview sent; saving sends exactly these, and only while the draft still maps to them.
-  const [previewed, setPreviewed] = useState<{ readonly key: string; readonly options: RefineFeedOptions }>();
+  const [previewed, setPreviewed] = useState<{
+    readonly key: string;
+    readonly options: CustomizeFeedOptions;
+  }>();
   const [recheckCount, setRecheckCount] = useState(0);
   const hasStarted = useRef(false);
   // Previews already shown, by options, so returning to earlier options does not spend another preview.
-  const previews = useRef(new Map<string, RefinePreview>()).current;
+  const previews = useRef(new Map<string, CustomizePreview>()).current;
 
-  const fail = (error: unknown, onFailure: (failure: RefineFailure) => void) => {
+  const fail = (error: unknown, onFailure: (failure: CustomizeFailure) => void) => {
     if (isAbortError(error)) return;
     const failure = classifyFailure(error);
     if (failure.kind === 'auth') onAuthFailure();

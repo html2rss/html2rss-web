@@ -8,7 +8,7 @@ import {
   describeWarning,
   groupIssues,
   isSevere,
-} from '../refine/refineModel';
+} from '../customize/customizeModel';
 import {
   emptyDraft,
   issueField,
@@ -16,17 +16,17 @@ import {
   isUsingSelectors,
   withField,
   withItems,
-  type RefineDraft,
-} from '../refine/refineDraft';
-import type { RefinePreview } from '../refine/refineService';
+  type CustomizeDraft,
+} from '../customize/customizeDraft';
+import type { CustomizePreview } from '../customize/customizeService';
 
-const picked = (patch: Partial<RefineDraft> = {}): RefineDraft => ({
+const picked = (patch: Partial<CustomizeDraft> = {}): CustomizeDraft => ({
   ...withItems(emptyDraft(), ' article ', true),
   pick: true,
   ...patch,
 });
 
-describe('refineDraft', () => {
+describe('customizeDraft', () => {
   it('sends nothing for an untouched draft, so the automatic feed stays automatic', () => {
     expect(optionsFromDraft(emptyDraft())).toEqual({});
   });
@@ -98,11 +98,11 @@ describe('refineDraft', () => {
   });
 });
 
-function preview(patch: Partial<RefinePreview> = {}): RefinePreview {
+function preview(patch: Partial<CustomizePreview> = {}): CustomizePreview {
   return { itemCount: 4, items: [], warnings: [], lowWordCount: 0, ...patch };
 }
 
-describe('refineModel', () => {
+describe('customizeModel', () => {
   it.each(['schema', 'execution', 'min_items', 'quality'] as const)(
     'gives a human next step for %s without schema jargon',
     (kind) => {
@@ -112,16 +112,18 @@ describe('refineModel', () => {
   );
 
   it('names the wait for a rate limit and keeps the server message otherwise', () => {
-    expect(describeRequestFailure({ kind: 'rate_limited', retryAfter: 12 })).toBe(COPY.refineRateLimited(12));
+    expect(describeRequestFailure({ kind: 'rate_limited', retryAfter: 12 })).toBe(
+      COPY.customizeRateLimited(12)
+    );
     expect(describeRequestFailure({ kind: 'message', message: 'URL is not allowed' })).toBe(
       'URL is not allowed'
     );
   });
 
   it('owns copy per warning code, ties it to a control, and never shows a raw code', () => {
-    expect(describeWarning('items_without_url')).toEqual({ text: COPY.refineWarnNoUrl, control: 'link' });
+    expect(describeWarning('items_without_url')).toEqual({ text: COPY.customizeWarnNoUrl, control: 'link' });
     expect(describeWarning('low_word_count').control).toBe('hide');
-    expect(describeWarning('something_new').text).toBe(COPY.refineWarnUnknown);
+    expect(describeWarning('something_new').text).toBe(COPY.customizeWarnUnknown);
   });
 
   it('treats link-less items and mostly label-like titles as severe', () => {
@@ -139,8 +141,8 @@ describe('refineModel', () => {
       enhanceGains: { title: 0, description: 4, published_at: 2 },
     });
 
-    expect(describeGains(shown)).toBe(COPY.refineGainsAdded('4 descriptions, 2 dates'));
-    expect(describeDateGain(shown)).toBe(COPY.refineDateGain(3, 3));
+    expect(describeGains(shown)).toBe(COPY.customizeGainsAdded('4 descriptions, 2 dates'));
+    expect(describeDateGain(shown)).toBe(COPY.customizeDateGain(3, 3));
     expect(describeDateGain({ ...shown, itemCount: 40 })).toBe('');
     expect(describeGains(preview())).toBe('');
   });

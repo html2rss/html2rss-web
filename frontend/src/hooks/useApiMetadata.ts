@@ -15,7 +15,7 @@ interface ApiMetadataPayload {
 
 interface UseApiMetadataOptions {
   /**
-  Access token; capabilities such as Refine are published only to an authenticated caller.
+  Access token; capabilities such as Customize are published only to an authenticated caller.
   */
   token?: string;
   /**

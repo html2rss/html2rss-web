@@ -2,8 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { COPY } from '../journey/copy';
 import type { ComboOption } from './channelChoices';
-import { terms } from './refineDraft';
-import type { RefineCandidate } from './refineService';
+import { terms } from './customizeDraft';
+import type { CustomizeCandidate } from './customizeService';
 
 const MAX_CHOICES = 5;
 const MAX_SAMPLE_LENGTH = 60;
@@ -74,13 +74,13 @@ interface SelectFieldProperties {
   id: string;
   label: string;
   value: string;
-  candidates: readonly RefineCandidate[];
+  candidates: readonly CustomizeCandidate[];
   /**
   Offers an empty choice that leaves the part to automatic extraction.
   */
   optional?: boolean;
   problems: readonly string[];
-  onChange: (value: string, candidate?: RefineCandidate) => void;
+  onChange: (value: string, candidate?: CustomizeCandidate) => void;
 }
 
 function clip(text: string): string {
@@ -91,7 +91,7 @@ function clip(text: string): string {
 Sample first so choices read as content; a sample shared by several candidates leads with the selector so
 each option stays distinct.
 */
-function optionLabels(choices: readonly RefineCandidate[]): string[] {
+function optionLabels(choices: readonly CustomizeCandidate[]): string[] {
   return choices.map(({ sample, selector }) => {
     if (!sample) return selector;
     const isShared = choices.filter((choice) => choice.sample === sample).length > 1;
@@ -121,7 +121,7 @@ export function SelectField({
       id={inputId}
       class="input input--mono"
       value={value}
-      placeholder={COPY.refineSelectorPlaceholder}
+      placeholder={COPY.customizeSelectorPlaceholder}
       spellcheck={false}
       autoComplete="off"
       autoCapitalize="off"
@@ -157,15 +157,15 @@ export function SelectField({
             );
         }}
       >
-        {optional && <option value="">{COPY.refineNone}</option>}
+        {optional && <option value="">{COPY.customizeNone}</option>}
         {choices.map((candidate, index) => (
           <option key={candidate.selector} value={candidate.selector}>
             {labels[index]}
           </option>
         ))}
-        <option value={CUSTOM}>{COPY.refineCustom}</option>
+        <option value={CUSTOM}>{COPY.customizeCustom}</option>
       </select>
-      {isCustom && customInput(`${id}-custom`, COPY.refineCustomSelector(label))}
+      {isCustom && customInput(`${id}-custom`, COPY.customizeCustomSelector(label))}
     </FieldRow>
   );
 }
@@ -228,7 +228,7 @@ interface CheckFieldProperties {
 
 export function CheckField({ id, label, hint, isChecked, onChange }: CheckFieldProperties) {
   return (
-    <label class="refine-check">
+    <label class="customize-check">
       <input
         id={id}
         type="checkbox"
@@ -294,7 +294,7 @@ export function ChipField({ id, label, value, hint, onChange }: ChipFieldPropert
                 <button
                   type="button"
                   class="chip__remove"
-                  aria-label={COPY.refineRemoveWord(word)}
+                  aria-label={COPY.customizeRemoveWord(word)}
                   onClick={(event) => {
                     event.stopPropagation();
                     onChange(
@@ -395,7 +395,7 @@ export function ComboField({
   const needle = query?.trim().toLowerCase() ?? '';
   const shown = needle ? options.filter((option) => matches(option, needle)) : options;
   // An unapplied value takes the hint's reserved line, so the note never reflows the column.
-  const shownHint = isUnsent ? COPY.refineComboUnsent : hint;
+  const shownHint = isUnsent ? COPY.customizeComboUnsent : hint;
 
   useEffect(() => {
     const option = list.current?.children[active] as HTMLElement | undefined;
@@ -456,7 +456,7 @@ export function ComboField({
           class="input"
           role="combobox"
           value={query ?? value}
-          placeholder={COPY.refineAuto}
+          placeholder={COPY.customizeAuto}
           spellcheck={false}
           autoComplete="off"
           autoCapitalize="off"
@@ -517,7 +517,7 @@ export function ComboField({
           id={listId}
           class="combo-field__list"
           role="listbox"
-          aria-label={COPY.refineChoicesFor(label)}
+          aria-label={COPY.customizeChoicesFor(label)}
           hidden={!isOpen}
         >
           {shown.map((option, index) => (
@@ -536,7 +536,7 @@ export function ComboField({
           ))}
         </ul>
         <span class="combo-field__empty field-help" aria-live="polite">
-          {isOpen && shown.length === 0 ? COPY.refineNoMatches : ''}
+          {isOpen && shown.length === 0 ? COPY.customizeNoMatches : ''}
         </span>
       </div>
     </FieldRow>

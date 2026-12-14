@@ -36,13 +36,13 @@ describe('useSession', () => {
       .filter(([input]) => String(input).endsWith('/api/v1'))
       .map(([, init]) => (init?.headers as Record<string, string> | undefined)?.Authorization);
 
-  // Mirrors the server: instance.refine is published only to an authenticated caller.
+  // Mirrors the server: instance.customize is published only to an authenticated caller.
   const mockAuthAwareMetadata = () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes('/configs')) return emptyCatalogResponse.clone();
       const isAuthorized = Boolean((init?.headers as Record<string, string> | undefined)?.Authorization);
-      const instance = { ...mockMetadata.instance, ...(isAuthorized && { refine: { enabled: true } }) };
+      const instance = { ...mockMetadata.instance, ...(isAuthorized && { customize: { enabled: true } }) };
       return Response.json({ success: true, data: { ...mockMetadata, instance } });
     });
   };
@@ -240,14 +240,14 @@ describe('useSession', () => {
   });
 
   describe('metadata authentication', () => {
-    it('fetches as a guest without an Authorization header and learns nothing about Refine', async () => {
+    it('fetches as a guest without an Authorization header and learns nothing about Customize', async () => {
       mockAuthAwareMetadata();
 
       const { result } = renderHook(() => useSession());
       await waitFor(() => expect(result.current.isLoading).toBe(false));
 
       expect(metadataAuthHeaders()).toEqual([undefined]);
-      expect(result.current.metadata?.instance.refine).toBeUndefined();
+      expect(result.current.metadata?.instance.customize).toBeUndefined();
     });
 
     it('sends the stored token once, without a guest fetch first', async () => {
@@ -258,7 +258,7 @@ describe('useSession', () => {
       await waitFor(() => expect(result.current.isLoading).toBe(false));
 
       expect(metadataAuthHeaders()).toEqual(['Bearer session-token']);
-      expect(result.current.metadata?.instance.refine).toEqual({ enabled: true });
+      expect(result.current.metadata?.instance.customize).toEqual({ enabled: true });
     });
 
     it('refetches with the token once one is saved, without dropping back to loading', async () => {
@@ -272,7 +272,7 @@ describe('useSession', () => {
       });
       expect(result.current.isLoading).toBe(false);
 
-      await waitFor(() => expect(result.current.metadata?.instance.refine).toEqual({ enabled: true }));
+      await waitFor(() => expect(result.current.metadata?.instance.customize).toEqual({ enabled: true }));
       expect(metadataAuthHeaders()).toEqual([undefined, 'Bearer brand-new-token']);
     });
 

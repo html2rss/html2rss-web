@@ -6,7 +6,7 @@ Closed UI journey kinds owned by Feed Flow.
 */
 export type AppViewModel =
   | { kind: 'create' }
-  | { kind: 'refine'; url: string }
+  | { kind: 'customize'; url: string }
   | { kind: 'submitting' }
   | { kind: 'token_prompt'; tokenError: string; error?: FeedCreationError }
   | { kind: 'result'; feed: FeedRecord }
@@ -26,7 +26,7 @@ export function decideJourney({
   creationError,
   feedFieldErrors,
   isCreating,
-  refineUrl,
+  customizeUrl,
   route,
   tokenError,
   result,
@@ -35,14 +35,14 @@ export function decideJourney({
   feedFieldErrors: { url: string; form: string };
   isCreating: boolean;
   /**
-  Page being refined before any feed exists (the automatic feed came out empty).
+  Page being customized before any feed exists (the automatic feed came out empty).
   */
-  refineUrl?: string;
+  customizeUrl?: string;
   route: AppRoute;
   tokenError: string;
   result?: FeedRecord;
 }): AppViewModel {
-  if (refineUrl) return { kind: 'refine', url: refineUrl };
+  if (customizeUrl) return { kind: 'customize', url: customizeUrl };
 
   if (result && route.kind === 'result' && result.feed_token === route.feedToken) {
     return { kind: 'result', feed: result };

@@ -6,37 +6,37 @@ import {
 } from '../feeds/feedsService';
 import type {
   ListStrategiesResponses,
-  PreviewRefineFeedData,
-  PreviewRefineFeedResponses,
-  SuggestRefineSelectorsResponses,
-  ValidateRefineSelectorsResponses,
+  PreviewFeedData,
+  PreviewFeedResponses,
+  SuggestFeedSelectorsResponses,
+  ValidateFeedSelectorsResponses,
 } from '../api/generated';
-import type { RefineFeedOptions, RefineFieldId, RefineSelectors } from './refineDraft';
+import type { CustomizeFeedOptions, CustomizeFieldId, CustomizeSelectors } from './customizeDraft';
 
-type SuggestData = SuggestRefineSelectorsResponses[200]['data'];
-type ValidateData = ValidateRefineSelectorsResponses[200]['data'];
-type PreviewData = PreviewRefineFeedResponses[200]['data'];
+type SuggestData = SuggestFeedSelectorsResponses[200]['data'];
+type ValidateData = ValidateFeedSelectorsResponses[200]['data'];
+type PreviewData = PreviewFeedResponses[200]['data'];
 
-export interface RefineCandidate {
+export interface CustomizeCandidate {
   readonly selector: string;
   readonly sample: string;
   readonly enhance: boolean;
 }
 
-export interface RefineCandidates {
-  readonly items: readonly RefineCandidate[];
-  readonly fields: Readonly<Record<RefineFieldId, readonly RefineCandidate[]>>;
+export interface CustomizeCandidates {
+  readonly items: readonly CustomizeCandidate[];
+  readonly fields: Readonly<Record<CustomizeFieldId, readonly CustomizeCandidate[]>>;
   /**
   Sponsored items automatic extraction dropped from this page.
   */
   readonly sponsoredDropped: number;
 }
 
-export type RefineIssue = Pick<ValidateData['report']['issues'][number], 'path' | 'message'>;
+export type CustomizeIssue = Pick<ValidateData['report']['issues'][number], 'path' | 'message'>;
 
-export type RefineFailureKind = NonNullable<PreviewData['failure_kind']>;
+export type CustomizeFailureKind = NonNullable<PreviewData['failure_kind']>;
 
-interface RefineSampleItem {
+interface CustomizeSampleItem {
   readonly title: string;
   readonly url: string;
   /**
@@ -45,10 +45,10 @@ interface RefineSampleItem {
   readonly publishedLabel: string;
 }
 
-export interface RefinePreview {
+export interface CustomizePreview {
   readonly itemCount: number;
-  readonly items: readonly RefineSampleItem[];
-  readonly failureKind?: RefineFailureKind;
+  readonly items: readonly CustomizeSampleItem[];
+  readonly failureKind?: CustomizeFailureKind;
   /**
   Server sentence for the failure, when the API sends one.
   */
@@ -70,9 +70,9 @@ export interface RefinePreview {
 }
 
 /**
-Why a Refine request failed, in the terms the UI acts on.
+Why a Customize request failed, in the terms the UI acts on.
 */
-export type RefineFailure =
+export type CustomizeFailure =
   | { readonly kind: 'rate_limited'; readonly retryAfter: number }
   | { readonly kind: 'auth' }
   | { readonly kind: 'offline' }
@@ -84,7 +84,7 @@ export type RefineFailure =
       /**
       Core's per-field issues, when the server placed the rejection on config paths.
       */
-      readonly issues?: readonly RefineIssue[];
+      readonly issues?: readonly CustomizeIssue[];
     };
 
 interface ThrownFailure {
@@ -97,7 +97,7 @@ interface ThrownFailure {
   The server's own sentence, absent when the body was not an API envelope (for example a proxy error page).
   */
   wireMessage?: string;
-  issues?: readonly RefineIssue[];
+  issues?: readonly CustomizeIssue[];
 }
 
 const DEFAULT_RETRY_AFTER_SECONDS = 30;
@@ -109,7 +109,7 @@ const REQUEST_TIMEOUT_MS = 90_000;
 /**
 Only a request that got no response is "offline"; any HTTP answer is described by its message or status.
 */
-export function classifyFailure(error: unknown): RefineFailure {
+export function classifyFailure(error: unknown): CustomizeFailure {
   const { name, kind, nextAction, status, retryAfter, wireMessage, issues } = (error ?? {}) as ThrownFailure;
   if (name === 'TimeoutError') return { kind: 'timeout' };
   if (kind === 'auth' || nextAction === 'enter_token') return { kind: 'auth' };
@@ -122,20 +122,20 @@ export function classifyFailure(error: unknown): RefineFailure {
 }
 
 export async function suggestSelectors(url: string, token: string, signal?: AbortSignal) {
-  return parseCandidates((await post('suggest_selectors', { url }, token, signal)) as SuggestData);
+  return parseCandidates((await post('suggestions', { url }, token, signal)) as SuggestData);
 }
 
-export async function validateSelectors(selectors: RefineSelectors, token: string, signal?: AbortSignal) {
+export async function validateSelectors(selectors: CustomizeSelectors, token: string, signal?: AbortSignal) {
   return parseIssues((await post('validate', { selectors }, token, signal)) as ValidateData);
 }
 
 export async function previewOptions(
   url: string,
-  options: RefineFeedOptions,
+  options: CustomizeFeedOptions,
   token: string,
   signal?: AbortSignal
 ) {
-  type PreviewBody = NonNullable<PreviewRefineFeedData['body']>;
+  type PreviewBody = NonNullable<PreviewFeedData['body']>;
   const body: PreviewBody = { url, ...options };
   return parsePreview((await post('preview', body, token, signal)) as PreviewData);
 }
@@ -158,7 +158,7 @@ interface ErrorPayload {
   error?: { message?: unknown; issues?: unknown };
 }
 
-const isIssue = (issue: unknown): issue is RefineIssue => {
+const isIssue = (issue: unknown): issue is CustomizeIssue => {
   const { path, message } = (issue ?? {}) as { path?: unknown; message?: unknown };
   return Array.isArray(path) && path.every((key) => typeof key === 'string') && typeof message === 'string';
 };
@@ -166,7 +166,7 @@ const isIssue = (issue: unknown): issue is RefineIssue => {
 /**
 The error envelope's `issues` share the validate report's shape: core's key path and message.
 */
-function wireIssues(raw: unknown): RefineIssue[] {
+function wireIssues(raw: unknown): CustomizeIssue[] {
   return Array.isArray(raw) ? raw.filter(isIssue).map(({ path, message }) => ({ path, message })) : [];
 }
 
@@ -182,7 +182,7 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
   let response: Response;
   let payload: ErrorPayload | undefined;
   try {
-    response = await fetch(resolveApiUrl(`refine/${path}`), {
+    response = await fetch(resolveApiUrl(`feeds/${path}`), {
       method: 'POST',
       headers: buildCreateHeaders(token),
       body: JSON.stringify(body),
@@ -215,7 +215,7 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
   return payload?.data;
 }
 
-function toCandidates(list: SuggestData['candidates']['items'] = []): RefineCandidate[] {
+function toCandidates(list: SuggestData['candidates']['items'] = []): CustomizeCandidate[] {
   return list.map((candidate) => ({
     selector: candidate.selector,
     sample: candidate.sample ?? '',
@@ -223,7 +223,7 @@ function toCandidates(list: SuggestData['candidates']['items'] = []): RefineCand
   }));
 }
 
-function parseCandidates(data: SuggestData | undefined): RefineCandidates {
+function parseCandidates(data: SuggestData | undefined): CustomizeCandidates {
   const candidates = data?.candidates;
   return {
     items: toCandidates(candidates?.items),
@@ -236,7 +236,7 @@ function parseCandidates(data: SuggestData | undefined): RefineCandidates {
   };
 }
 
-function parseIssues(data: ValidateData | undefined): RefineIssue[] {
+function parseIssues(data: ValidateData | undefined): CustomizeIssue[] {
   return (data?.report.issues ?? []).map(({ path, message }) => ({ path, message }));
 }
 
@@ -251,7 +251,7 @@ function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-function parsePreview(data: PreviewData | undefined): RefinePreview {
+function parsePreview(data: PreviewData | undefined): CustomizePreview {
   const report = data?.quality_report ?? undefined;
   const metrics = report?.metrics ?? {};
   return {

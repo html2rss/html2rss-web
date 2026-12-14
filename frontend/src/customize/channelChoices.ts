@@ -75,7 +75,7 @@ const LANGUAGE_TAGS = [
   'cy',
 ] as const;
 
-const AUTO: ComboOption = { value: '', label: COPY.refineAuto };
+const AUTO: ComboOption = { value: '', label: COPY.customizeAuto };
 
 /**
 "German — de", named in the reader's own language.
@@ -92,7 +92,7 @@ export function timeZoneOptions(own: string): ComboOption[] {
   const zones = Intl.supportedValuesOf('timeZone').filter((zone) => zone !== own);
   return [
     AUTO,
-    { value: own, label: COPY.refineYourTimeZone(own) },
+    { value: own, label: COPY.customizeYourTimeZone(own) },
     ...zones.map((zone) => ({ value: zone, label: zone })),
   ];
 }

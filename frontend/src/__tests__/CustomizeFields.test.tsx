@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { COPY } from '../journey/copy';
-import { ChipField, ComboField } from '../refine/RefineFields';
+import { ChipField, ComboField } from '../customize/CustomizeFields';
 import {
   canonicalLanguage,
   canonicalTimeZone,
   languageOptions,
   timeZoneOptions,
   type ComboOption,
-} from '../refine/channelChoices';
-import { emptyDraft, optionsFromDraft } from '../refine/refineDraft';
+} from '../customize/channelChoices';
+import { emptyDraft, optionsFromDraft } from '../customize/customizeDraft';
 
 const LABEL = 'Hide titles';
 
@@ -55,7 +55,7 @@ describe('ChipField', () => {
   it('removes a chip by its button and the last one by Backspace on an empty input', () => {
     const { input, chips, wire } = renderChips('Anzeige, heise+, Promo, ');
 
-    fireEvent.click(screen.getByRole('button', { name: COPY.refineRemoveWord('heise+') }));
+    fireEvent.click(screen.getByRole('button', { name: COPY.customizeRemoveWord('heise+') }));
     expect(chips()).toEqual(['Anzeige', 'Promo']);
     expect(input).toHaveFocus();
 
@@ -153,7 +153,7 @@ describe('ComboField', () => {
     expect(seen.value).toBe('de');
 
     fireEvent.keyDown(input, { key: 'ArrowDown' });
-    expect(screen.getAllByRole('option')[0]).toHaveTextContent(COPY.refineAuto);
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent(COPY.customizeAuto);
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(seen.value).toBe('');
     expect(optionsFromDraft({ ...emptyDraft(), language: seen.value })).not.toHaveProperty('channel');
@@ -183,7 +183,7 @@ describe('ComboField', () => {
     fireEvent.blur(input);
     expect(seen.value).toBe('unset');
     expect(input).toHaveValue('germ');
-    expect(screen.getByText(COPY.refineComboUnsent)).toBeInTheDocument();
+    expect(screen.getByText(COPY.customizeComboUnsent)).toBeInTheDocument();
     // The note takes the hint's reserved line, so the rows below never move.
     expect(input.closest('.field-row')).toHaveAttribute('data-hint-reserved');
     expect(input.closest('.field-row')).toHaveAttribute('data-hint-pinned');
@@ -200,7 +200,7 @@ describe('ComboField', () => {
   it('announces an empty filter outside the listbox', () => {
     const { input } = renderCombo();
     fireEvent.input(input, { target: { value: 'zzzz' } });
-    const empty = screen.getByText(COPY.refineNoMatches);
+    const empty = screen.getByText(COPY.customizeNoMatches);
     expect(empty.closest('[role="listbox"]')).toBeNull();
     expect(empty).toHaveAttribute('aria-live', 'polite');
   });
@@ -218,7 +218,7 @@ describe('channel choices', () => {
 
   it("pins the reader's own zone right after Auto, once", () => {
     const zones = timeZoneOptions('Europe/Berlin');
-    expect(zones[1]).toEqual({ value: 'Europe/Berlin', label: COPY.refineYourTimeZone('Europe/Berlin') });
+    expect(zones[1]).toEqual({ value: 'Europe/Berlin', label: COPY.customizeYourTimeZone('Europe/Berlin') });
     expect(zones.filter((zone) => zone.value === 'Europe/Berlin')).toHaveLength(1);
   });
 });

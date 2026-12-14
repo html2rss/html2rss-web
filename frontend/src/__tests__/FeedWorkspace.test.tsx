@@ -58,7 +58,7 @@ describe('FeedWorkspace', () => {
       'href',
       'feed:https://example.com/feed.xml'
     );
-    expect(screen.queryByLabelText(COPY.refineHideTitleLabel)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(COPY.customizeHideTitleLabel)).not.toBeInTheDocument();
   });
 
   it('lists every item the feed serves, beyond any sample size', async () => {

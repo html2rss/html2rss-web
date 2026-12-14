@@ -79,7 +79,7 @@ const PREVIEW_ITEMS = [
   })),
 ];
 
-async function mockRefine(page: Page, quality?: { warnings: string[] }) {
+async function mockCustomize(page: Page, quality?: { warnings: string[] }) {
   await page.route(/\/api\/v1$/, (route) =>
     route.fulfill(
       json({
@@ -92,14 +92,14 @@ async function mockRefine(page: Page, quality?: { warnings: string[] }) {
           },
           instance: {
             feed_creation: { enabled: true, access_token_required: true },
-            refine: { enabled: true },
+            customize: { enabled: true },
             catalog: { enabled: true, url: '/api/v1/configs' },
           },
         },
       })
     )
   );
-  await page.route(/\/api\/v1\/refine\/suggest_selectors$/, (route) =>
+  await page.route(/\/api\/v1\/feeds\/suggestions$/, (route) =>
     route.fulfill(
       json({
         success: true,
@@ -117,10 +117,10 @@ async function mockRefine(page: Page, quality?: { warnings: string[] }) {
   await page.route(/\/api\/v1\/strategies$/, (route) =>
     route.fulfill(json({ success: true, data: { strategies: [] }, meta: { total: 0 } }))
   );
-  await page.route(/\/api\/v1\/refine\/validate$/, (route) =>
+  await page.route(/\/api\/v1\/feeds\/validate$/, (route) =>
     route.fulfill(json({ success: true, data: { report: { success: true, issues: [] } } }))
   );
-  await page.route(/\/api\/v1\/refine\/preview$/, (route) =>
+  await page.route(/\/api\/v1\/feeds\/preview$/, (route) =>
     route.fulfill(
       json({
         success: true,
@@ -293,19 +293,19 @@ for (const viewport of VIEWPORTS) {
         const resultBox = await boxOf(page, STATE_TOP.result);
         expect(Math.abs(resultBox.left - createBox.left)).toBeLessThanOrEqual(1);
       }
-      // Without Refine the workspace lists every item the feed serves, uncapped, and no controls.
+      // Without Customize the workspace lists every item the feed serves, uncapped, and no controls.
       await expect(page.locator('.feed-workspace__preview .ui-item')).toHaveCount(PREVIEW_ITEMS.length);
-      await expect(page.getByLabel(COPY.refineHideTitleLabel)).toHaveCount(0);
+      await expect(page.getByLabel(COPY.customizeHideTitleLabel)).toHaveCount(0);
       await expectCompactRow(page);
       await expectCopyActionClear(page);
       await expectFrameInvariants(page);
       if (viewport.width >= 1024) await expectWorkspaceFillsViewport(page);
-      await screenshot(page, 'workspace-norefine', viewport.width, false);
+      await screenshot(page, 'workspace-nocustomize', viewport.width, false);
     });
 
-    test('the feed workspace previews through refine beside its controls', async ({ page }) => {
+    test('the feed workspace previews through customize beside its controls', async ({ page }) => {
       await mockApi(page);
-      await mockRefine(page);
+      await mockCustomize(page);
       await createFeed(page);
 
       await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toBeFocused();
@@ -339,11 +339,11 @@ for (const viewport of VIEWPORTS) {
 
     test('quality warnings sit atop the preview and Update turns into Update anyway', async ({ page }) => {
       await mockApi(page);
-      await mockRefine(page, { warnings: ['items_without_url'] });
+      await mockCustomize(page, { warnings: ['items_without_url'] });
       await createFeed(page);
 
-      await expect(page.locator('.feed-workspace__preview .refine-diagnostics')).toBeVisible();
-      await page.getByLabel(COPY.refineHideTitleLabel).fill('Sponsored');
+      await expect(page.locator('.feed-workspace__preview .customize-diagnostics')).toBeVisible();
+      await page.getByLabel(COPY.customizeHideTitleLabel).fill('Sponsored');
       await expect(page.getByText(COPY.unsavedChanges)).toBeVisible();
       await expect(page.getByRole('button', { name: COPY.updateAnyway })).toBeEnabled();
       await expectFrameInvariants(page);
@@ -356,21 +356,21 @@ for (const viewport of VIEWPORTS) {
       page,
     }) => {
       await mockApi(page);
-      await mockRefine(page);
+      await mockCustomize(page);
       await createFeed(page);
       const shot = async (name: string) => {
         const directory = process.env.SCREENSHOT_DIR;
         if (directory) await page.screenshot({ path: path.join(directory, `${name}.png`) });
       };
 
-      const hide = page.getByLabel(COPY.refineHideTitleLabel);
+      const hide = page.getByLabel(COPY.customizeHideTitleLabel);
       await hide.fill('Sponsored');
       await hide.press('Enter');
       await hide.fill('Anzeige');
       await hide.press('Enter');
-      await expect(page.getByRole('button', { name: COPY.refineRemoveWord('Anzeige') })).toBeVisible();
+      await expect(page.getByRole('button', { name: COPY.customizeRemoveWord('Anzeige') })).toBeVisible();
       await expect(page.locator('.chip')).toHaveCount(2);
-      await expect(page.locator('details.refine-group[open]')).toHaveCount(0);
+      await expect(page.locator('details.customize-group[open]')).toHaveCount(0);
       await expectFrameInvariants(page);
 
       if (viewport.width < 1024) {
@@ -379,7 +379,7 @@ for (const viewport of VIEWPORTS) {
       }
 
       // Label and control share a row in the wide column.
-      const labelBox = await boxOf(page, `label[for="refine-hide-title"]`);
+      const labelBox = await boxOf(page, `label[for="customize-hide-title"]`);
       const inputBox = await boxOf(page, '.chip-field');
       expect(labelBox.left + labelBox.width).toBeLessThanOrEqual(inputBox.left);
       const sideFits = await page.evaluate(() => {
@@ -390,11 +390,11 @@ for (const viewport of VIEWPORTS) {
       await expectWorkspaceFillsViewport(page);
       await shot(`s4-workspace-${viewport.width}`);
 
-      await page.getByText(COPY.refinePickTitle, { exact: true }).click();
-      await page.getByLabel(COPY.refinePickSwitch).check();
-      await expect(page.locator('#refine-items')).toBeVisible();
-      await page.getByText(COPY.refineReadingTitle, { exact: true }).click();
-      await expect(page.getByRole('combobox', { name: COPY.refineLanguageLabel })).toBeVisible();
+      await page.getByText(COPY.customizePickTitle, { exact: true }).click();
+      await page.getByLabel(COPY.customizePickSwitch).check();
+      await expect(page.locator('#customize-items')).toBeVisible();
+      await page.getByText(COPY.customizeReadingTitle, { exact: true }).click();
+      await expect(page.getByRole('combobox', { name: COPY.customizeLanguageLabel })).toBeVisible();
       await expectFrameInvariants(page);
       await shot(`s4-workspace-groups-open-${viewport.width}`);
     });

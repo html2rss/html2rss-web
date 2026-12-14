@@ -6,11 +6,11 @@ import {
   previewOptions,
   suggestSelectors,
   validateSelectors,
-} from '../refine/refineService';
+} from '../customize/customizeService';
 import type {
-  PreviewRefineFeedResponses,
-  SuggestRefineSelectorsResponses,
-  ValidateRefineSelectorsResponses,
+  PreviewFeedResponses,
+  SuggestFeedSelectorsResponses,
+  ValidateFeedSelectorsResponses,
 } from '../api/generated';
 import { buildStructuredErrorResponse, server } from './mocks/server';
 
@@ -25,13 +25,13 @@ async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
   throw new Error('expected a rejection');
 }
 
-describe('refineService', () => {
-  type PreviewData = PreviewRefineFeedResponses[200]['data'];
+describe('customizeService', () => {
+  type PreviewData = PreviewFeedResponses[200]['data'];
   it('posts the page URL with bearer auth and parses ranked candidates', async () => {
     let seen: { auth: string | null; body: unknown } | undefined;
     server.use(
-      http.post('/api/v1/refine/suggest_selectors', async ({ request }) => {
-        type SuggestData = SuggestRefineSelectorsResponses[200]['data'];
+      http.post('/api/v1/feeds/suggestions', async ({ request }) => {
+        type SuggestData = SuggestFeedSelectorsResponses[200]['data'];
         seen = { auth: request.headers.get('authorization'), body: await request.json() };
         return HttpResponse.json({
           success: true,
@@ -64,8 +64,8 @@ describe('refineService', () => {
 
   it('parses a validation report into issues', async () => {
     server.use(
-      http.post('/api/v1/refine/validate', async ({ request }) => {
-        type ValidateData = ValidateRefineSelectorsResponses[200]['data'];
+      http.post('/api/v1/feeds/validate', async ({ request }) => {
+        type ValidateData = ValidateFeedSelectorsResponses[200]['data'];
         expect(await request.json()).toEqual({ selectors });
         return HttpResponse.json({
           success: true,
@@ -90,7 +90,7 @@ describe('refineService', () => {
 
   it('parses a preview with samples and a failure kind', async () => {
     server.use(
-      http.post('/api/v1/refine/preview', async ({ request }) => {
+      http.post('/api/v1/feeds/preview', async ({ request }) => {
         expect(await request.json()).toEqual({ url: 'https://example.com/a', selectors });
         return HttpResponse.json({
           success: true,
@@ -126,7 +126,7 @@ describe('refineService', () => {
 
   it('reads a null failure kind as a saveable preview', async () => {
     server.use(
-      http.post('/api/v1/refine/preview', () =>
+      http.post('/api/v1/feeds/preview', () =>
         HttpResponse.json({
           success: true,
           data: {
@@ -151,10 +151,10 @@ describe('refineService', () => {
     });
   });
 
-  it('sends the refine options and a chosen strategy on preview', async () => {
+  it('sends the customize options and a chosen strategy on preview', async () => {
     let body: unknown;
     server.use(
-      http.post('/api/v1/refine/preview', async ({ request }) => {
+      http.post('/api/v1/feeds/preview', async ({ request }) => {
         body = await request.json();
         return HttpResponse.json({
           success: true,
@@ -183,7 +183,7 @@ describe('refineService', () => {
 
   it('reads quality signals, and the failure, exclusion and native feed fields when the API sends them', async () => {
     server.use(
-      http.post('/api/v1/refine/preview', () =>
+      http.post('/api/v1/feeds/preview', () =>
         HttpResponse.json({
           success: true,
           data: {
@@ -224,7 +224,7 @@ describe('refineService', () => {
 
   it('carries Retry-After on a rate limit', async () => {
     server.use(
-      http.post('/api/v1/refine/preview', () =>
+      http.post('/api/v1/feeds/preview', () =>
         HttpResponse.json(
           buildStructuredErrorResponse({
             code: 'RATE_LIMITED',
@@ -248,7 +248,7 @@ describe('refineService', () => {
   it('describes an empty-bodied 5xx by its status, not as offline', async () => {
     server.use(
       http.post(
-        '/api/v1/refine/preview',
+        '/api/v1/feeds/preview',
         () => new HttpResponse('', { status: 502, headers: { 'Content-Type': 'text/plain' } })
       )
     );
@@ -259,7 +259,7 @@ describe('refineService', () => {
 
   it("shows the server's own message for a failed request", async () => {
     server.use(
-      http.post('/api/v1/refine/preview', () =>
+      http.post('/api/v1/feeds/preview', () =>
         HttpResponse.json(
           buildStructuredErrorResponse({
             code: 'INTERNAL',
@@ -280,7 +280,7 @@ describe('refineService', () => {
   it('carries per-field issues from the error envelope onto the failure', async () => {
     const issues = [{ path: ['channel', 'time_zone'], message: 'is not a known IANA time zone identifier' }];
     server.use(
-      http.post('/api/v1/refine/preview', () =>
+      http.post('/api/v1/feeds/preview', () =>
         HttpResponse.json(
           { success: false, error: { code: 'BAD_REQUEST', message: 'flat', kind: 'input', issues } },
           { status: 400 }
@@ -293,7 +293,7 @@ describe('refineService', () => {
   });
 
   it('calls only a request that got no response offline, and a timeout too slow', async () => {
-    server.use(http.post('/api/v1/refine/preview', () => HttpResponse.error()));
+    server.use(http.post('/api/v1/feeds/preview', () => HttpResponse.error()));
 
     const error = await rejectionOf(previewOptions('https://example.com/a', {}, 'tok'));
     expect(classifyFailure(error)).toEqual({ kind: 'offline' });
@@ -302,7 +302,7 @@ describe('refineService', () => {
 
   it('throws a structured error for rejected requests', async () => {
     server.use(
-      http.post('/api/v1/refine/preview', () =>
+      http.post('/api/v1/feeds/preview', () =>
         HttpResponse.json(
           buildStructuredErrorResponse({
             code: 'UNAUTHORIZED',

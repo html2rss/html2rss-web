@@ -15,16 +15,16 @@ describe('decideJourney', () => {
     ).toEqual({ kind: 'create' });
   });
 
-  it('projects an open Refine workspace ahead of result and create', () => {
+  it('projects an open Customize workspace ahead of result and create', () => {
     expect(
       decideJourney({
         feedFieldErrors: emptyErrors,
         isCreating: true,
-        refineUrl: 'https://example.com/a',
+        customizeUrl: 'https://example.com/a',
         route: { kind: 'create' },
         tokenError: '',
       })
-    ).toEqual({ kind: 'refine', url: 'https://example.com/a' });
+    ).toEqual({ kind: 'customize', url: 'https://example.com/a' });
   });
 
   it('carries the feed in the result variant when tokens match', () => {

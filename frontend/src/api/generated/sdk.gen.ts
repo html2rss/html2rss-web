@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, type Options as Options2, type RequestResult, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { CreateFeedData, CreateFeedErrors, CreateFeedResponses, GetApiMetadataData, GetApiMetadataResponses, GetConfigCatalogData, GetConfigCatalogErrors, GetConfigCatalogResponses, GetHealthStatusData, GetHealthStatusErrors, GetHealthStatusResponses, GetLivenessProbeData, GetLivenessProbeResponses, GetReadinessProbeData, GetReadinessProbeResponses, ListStrategiesData, ListStrategiesResponses, OptionsConfigCatalogData, OptionsConfigCatalogResponses, PreviewRefineFeedData, PreviewRefineFeedErrors, PreviewRefineFeedResponses, RenderFeedByTokenData, RenderFeedByTokenErrors, RenderFeedByTokenResponses, SuggestRefineSelectorsData, SuggestRefineSelectorsErrors, SuggestRefineSelectorsResponses, ValidateRefineSelectorsData, ValidateRefineSelectorsErrors, ValidateRefineSelectorsResponses } from './types.gen';
+import type { CreateFeedData, CreateFeedErrors, CreateFeedResponses, GetApiMetadataData, GetApiMetadataResponses, GetConfigCatalogData, GetConfigCatalogErrors, GetConfigCatalogResponses, GetHealthStatusData, GetHealthStatusErrors, GetHealthStatusResponses, GetLivenessProbeData, GetLivenessProbeResponses, GetReadinessProbeData, GetReadinessProbeResponses, ListStrategiesData, ListStrategiesResponses, OptionsConfigCatalogData, OptionsConfigCatalogResponses, PreviewFeedData, PreviewFeedErrors, PreviewFeedResponses, RenderFeedByTokenData, RenderFeedByTokenErrors, RenderFeedByTokenResponses, SuggestFeedSelectorsData, SuggestFeedSelectorsErrors, SuggestFeedSelectorsResponses, ValidateFeedSelectorsData, ValidateFeedSelectorsErrors, ValidateFeedSelectorsResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -67,6 +67,51 @@ export const createFeed = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
+ * Preview an extraction
+ *
+ * Preview an extraction
+ */
+export const previewFeed = <ThrowOnError extends boolean = false>(options: Options<PreviewFeedData, ThrowOnError>): RequestResult<PreviewFeedResponses, PreviewFeedErrors, ThrowOnError> => (options.client ?? client).post<PreviewFeedResponses, PreviewFeedErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/feeds/preview',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Suggest selectors
+ *
+ * Suggest selectors
+ */
+export const suggestFeedSelectors = <ThrowOnError extends boolean = false>(options: Options<SuggestFeedSelectorsData, ThrowOnError>): RequestResult<SuggestFeedSelectorsResponses, SuggestFeedSelectorsErrors, ThrowOnError> => (options.client ?? client).post<SuggestFeedSelectorsResponses, SuggestFeedSelectorsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/feeds/suggestions',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Validate feed selectors
+ *
+ * Validate feed selectors
+ */
+export const validateFeedSelectors = <ThrowOnError extends boolean = false>(options: Options<ValidateFeedSelectorsData, ThrowOnError>): RequestResult<ValidateFeedSelectorsResponses, ValidateFeedSelectorsErrors, ThrowOnError> => (options.client ?? client).post<ValidateFeedSelectorsResponses, ValidateFeedSelectorsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/feeds/validate',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Render feed by token
  *
  * Render feed by token
@@ -97,51 +142,6 @@ export const getLivenessProbe = <ThrowOnError extends boolean = false>(options?:
  * Readiness probe
  */
 export const getReadinessProbe = <ThrowOnError extends boolean = false>(options?: Options<GetReadinessProbeData, ThrowOnError>): RequestResult<GetReadinessProbeResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetReadinessProbeResponses, unknown, ThrowOnError>({ url: '/health/ready', ...options });
-
-/**
- * Preview an extraction
- *
- * Preview an extraction
- */
-export const previewRefineFeed = <ThrowOnError extends boolean = false>(options: Options<PreviewRefineFeedData, ThrowOnError>): RequestResult<PreviewRefineFeedResponses, PreviewRefineFeedErrors, ThrowOnError> => (options.client ?? client).post<PreviewRefineFeedResponses, PreviewRefineFeedErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/refine/preview',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Suggest selectors
- *
- * Suggest selectors
- */
-export const suggestRefineSelectors = <ThrowOnError extends boolean = false>(options: Options<SuggestRefineSelectorsData, ThrowOnError>): RequestResult<SuggestRefineSelectorsResponses, SuggestRefineSelectorsErrors, ThrowOnError> => (options.client ?? client).post<SuggestRefineSelectorsResponses, SuggestRefineSelectorsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/refine/suggest_selectors',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Validate refine selectors
- *
- * Validate refine selectors
- */
-export const validateRefineSelectors = <ThrowOnError extends boolean = false>(options: Options<ValidateRefineSelectorsData, ThrowOnError>): RequestResult<ValidateRefineSelectorsResponses, ValidateRefineSelectorsErrors, ThrowOnError> => (options.client ?? client).post<ValidateRefineSelectorsResponses, ValidateRefineSelectorsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/refine/validate',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
 
 /**
  * List extraction strategies

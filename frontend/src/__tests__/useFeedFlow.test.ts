@@ -374,27 +374,27 @@ describe('useFeedFlow', () => {
     expect(result.current.tokenDraft).toBe('');
   });
 
-  describe('Refine', () => {
-    const refineOptions = { selectors: { items: { selector: 'article', enhance: false } } };
+  describe('Customize', () => {
+    const customizeOptions = { selectors: { items: { selector: 'article', enhance: false } } };
 
     it('closes the workspace when the route changes underneath it', async () => {
       const { result, rerender } = renderHook((properties: FeedFlowDependencies) => useFeedFlow(properties), {
         initialProps: feedFlowProperties({ token: 'tok' }),
       });
 
-      act(() => result.current.onOpenRefine('https://example.com/articles'));
-      expect(result.current.viewModel).toEqual({ kind: 'refine', url: 'https://example.com/articles' });
+      act(() => result.current.onOpenCustomize('https://example.com/articles'));
+      expect(result.current.viewModel).toEqual({ kind: 'customize', url: 'https://example.com/articles' });
 
       rerender(feedFlowProperties({ token: 'tok', route: { kind: 'token' } }));
 
-      await waitFor(() => expect(result.current.viewModel.kind).not.toBe('refine'));
+      await waitFor(() => expect(result.current.viewModel.kind).not.toBe('customize'));
     });
 
     it('closes on request', () => {
       const { result } = renderHook(() => useFeedFlow(feedFlowProperties({ token: 'tok' })));
 
-      act(() => result.current.onOpenRefine('https://example.com/articles'));
-      act(() => result.current.onCloseRefine());
+      act(() => result.current.onOpenCustomize('https://example.com/articles'));
+      act(() => result.current.onCloseCustomize());
 
       expect(result.current.viewModel.kind).toBe('create');
     });
@@ -412,10 +412,10 @@ describe('useFeedFlow', () => {
       );
       const { result } = renderHook(() => useFeedFlow(feedFlowProperties({ token: 'stale' })));
 
-      act(() => result.current.onOpenRefine('https://example.com/articles'));
+      act(() => result.current.onOpenCustomize('https://example.com/articles'));
       let saved: boolean | undefined;
       await act(async () => {
-        saved = await result.current.onRefineSave('https://example.com/articles', refineOptions);
+        saved = await result.current.onCustomizeSave('https://example.com/articles', customizeOptions);
       });
 
       expect(saved).toBe(false);
@@ -431,45 +431,45 @@ describe('useFeedFlow', () => {
       await stubFeedCreationFailure();
       const { result } = renderHook(() => useFeedFlow(feedFlowProperties({ token: 'tok' })));
 
-      act(() => result.current.onOpenRefine('https://example.com/articles'));
+      act(() => result.current.onOpenCustomize('https://example.com/articles'));
       let saved: boolean | undefined;
       await act(async () => {
-        saved = await result.current.onRefineSave('https://example.com/articles', refineOptions);
+        saved = await result.current.onCustomizeSave('https://example.com/articles', customizeOptions);
       });
 
       expect(saved).toBe(false);
-      expect(result.current.viewModel.kind).toBe('refine');
-      expect(result.current.refineSaveError).toBe('Upstream failed');
+      expect(result.current.viewModel.kind).toBe('customize');
+      expect(result.current.customizeSaveError).toBe('Upstream failed');
       expect(mockNavigate).not.toHaveBeenCalled();
     });
 
-    it('creates the refined feed for the page and swaps to its result route', async () => {
+    it('creates the customized feed for the page and swaps to its result route', async () => {
       const { server, buildFeedResponse } = await import('./mocks/server');
       const { http, HttpResponse } = await import('msw');
       const bodies: unknown[] = [];
       server.use(
         http.post('/api/v1/feeds', async ({ request }) => {
           bodies.push(await request.json());
-          return HttpResponse.json(buildFeedResponse({ feed_token: 'refined-token' }), { status: 201 });
+          return HttpResponse.json(buildFeedResponse({ feed_token: 'customized-token' }), { status: 201 });
         })
       );
       const { result } = renderHook(() => useFeedFlow(feedFlowProperties({ token: 'tok' })));
 
-      act(() => result.current.onOpenRefine('https://example.com/articles'));
+      act(() => result.current.onOpenCustomize('https://example.com/articles'));
       let saved: boolean | undefined;
       await act(async () => {
-        saved = await result.current.onRefineSave('https://example.com/articles', refineOptions);
+        saved = await result.current.onCustomizeSave('https://example.com/articles', customizeOptions);
       });
 
       expect(saved).toBe(true);
-      expect(bodies).toEqual([{ url: 'https://example.com/articles', ...refineOptions }]);
+      expect(bodies).toEqual([{ url: 'https://example.com/articles', ...customizeOptions }]);
       // The first feed of a page gets its own history entry; only an update replaces one.
       expect(mockNavigate).toHaveBeenCalledWith(
-        { kind: 'result', feedToken: 'refined-token' },
+        { kind: 'result', feedToken: 'customized-token' },
         { replace: false }
       );
-      expect(result.current.viewModel.kind).not.toBe('refine');
-      expect(result.current.refineSaveError).toBe('');
+      expect(result.current.viewModel.kind).not.toBe('customize');
+      expect(result.current.customizeSaveError).toBe('');
     });
   });
 });

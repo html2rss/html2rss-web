@@ -131,7 +131,7 @@ export function ItemList({ items, total }: { items: readonly FeedPreviewItem[]; 
         {items.map((item, index) => (
           <li key={index} class="ui-item">
             <PreviewItem
-              title={item.title || COPY.refineUntitled}
+              title={item.title || COPY.customizeUntitled}
               url={item.url || undefined}
               publishedLabel={item.publishedLabel}
             />
@@ -178,7 +178,7 @@ export function CreateAnotherLink({ onCreateAnother }: { onCreateAnother: () => 
 }
 
 /**
-The created feed on an instance without Refine: the feed and every item it serves.
+The created feed on an instance without Customize: the feed and every item it serves.
 */
 export function FeedWorkspace({ feed, onCreateAnother }: { feed: FeedRecord; onCreateAnother: () => void }) {
   const { preview, retry } = useFeedPreview(feed.json_public_url, true);

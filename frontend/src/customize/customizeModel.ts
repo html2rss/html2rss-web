@@ -1,37 +1,52 @@
 import { COPY } from '../journey/copy';
-import type { RefineFailure, RefineFailureKind, RefineIssue, RefinePreview } from './refineService';
-import { issueField, type ChannelFieldId, type RefineDraft, type RefineFieldId } from './refineDraft';
+import type {
+  CustomizeFailure,
+  CustomizeFailureKind,
+  CustomizeIssue,
+  CustomizePreview,
+} from './customizeService';
+import {
+  issueField,
+  type ChannelFieldId,
+  type CustomizeDraft,
+  type CustomizeFieldId,
+} from './customizeDraft';
 
-export const FIELD_LABELS: Record<'items' | RefineFieldId, string> = {
-  items: COPY.refineItemsLabel,
-  title: COPY.refineTitleLabel,
-  link: COPY.refineLinkLabel,
-  published: COPY.refinePublishedLabel,
+export const FIELD_LABELS: Record<'items' | CustomizeFieldId, string> = {
+  items: COPY.customizeItemsLabel,
+  title: COPY.customizeTitleLabel,
+  link: COPY.customizeLinkLabel,
+  published: COPY.customizePublishedLabel,
 };
 
 /**
 Control ids a warning can send the person to. Selector controls live in "Choose items".
 */
 export const CONTROL_IDS = {
-  pick: 'refine-pick',
-  hide: 'refine-hide-title',
-  enhance: 'refine-enhance',
-  items: 'refine-items',
-  title: 'refine-title',
-  link: 'refine-link',
+  pick: 'customize-pick',
+  hide: 'customize-hide-title',
+  enhance: 'customize-enhance',
+  items: 'customize-items',
+  title: 'customize-title',
+  link: 'customize-link',
 } as const;
-export type RefineControl = keyof typeof CONTROL_IDS;
+export type CustomizeControl = keyof typeof CONTROL_IDS;
 
-export const SELECTOR_CONTROLS: ReadonlySet<RefineControl> = new Set(['items', 'title', 'link', 'enhance']);
+export const SELECTOR_CONTROLS: ReadonlySet<CustomizeControl> = new Set([
+  'items',
+  'title',
+  'link',
+  'enhance',
+]);
 
 interface WarningCopy {
   readonly text: string;
-  readonly control?: RefineControl;
+  readonly control?: CustomizeControl;
   /**
   The one change that clears the warning, when its direction is unambiguous; otherwise the warning only shows
   its control.
   */
-  readonly fix?: (draft: RefineDraft) => RefineDraft;
+  readonly fix?: (draft: CustomizeDraft) => CustomizeDraft;
   /**
   Information about the page rather than a problem with the feed.
   */
@@ -43,85 +58,89 @@ UI copy per quality warning code; the API sends codes, this app owns the words. 
 a generic sentence so a new server code never shows raw.
 */
 // Core raises these only beside explicit item selectors, so turning enhance off is the fix.
-const enhanceOff = (draft: RefineDraft): RefineDraft => ({ ...draft, enhance: false });
+const enhanceOff = (draft: CustomizeDraft): CustomizeDraft => ({ ...draft, enhance: false });
 
 const WARNINGS: Readonly<Record<string, WarningCopy>> = {
-  items_without_url: { text: COPY.refineWarnNoUrl, control: 'link' },
-  duplicate_urls: { text: COPY.refineWarnDuplicateUrls, control: 'link' },
-  generic_titles: { text: COPY.refineWarnGenericTitles, control: 'hide' },
-  short_titles: { text: COPY.refineWarnShortTitles, control: 'hide' },
-  low_word_count: { text: COPY.refineWarnLowWordCount, control: 'hide' },
-  run_together_titles: { text: COPY.refineWarnRunTogether, control: 'title' },
-  list_descriptions: { text: COPY.refineWarnListDescriptions, control: 'enhance' },
-  enhance_no_op: { text: COPY.refineWarnEnhanceNoOp, control: 'enhance', fix: enhanceOff },
+  items_without_url: { text: COPY.customizeWarnNoUrl, control: 'link' },
+  duplicate_urls: { text: COPY.customizeWarnDuplicateUrls, control: 'link' },
+  generic_titles: { text: COPY.customizeWarnGenericTitles, control: 'hide' },
+  short_titles: { text: COPY.customizeWarnShortTitles, control: 'hide' },
+  low_word_count: { text: COPY.customizeWarnLowWordCount, control: 'hide' },
+  run_together_titles: { text: COPY.customizeWarnRunTogether, control: 'title' },
+  list_descriptions: { text: COPY.customizeWarnListDescriptions, control: 'enhance' },
+  enhance_no_op: { text: COPY.customizeWarnEnhanceNoOp, control: 'enhance', fix: enhanceOff },
   enhance_category_only_description: {
-    text: COPY.refineWarnEnhanceThin,
+    text: COPY.customizeWarnEnhanceThin,
     control: 'enhance',
     fix: enhanceOff,
   },
-  enhance_image_only_description: { text: COPY.refineWarnEnhanceThin, control: 'enhance', fix: enhanceOff },
-  native_feed_present: { text: COPY.refineWarnNativeFeed, isInfo: true },
+  enhance_image_only_description: {
+    text: COPY.customizeWarnEnhanceThin,
+    control: 'enhance',
+    fix: enhanceOff,
+  },
+  native_feed_present: { text: COPY.customizeWarnNativeFeed, isInfo: true },
 };
 
 export function describeWarning(code: string): WarningCopy {
-  return WARNINGS[code] ?? { text: COPY.refineWarnUnknown };
+  return WARNINGS[code] ?? { text: COPY.customizeWarnUnknown };
 }
 
 /**
 Severe means the feed would mislead a reader: items without links, or mostly label-like titles. Creating
 such a feed takes an explicit "Create anyway".
 */
-export function isSevere(preview: RefinePreview): boolean {
+export function isSevere(preview: CustomizePreview): boolean {
   return preview.warnings.includes('items_without_url')
     ? true
     : preview.warnings.includes('low_word_count') && preview.lowWordCount * 2 > preview.itemCount;
 }
 
 const GAIN_FIELDS = [
-  ['title', COPY.refineGainTitles],
-  ['description', COPY.refineGainDescriptions],
-  ['published_at', COPY.refineGainDates],
-  ['image', COPY.refineGainImages],
+  ['title', COPY.customizeGainTitles],
+  ['description', COPY.customizeGainDescriptions],
+  ['published_at', COPY.customizeGainDates],
+  ['image', COPY.customizeGainImages],
 ] as const;
 
 /**
 What "Fill in missing details" added, e.g. "Added 20 descriptions, 5 dates"; empty when it added nothing.
 */
-export function describeGains(preview: RefinePreview): string {
+export function describeGains(preview: CustomizePreview): string {
   const gains = preview.enhanceGains;
   if (!gains) return '';
   const parts = GAIN_FIELDS.filter(([key]) => (gains[key] ?? 0) > 0).map(([key, label]) =>
     label(gains[key] ?? 0)
   );
-  return parts.length > 0 ? COPY.refineGainsAdded(parts.join(', ')) : '';
+  return parts.length > 0 ? COPY.customizeGainsAdded(parts.join(', ')) : '';
 }
 
 /**
 "5 undated → 20 dated" when enhance supplied dates and the numbers reconcile with the shown items.
 */
-export function describeDateGain(preview: RefinePreview): string {
+export function describeDateGain(preview: CustomizePreview): string {
   const added = preview.enhanceGains?.published_at ?? 0;
   if (added === 0 || preview.items.length !== preview.itemCount) return '';
   const dated = preview.items.filter((item) => item.publishedLabel).length;
-  return added > dated ? '' : COPY.refineDateGain(preview.itemCount - (dated - added), dated);
+  return added > dated ? '' : COPY.customizeDateGain(preview.itemCount - (dated - added), dated);
 }
 
 /**
 One plain sentence that names the problem and the next step.
 */
-export function describeFailure(kind: RefineFailureKind): string {
+export function describeFailure(kind: CustomizeFailureKind): string {
   switch (kind) {
     case 'schema': {
-      return COPY.refineFailureSchema;
+      return COPY.customizeFailureSchema;
     }
     case 'execution': {
-      return COPY.refineFailureExecution;
+      return COPY.customizeFailureExecution;
     }
     case 'min_items': {
-      return COPY.refineFailureMinItems;
+      return COPY.customizeFailureMinItems;
     }
     case 'quality': {
-      return COPY.refineFailureQuality;
+      return COPY.customizeFailureQuality;
     }
   }
 }
@@ -133,7 +152,10 @@ Request failures: rate limits name the wait, server errors keep the wire message
 The one failure to show when suggest and preview failed for the same cause, or undefined when the
 causes differ. Two rate limits are one cause; the card names the longer wait.
 */
-export function sharedFailure(first: RefineFailure, second: RefineFailure): RefineFailure | undefined {
+export function sharedFailure(
+  first: CustomizeFailure,
+  second: CustomizeFailure
+): CustomizeFailure | undefined {
   if (first.kind !== second.kind) return undefined;
   switch (first.kind) {
     case 'rate_limited': {
@@ -152,23 +174,23 @@ export function sharedFailure(first: RefineFailure, second: RefineFailure): Refi
   }
 }
 
-export function describeRequestFailure(failure: RefineFailure): string {
+export function describeRequestFailure(failure: CustomizeFailure): string {
   switch (failure.kind) {
     case 'rate_limited': {
-      return COPY.refineRateLimited(failure.retryAfter);
+      return COPY.customizeRateLimited(failure.retryAfter);
     }
     case 'message': {
       return failure.message;
     }
     case 'server': {
-      return COPY.refineServerFailed(failure.status);
+      return COPY.customizeServerFailed(failure.status);
     }
     case 'timeout': {
-      return COPY.refineTimedOut;
+      return COPY.customizeTimedOut;
     }
     case 'offline':
     case 'auth': {
-      return COPY.refineOffline;
+      return COPY.customizeOffline;
     }
   }
 }
@@ -185,8 +207,8 @@ export function compactUrl(url: string): string {
   }
 }
 
-export function groupIssues(issues: readonly RefineIssue[]) {
-  const groups: Partial<Record<'items' | RefineFieldId | ChannelFieldId | 'other', RefineIssue[]>> = {};
+export function groupIssues(issues: readonly CustomizeIssue[]) {
+  const groups: Partial<Record<'items' | CustomizeFieldId | ChannelFieldId | 'other', CustomizeIssue[]>> = {};
   // eslint-disable-next-line unicorn/prefer-group-by -- Object.groupBy is outside the configured TypeScript lib.
   for (const issue of issues) {
     const place = issueField(issue.path) ?? 'other';
