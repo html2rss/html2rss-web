@@ -114,8 +114,8 @@ export const COPY = {
   refineHideHint: 'Enter or comma adds a word.',
   refineRemoveWord: (word: string) => `Remove ${word}`,
   refineFilterTitle: 'Filter',
-  refineKeepSponsoredLabel: 'Keep sponsored items',
-  refineSponsoredHidden: (count: number) => `(${count} hidden)`,
+  refineKeepSponsoredLabel: (hidden = 0) =>
+    hidden > 0 ? `Keep sponsored items (${hidden} hidden)` : 'Keep sponsored items',
   refineReadingTitle: 'Reading the page',
   refineAuto: 'Auto',
   refineAutoLanguage: 'Auto language',

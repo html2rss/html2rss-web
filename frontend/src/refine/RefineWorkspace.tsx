@@ -225,10 +225,8 @@ export function RefineWorkspace({
   const pulseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const languages = useMemo(() => languageOptions(navigator.language), []);
   const timeZones = useMemo(() => timeZoneOptions(new Intl.DateTimeFormat().resolvedOptions().timeZone), []);
-  // The option stands from the start; the hidden count joins its label once suggestions report it.
-  const keepSponsoredLabel = candidates
-    ? `${COPY.refineKeepSponsoredLabel} ${COPY.refineSponsoredHidden(candidates.sponsoredDropped)}`
-    : COPY.refineKeepSponsoredLabel;
+  // The option stands from the start; suggestions report the hidden count, which goes stale once they are kept.
+  const sponsoredHidden = draft.keepSponsored ? 0 : (candidates?.sponsoredDropped ?? 0);
   const gains = shown && draft.enhance && refine.isUsingSelectors ? describeGains(shown) : '';
   const dateGain = shown && draft.enhance && refine.isUsingSelectors ? describeDateGain(shown) : '';
 
@@ -321,7 +319,7 @@ export function RefineWorkspace({
           {!refine.isUsingSelectors && (
             <CheckField
               id="refine-keep-sponsored"
-              label={keepSponsoredLabel}
+              label={COPY.refineKeepSponsoredLabel(sponsoredHidden)}
               isChecked={draft.keepSponsored}
               onChange={(keepSponsored) => setDraft({ ...draft, keepSponsored })}
             />
