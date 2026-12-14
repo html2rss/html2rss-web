@@ -156,6 +156,17 @@ function parseHashRoute(hash: string): { pathname: string; search: string } {
   };
 }
 
+/**
+Drops the auto-submitting `?url=` from the current history entry once it has been used, so Back never replays
+the create. The route state and the URL field keep the page URL.
+*/
+export function consumeRoutePrefill(): void {
+  if (globalThis.window === undefined) return;
+  const route = readAppRoute();
+  if (route.kind === 'result' || !route.prefillUrl) return;
+  history.replaceState(history.state, '', buildAppRouteHref({ kind: route.kind }));
+}
+
 function replaceRoute(route: AppRoute) {
   const href = buildAppRouteHref(route);
   history.replaceState({}, '', href);

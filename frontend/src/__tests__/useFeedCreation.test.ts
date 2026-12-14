@@ -23,15 +23,6 @@ function createResponse() {
   );
 }
 
-function previewResponse() {
-  return Response.json(
-    {
-      items: [{ title: 'Preview item', content_text: 'Preview excerpt', date_published: '2024-01-02' }],
-    },
-    { status: 200, headers: { 'Content-Type': 'application/feed+json' } }
-  );
-}
-
 describe('useFeedCreation', () => {
   let fetchMock: SpyInstance;
 
@@ -46,87 +37,51 @@ describe('useFeedCreation', () => {
     fetchMock.mockRestore();
   });
 
-  it('creates a feed from metadata and hydrates preview from json_public_url', async () => {
-    fetchMock.mockResolvedValueOnce(createResponse()).mockResolvedValueOnce(previewResponse());
+  it('creates a feed without reading the created feed itself', async () => {
+    fetchMock.mockResolvedValueOnce(createResponse());
 
     const { result } = renderHook(() => useFeedCreation());
+    let created: unknown;
     await act(async () => {
-      await result.current.createFeed('https://example.com/articles', 'token-123');
+      created = await result.current.createFeed('https://example.com/articles', 'token-123');
     });
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/feeds');
-    expect(String(fetchMock.mock.calls[1]?.[0])).toMatch(/\/api\/v1\/feeds\/feed-token-1\.json$/);
-    expect(fetchMock.mock.calls).toHaveLength(2);
-
-    await waitFor(() => {
-      expect(result.current.result?.preview.status).toBe('preview_ready');
-      expect(result.current.result?.preview.items[0]?.title).toBe('Preview item');
-    });
+    expect(fetchMock.mock.calls).toHaveLength(1);
+    expect(created).toMatchObject({ feed_token: 'feed-token-1' });
+    await waitFor(() => expect(result.current.result).toMatchObject({ feed_token: 'feed-token-1' }));
+    expect(result.current.isCreating).toBe(false);
   });
 
-  it('retries only preview fetches on transient preview failure', async () => {
-    vi.useFakeTimers();
-    fetchMock
-      .mockResolvedValueOnce(createResponse())
-      .mockResolvedValueOnce(new Response('', { status: 503 }))
-      .mockResolvedValueOnce(previewResponse());
+  it('hands the new feed to onCreated before committing it', async () => {
+    fetchMock.mockResolvedValueOnce(createResponse());
+    const onCreated = vi.fn();
 
     const { result } = renderHook(() => useFeedCreation());
     await act(async () => {
-      await result.current.createFeed('https://example.com/articles', 'token-123');
+      await result.current.createFeed('https://example.com/articles', 'token-123', undefined, onCreated);
     });
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(260);
-    });
-
-    await waitFor(() => {
-      expect(result.current.result?.preview.status).toBe('preview_ready');
-    });
-    expect(fetchMock.mock.calls.filter((call) => String(call[0]) === '/api/v1/feeds').length).toBe(1);
-    expect(
-      fetchMock.mock.calls.filter((call) => String(call[0]).endsWith('/api/v1/feeds/feed-token-1.json'))
-        .length
-    ).toBe(2);
-
-    vi.useRealTimers();
+    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ feed_token: 'feed-token-1' }));
   });
 
-  it('marks preview failed for non-transient preview responses', async () => {
-    fetchMock
-      .mockResolvedValueOnce(createResponse())
-      .mockResolvedValueOnce(new Response('', { status: 422 }));
+  it('drops a result that lands after clearResult', async () => {
+    const { promise, resolve: release } = Promise.withResolvers<Response>();
+    fetchMock.mockReturnValueOnce(promise);
+    const onCreated = vi.fn();
 
     const { result } = renderHook(() => useFeedCreation());
+    let pending: Promise<unknown> | undefined;
+    act(() => {
+      pending = result.current.createFeed('https://example.com/articles', 'token-123', undefined, onCreated);
+    });
+    act(() => result.current.clearResult());
     await act(async () => {
-      await result.current.createFeed('https://example.com/articles', 'token-123');
+      release(createResponse());
+      await pending;
     });
 
-    await waitFor(() => {
-      expect(result.current.result?.preview.status).toBe('preview_failed');
-      expect(result.current.result?.warnings[0]).toMatchObject({
-        code: 'PREVIEW_HTTP_422',
-        retryable: false,
-        nextAction: 'wait',
-      });
-    });
-  });
-
-  it('retries preview without recreating the feed', async () => {
-    fetchMock
-      .mockResolvedValueOnce(createResponse())
-      .mockResolvedValueOnce(new Response('', { status: 422 }));
-
-    const { result } = renderHook(() => useFeedCreation());
-    await act(async () => {
-      await result.current.createFeed('https://example.com/articles', 'token-123');
-    });
-    await waitFor(() => expect(result.current.result?.preview.status).toBe('preview_failed'));
-
-    fetchMock.mockResolvedValueOnce(previewResponse());
-    act(() => result.current.retryPreviewFetch());
-
-    await waitFor(() => expect(result.current.result?.preview.status).toBe('preview_ready'));
-    expect(fetchMock.mock.calls.filter((call) => String(call[0]) === '/api/v1/feeds').length).toBe(1);
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(result.current.result).toBeUndefined();
   });
 });

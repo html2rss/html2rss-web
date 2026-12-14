@@ -1,13 +1,20 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { FeedRecord } from '../api/contracts';
+import {
+  CreateAnotherLink,
+  FeedSummary,
+  ItemList,
+  JsonFeedItems,
+  WORKSPACE_TITLE_ID,
+  WorkspaceFrame,
+} from '../components/FeedWorkspace';
 import { Notice } from '../components/Notice';
-import { PreviewItem } from '../components/PreviewItem';
+import { useFeedPreview } from '../feed/useFeedPreview';
 import { COPY } from '../journey/copy';
 import {
   CONTROL_IDS,
   FIELD_LABELS,
   SELECTOR_CONTROLS,
-  compactUrl,
   describeDateGain,
   describeFailure,
   describeGains,
@@ -18,208 +25,51 @@ import {
   isSevere,
   type RefineControl,
 } from './refineModel';
-import type { RefineCandidate, RefineCandidates, RefineFailure, RefinePreview } from './refineService';
-import { MAX_PAGES, REFINE_FIELDS, withField, withItems, type RefineFeedOptions } from './refineDraft';
+import type { RefineFailure, RefinePreview } from './refineService';
+import {
+  MAX_PAGES,
+  REFINE_FIELDS,
+  withField,
+  withItems,
+  type RefineDraft,
+  type RefineFeedOptions,
+} from './refineDraft';
+import { CheckField, ChipField, ComboField, NativeSelectField, SelectField, TextField } from './RefineFields';
+import { canonicalLanguage, canonicalTimeZone, languageOptions, timeZoneOptions } from './channelChoices';
 import { useRefine } from './useRefine';
 
-const MAX_CHOICES = 5;
-const PREVIEW_ROWS = 10;
-const MAX_SAMPLE_LENGTH = 60;
-const CUSTOM = '__custom__';
+const PULSE_MS = 1200;
+const PAGE_OPTIONS = Array.from({ length: MAX_PAGES }, (_, index) => ({
+  value: String(index + 1),
+  label: String(index + 1),
+}));
+const FETCH_OPTIONS = [
+  { value: '', label: COPY.refineFetchDefault },
+  { value: 'botasaurus', label: COPY.refineFetchBrowser },
+];
 
 interface RefineWorkspaceProperties {
+  /**
+  The page the feed reads.
+  */
   url: string;
   token: string;
+  /**
+  The feed the controls start from; absent while the page has no feed yet (its automatic feed came out empty).
+  */
+  feed?: FeedRecord;
   isSaving: boolean;
   saveError?: string;
   /**
-  Receives exactly the options the shown preview sent.
+  Receives exactly the options the shown preview sent; resolves whether the new feed was created.
   */
-  onSave: (options: RefineFeedOptions) => void;
+  onSave: (options: RefineFeedOptions) => Promise<boolean>;
+  /**
+  Leaves a workspace that has no feed yet.
+  */
   onCancel: () => void;
+  onCreateAnother: () => void;
   onAuthFailure: () => void;
-  /**
-  Suggestions by page URL; the caller keeps it across Back and reopen.
-  */
-  suggestions: Map<string, RefineCandidates>;
-  previews: Map<string, RefinePreview>;
-}
-
-interface SelectFieldProperties {
-  id: string;
-  label: string;
-  value: string;
-  candidates: readonly RefineCandidate[];
-  /**
-  Offers an empty choice that leaves the part to automatic extraction.
-  */
-  optional?: boolean;
-  problems: readonly string[];
-  onChange: (value: string, candidate?: RefineCandidate) => void;
-}
-
-function clip(text: string): string {
-  return text.length > MAX_SAMPLE_LENGTH ? `${text.slice(0, MAX_SAMPLE_LENGTH)}…` : text;
-}
-
-/**
-Sample first so choices read as content; a sample shared by several candidates leads with the selector so
-each option stays distinct.
-*/
-function optionLabels(choices: readonly RefineCandidate[]): string[] {
-  return choices.map(({ sample, selector }) => {
-    if (!sample) return selector;
-    const isShared = choices.filter((choice) => choice.sample === sample).length > 1;
-    return isShared ? `${selector} · ${clip(sample)}` : `${clip(sample)} · ${selector}`;
-  });
-}
-
-/**
-One part of an item: pick a suggestion, leave it automatic, or enter a custom selector. Every part uses the
-same control.
-*/
-function SelectField({
-  id,
-  label,
-  value,
-  candidates,
-  optional = false,
-  problems,
-  onChange,
-}: SelectFieldProperties) {
-  const [customOpen, setCustomOpen] = useState(false);
-  const choices = candidates.slice(0, MAX_CHOICES);
-  const labels = optionLabels(choices);
-  const isCustom = customOpen || (value !== '' && choices.every((c) => c.selector !== value));
-  const problemsId = `${id}-problems`;
-  const problemList = problems.length > 0 && (
-    <div id={problemsId} class="layout-stack layout-stack--tight">
-      {problems.map((problem) => (
-        <span key={problem} class="field-error">
-          {problem}
-        </span>
-      ))}
-    </div>
-  );
-  const customInput = (inputId: string, ariaLabel?: string) => (
-    <input
-      id={inputId}
-      class="input input--mono"
-      value={value}
-      placeholder={COPY.refineSelectorPlaceholder}
-      spellcheck={false}
-      autoComplete="off"
-      autoCapitalize="off"
-      aria-label={ariaLabel}
-      aria-invalid={problems.length > 0 || undefined}
-      aria-describedby={problems.length > 0 ? problemsId : undefined}
-      onInput={(event) => onChange(event.currentTarget.value)}
-    />
-  );
-
-  // With nothing to choose from, the field is the selector input itself.
-  if (!optional && choices.length === 0) {
-    return (
-      <div class="field-block">
-        <label class="ui-eyebrow" htmlFor={id}>
-          {label}
-        </label>
-        {customInput(id)}
-        {problemList}
-      </div>
-    );
-  }
-
-  return (
-    <div class="field-block">
-      <label class="ui-eyebrow" htmlFor={id}>
-        {label}
-      </label>
-      <select
-        id={id}
-        class="input"
-        value={isCustom ? CUSTOM : value}
-        onChange={(event) => {
-          const next = event.currentTarget.value;
-          setCustomOpen(next === CUSTOM);
-          if (next !== CUSTOM)
-            onChange(
-              next,
-              choices.find((c) => c.selector === next)
-            );
-        }}
-      >
-        {optional && <option value="">{COPY.refineNone}</option>}
-        {choices.map((candidate, index) => (
-          <option key={candidate.selector} value={candidate.selector}>
-            {labels[index]}
-          </option>
-        ))}
-        <option value={CUSTOM}>{COPY.refineCustom}</option>
-      </select>
-      {isCustom && customInput(`${id}-custom`, COPY.refineCustomSelector(label))}
-      {problemList}
-    </div>
-  );
-}
-
-interface TextFieldProperties {
-  id: string;
-  label: string;
-  value: string;
-  hint?: string;
-  isMono?: boolean;
-  onInput: (value: string) => void;
-}
-
-function TextField({ id, label, value, hint, isMono = false, onInput }: TextFieldProperties) {
-  return (
-    <div class="field-block">
-      <label class="ui-eyebrow" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        id={id}
-        class={isMono ? 'input input--mono' : 'input'}
-        value={value}
-        spellcheck={false}
-        autoComplete="off"
-        autoCapitalize="off"
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        onInput={(event) => onInput(event.currentTarget.value)}
-      />
-      {hint && (
-        <span id={`${id}-hint`} class="field-help refine-note">
-          {hint}
-        </span>
-      )}
-    </div>
-  );
-}
-
-interface CheckFieldProperties {
-  id?: string;
-  label: string;
-  hint?: ComponentChildren;
-  isChecked: boolean;
-  onChange: (isChecked: boolean) => void;
-}
-
-function CheckField({ id, label, hint, isChecked, onChange }: CheckFieldProperties) {
-  return (
-    <label class="refine-check">
-      <input
-        id={id}
-        type="checkbox"
-        checked={isChecked}
-        onChange={(event) => onChange(event.currentTarget.checked)}
-      />
-      <span>
-        {label}
-        {hint && <span class="field-help">{hint}</span>}
-      </span>
-    </label>
-  );
 }
 
 function FailureNotice({
@@ -246,82 +96,113 @@ function FailureNotice({
   );
 }
 
+interface DiagnosticsProperties {
+  preview: RefinePreview;
+  /**
+  Whether a warning's own fix may apply; enhance fixes need the person's selectors on.
+  */
+  canFix: boolean;
+  onFix: (fix: (draft: RefineDraft) => RefineDraft) => void;
+  onShow: (control: RefineControl) => void;
+}
+
 /**
-Quality warnings above the preview, each with a way to the control that fixes it.
+Quality checks atop the preview. Two or more rows fold behind one summary line; a single row shows inline.
+Each problem offers Fix when one change clears it, else Show, which brings its control into view.
 */
-function Warnings({ preview, onFix }: { preview: RefinePreview; onFix: (control: RefineControl) => void }) {
-  if (preview.warnings.length === 0 && !preview.excludedCount) return;
-  return (
-    <ul class="refine-warnings layout-stack layout-stack--tight" role="list">
-      {preview.warnings.map((code) => {
-        const { text, control, isInfo } = describeWarning(code);
-        return (
-          <li key={code} class={isInfo ? 'refine-warning refine-warning--info' : 'refine-warning'}>
-            <span>{text}</span>
-            {code === 'native_feed_present' && preview.nativeFeedUrl && (
-              <a class="utility-link" href={preview.nativeFeedUrl} target="_blank" rel="noreferrer">
-                {COPY.refineNativeFeedLink}
-              </a>
-            )}
-            {control && (
-              <button type="button" class="btn btn--quiet btn--linkish" onClick={() => onFix(control)}>
-                {COPY.refineWarnFix}
-              </button>
-            )}
-          </li>
-        );
-      })}
-      {preview.excludedCount ? (
-        <li class="refine-warning refine-warning--info">{COPY.refineExcludedCount(preview.excludedCount)}</li>
-      ) : undefined}
-    </ul>
-  );
-}
+function Diagnostics({ preview, canFix, onFix, onShow }: DiagnosticsProperties) {
+  const [isOpen, setIsOpen] = useState(false);
+  const rows = preview.warnings.map((code) => ({ code, ...describeWarning(code) }));
+  const hidden = preview.excludedCount ?? 0;
+  if (hidden === 0 && rows.length === 0) return;
+  const notes = rows.filter((row) => row.isInfo).length;
+  const problems = rows.length - notes;
+  const isFolding = rows.length >= 2;
+  const summary = [
+    problems > 0 && COPY.refineIssueCount(problems),
+    notes > 0 && COPY.refineNoteCount(notes),
+    hidden > 0 && COPY.refineHiddenCount(hidden),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const listId = 'refine-diagnostics-list';
 
-function PreviewList({ preview }: { preview: RefinePreview }) {
-  const [showAll, setShowAll] = useState(false);
-  const rows = showAll ? preview.items : preview.items.slice(0, PREVIEW_ROWS);
   return (
-    <>
-      <p class="ui-eyebrow">{COPY.previewItemCount(preview.itemCount)}</p>
-      <ul class="ui-item-list" role="list">
-        {rows.map((item, index) => (
-          <li key={index} class="ui-item">
-            <PreviewItem
-              title={item.title || COPY.refineUntitled}
-              url={item.url || undefined}
-              excerpt={compactUrl(item.url)}
-              publishedLabel={item.publishedLabel}
-            />
-          </li>
-        ))}
-      </ul>
-      {preview.items.length > PREVIEW_ROWS && (
-        <button type="button" class="btn btn--quiet btn--linkish" onClick={() => setShowAll(!showAll)}>
-          {showAll ? COPY.refineShowFewer : COPY.refineShowAll(preview.items.length)}
+    <section class="refine-diagnostics" aria-label={COPY.refineChecks}>
+      {isFolding ? (
+        <button
+          type="button"
+          class="refine-diagnostics__toggle"
+          aria-expanded={isOpen}
+          aria-controls={listId}
+          onClick={() => setIsOpen(!isOpen)}
+        >
+          {problems > 0 && <span aria-hidden="true">⚠ </span>}
+          {summary}
         </button>
+      ) : (
+        hidden > 0 && <p class="refine-diagnostics__line field-help">{COPY.refineHiddenCount(hidden)}</p>
       )}
-    </>
+      {rows.length > 0 && (
+        <ul id={listId} class="refine-diagnostics__list" role="list" hidden={isFolding && !isOpen}>
+          {rows.map(({ code, text, control, isInfo, fix }) => (
+            <li key={code} class={isInfo ? 'refine-warning refine-warning--info' : 'refine-warning'}>
+              <span class="refine-warning__text">{text}</span>
+              {code === 'native_feed_present' && preview.nativeFeedUrl && (
+                <a class="utility-link" href={preview.nativeFeedUrl} target="_blank" rel="noreferrer">
+                  {COPY.refineNativeFeedLink}
+                </a>
+              )}
+              {fix && canFix ? (
+                <button
+                  type="button"
+                  class="btn btn--quiet btn--linkish"
+                  aria-label={COPY.refineWarnFixLabel(text)}
+                  onClick={() => onFix(fix)}
+                >
+                  {COPY.refineWarnFix}
+                </button>
+              ) : (
+                control && (
+                  <button
+                    type="button"
+                    class="btn btn--quiet btn--linkish"
+                    aria-label={COPY.refineWarnShowLabel(text)}
+                    onClick={() => onShow(control)}
+                  >
+                    {COPY.refineWarnShow}
+                  </button>
+                )
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
 /**
-Correction loop on the automatic feed: adjust it, or pick items yourself, watch the result, create a new feed.
+The feed workspace: the created feed with its URL, the controls that refine it, and the preview beside them.
+Edits re-preview live; the feed URL changes only on an explicit update.
 */
 export function RefineWorkspace({
   url,
   token,
+  feed,
   isSaving,
   saveError,
   onSave,
   onCancel,
+  onCreateAnother,
   onAuthFailure,
-  suggestions,
-  previews,
 }: RefineWorkspaceProperties) {
-  const refine = useRefine({ url, token, suggestions, previews, onAuthFailure });
+  const refine = useRefine({ url, token, onAuthFailure });
   const { draft, setDraft, setPick, suggestion, candidates, issues, preview, saveOptions } = refine;
-  const firstControl = useRef<HTMLDivElement>(null);
+  // The options the shown feed URL was created with; the landing feed is the empty draft.
+  const [savedKey, setSavedKey] = useState(refine.key);
+  const [isUpdated, setIsUpdated] = useState(false);
+  const isDirty = refine.key !== savedKey;
   const grouped = groupIssues(issues);
   const problems = (place: keyof typeof grouped) => (grouped[place] ?? []).map((issue) => issue.message);
   const shown = preview.status === 'ready' ? preview.preview : undefined;
@@ -330,261 +211,342 @@ export function RefineWorkspace({
     suggestion.status === 'failed' && preview.status === 'failed'
       ? sharedFailure(suggestion.failure, preview.failure)
       : undefined;
-  const createLabel = shown && isSevere(shown) ? COPY.refineCreateAnyway : COPY.createFeed;
+  const isRisky = shown !== undefined && isSevere(shown);
+  // Without the refine preview, the created feed's own items keep the list on screen. Not after a rate limit:
+  // the per-IP limiter throttles the feed read too, so the inline wait-and-retry stands alone.
+  const canFallBack =
+    feed !== undefined && preview.status === 'failed' && preview.failure.kind !== 'rate_limited';
+  const fallback = useFeedPreview(feed?.json_public_url ?? '', canFallBack);
   const hasNoCandidates = candidates !== undefined && candidates.items.length === 0;
-  const pickSummary = useRef<HTMLElement>(null);
+  // "Choose items" folds as plain UI state; only its switch changes the draft.
+  const [isPickOpen, setIsPickOpen] = useState(false);
+  // A Show waiting for its control to mount (Choose items renders its fields once suggestions settle).
+  const [pendingShow, setPendingShow] = useState<RefineControl>();
+  const pulseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const languages = useMemo(() => languageOptions(navigator.language), []);
+  const timeZones = useMemo(() => timeZoneOptions(new Intl.DateTimeFormat().resolvedOptions().timeZone), []);
   const sponsoredDropped = candidates?.sponsoredDropped ?? 0;
   const gains = shown && draft.enhance && refine.isUsingSelectors ? describeGains(shown) : '';
   const dateGain = shown && draft.enhance && refine.isUsingSelectors ? describeDateGain(shown) : '';
 
-  useEffect(() => {
-    firstControl.current?.querySelector<HTMLElement>('input')?.focus();
-  }, []);
-
-  // A selector-level fix on the automatic feed points at "Pick items yourself"; opening it stays the person's choice.
-  const focusControl = (control: RefineControl) => {
-    if (!draft.pick && SELECTOR_CONTROLS.has(control)) {
-      pickSummary.current?.focus();
-      return;
-    }
-    document.querySelector<HTMLElement>(`#${CONTROL_IDS[control]}`)?.focus();
+  const openPick = (isOpen: boolean) => {
+    setIsPickOpen(isOpen);
+    if (isOpen) refine.requestSuggest();
   };
 
-  return (
-    <section class="refine-shell layout-stack" aria-labelledby="refine-heading">
-      <header class="layout-stack layout-stack--tight">
-        <h1 id="refine-heading" class="ui-display-title">
-          {COPY.refineTitle}
-        </h1>
-        <p class="field-help refine-note">{COPY.refineHint}</p>
-      </header>
+  // Show unfolds the control's group, then focuses and briefly highlights the control once it exists. On the
+  // automatic feed a selector control does not exist yet, so Show lands on the switch and leaves the draft alone.
+  const show = (control: RefineControl) => {
+    if (!SELECTOR_CONTROLS.has(control)) {
+      setPendingShow(control);
+      return;
+    }
+    openPick(true);
+    setPendingShow(draft.pick ? control : 'pick');
+  };
+  useEffect(() => () => clearTimeout(pulseTimer.current), []);
+  useEffect(() => {
+    if (!pendingShow) return;
+    const control = document.querySelector<HTMLElement>(`#${CONTROL_IDS[pendingShow]}`);
+    if (!control) return;
+    setPendingShow(undefined);
+    control.focus();
+    const row = control.closest<HTMLElement>('.field-row, .refine-check');
+    if (!row) return;
+    row.dataset.pulse = '';
+    clearTimeout(pulseTimer.current);
+    pulseTimer.current = setTimeout(() => delete row.dataset.pulse, PULSE_MS);
+  }, [pendingShow, isPickOpen, suggestion.status]);
 
+  const save = async () => {
+    if (!saveOptions || isSaving || (feed && !isDirty)) return;
+    const savedOptions = saveOptions;
+    if (!(await onSave(savedOptions))) return;
+    setSavedKey(JSON.stringify(savedOptions));
+    // Only replacing a feed this render showed leaves a previous link behind; a first save has none.
+    setIsUpdated(feed !== undefined);
+  };
+
+  let submitLabel: string;
+  if (isSaving) submitLabel = feed ? COPY.updating : COPY.creating;
+  else if (feed) submitLabel = isRisky ? COPY.updateAnyway : COPY.updateFeedUrl;
+  else submitLabel = isRisky ? COPY.refineCreateAnyway : COPY.createFeed;
+
+  const side = (
+    <>
+      {feed ? (
+        <FeedSummary
+          feed={feed}
+          isStale={isDirty}
+          notice={isUpdated && !isDirty ? COPY.feedUrlUpdated : undefined}
+        />
+      ) : (
+        <header class="layout-stack layout-stack--tight">
+          <h1 id={WORKSPACE_TITLE_ID} class="feed-summary__title">
+            {COPY.refineTitle}
+          </h1>
+          <p class="field-help refine-note">{COPY.refineHint}</p>
+        </header>
+      )}
       <form
-        class="refine-grid"
+        id="refine-form"
+        class="refine-fields field-stack"
+        aria-label={COPY.refineControls}
         onSubmit={(event) => {
           event.preventDefault();
-          if (saveOptions) onSave(saveOptions);
+          void save();
         }}
       >
-        <div class="refine-side">
-          <div class="refine-fields field-stack" ref={firstControl}>
-            <TextField
-              id={CONTROL_IDS.hide}
-              label={COPY.refineHideTitleLabel}
-              value={draft.hideTitle}
-              hint={COPY.refineHideHint}
-              onInput={(hideTitle) => setDraft({ ...draft, hideTitle })}
+        <section class="refine-group" aria-labelledby="refine-filter-title">
+          <h2 id="refine-filter-title" class="refine-group__title">
+            {COPY.refineFilterTitle}
+          </h2>
+          <ChipField
+            id={CONTROL_IDS.hide}
+            label={COPY.refineHideTitleLabel}
+            value={draft.hideTitle}
+            hint={COPY.refineHideHint}
+            onChange={(hideTitle) => setDraft({ ...draft, hideTitle })}
+          />
+          <ChipField
+            id="refine-hide-link"
+            label={COPY.refineHideLinkLabel}
+            value={draft.hideLink}
+            hint={COPY.refineHideHint}
+            onChange={(hideLink) => setDraft({ ...draft, hideLink })}
+          />
+          {sponsoredDropped > 0 && !refine.isUsingSelectors && (
+            <CheckField
+              id="refine-keep-sponsored"
+              label={COPY.refineKeepSponsoredLabel}
+              hint={COPY.refineSponsoredHidden(sponsoredDropped)}
+              isChecked={draft.keepSponsored}
+              onChange={(keepSponsored) => setDraft({ ...draft, keepSponsored })}
             />
-            <TextField
-              id="refine-hide-link"
-              label={COPY.refineHideLinkLabel}
-              value={draft.hideLink}
-              onInput={(hideLink) => setDraft({ ...draft, hideLink })}
-            />
-            {sponsoredDropped > 0 && !refine.isUsingSelectors && (
-              <CheckField
-                id="refine-keep-sponsored"
-                label={COPY.refineKeepSponsoredLabel}
-                hint={COPY.refineSponsoredHidden(sponsoredDropped)}
-                isChecked={draft.keepSponsored}
-                onChange={(keepSponsored) => setDraft({ ...draft, keepSponsored })}
-              />
-            )}
+          )}
+        </section>
 
-            <details class="refine-more">
-              <summary class="ui-eyebrow">{COPY.refineMoreOptions}</summary>
-              <div class="field-stack">
-                <TextField
-                  id="refine-language"
-                  label={COPY.refineLanguageLabel}
-                  value={draft.language}
-                  hint={COPY.refineLanguageHint}
-                  onInput={(language) => setDraft({ ...draft, language })}
-                />
-                <TextField
-                  id="refine-time-zone"
-                  label={COPY.refineTimeZoneLabel}
-                  value={draft.timeZone}
-                  hint={COPY.refineTimeZoneHint}
-                  onInput={(timeZone) => setDraft({ ...draft, timeZone })}
-                />
-                {refine.browserAvailable && (
-                  <div class="field-block">
-                    <label class="ui-eyebrow" htmlFor="refine-fetch">
-                      {COPY.refineFetchLabel}
-                    </label>
-                    <select
-                      id="refine-fetch"
-                      class="input"
-                      value={draft.fetchMethod}
-                      onChange={(event) => setDraft({ ...draft, fetchMethod: event.currentTarget.value })}
-                    >
-                      <option value="">{COPY.refineFetchDefault}</option>
-                      <option value="botasaurus">{COPY.refineFetchBrowser}</option>
-                    </select>
-                  </div>
-                )}
-              </div>
-            </details>
-
-            <details
-              class="refine-more"
-              open={draft.pick}
-              onToggle={(event) => {
-                const isOpen = event.currentTarget.open;
-                if (isOpen !== draft.pick) setPick(isOpen);
-              }}
-            >
-              <summary ref={pickSummary} class="ui-eyebrow">
-                {COPY.refinePickTitle}
-              </summary>
-              <div class="field-stack">
-                <p class="field-help refine-note">{COPY.refinePickHint}</p>
-                {suggestion.status === 'loading' && (
-                  <Notice state="loading" title={COPY.refineSuggesting} ariaLive="polite">
-                    <p>{COPY.refineSuggestingBody}</p>
-                  </Notice>
-                )}
-                {hasNoCandidates && <p class="field-help refine-note">{COPY.refineNoSuggestions}</p>}
-                {draft.pick && suggestion.status !== 'loading' && (
-                  <>
-                    <SelectField
-                      id={CONTROL_IDS.items}
-                      label={COPY.refineItemsLabel}
-                      value={draft.items}
-                      candidates={candidates?.items ?? []}
-                      problems={problems('items')}
-                      onChange={(value, candidate) => setDraft(withItems(draft, value, candidate?.enhance))}
-                    />
-                    <CheckField
-                      id={CONTROL_IDS.enhance}
-                      label={COPY.refineEnhanceLabel}
-                      hint={
-                        <>
-                          {COPY.refineEnhanceHint}
-                          {gains && <span class="refine-gain">{gains}</span>}
-                          {dateGain && <span class="refine-gain">{dateGain}</span>}
-                        </>
-                      }
-                      isChecked={draft.enhance}
-                      onChange={(enhance) => setDraft({ ...draft, enhance })}
-                    />
-                    {REFINE_FIELDS.map((field) => (
-                      <SelectField
-                        key={field}
-                        id={`refine-${field}`}
-                        label={FIELD_LABELS[field]}
-                        value={draft.fields[field]}
-                        candidates={candidates?.fields[field] ?? []}
-                        optional
-                        problems={problems(field)}
-                        onChange={(value) => setDraft(withField(draft, field, value))}
-                      />
-                    ))}
-                    <TextField
-                      id="refine-items-exclude"
-                      label={COPY.refineItemsExcludeLabel}
-                      value={draft.itemsExclude}
-                      isMono
-                      onInput={(itemsExclude) => setDraft({ ...draft, itemsExclude })}
-                    />
-                    <div class="field-block">
-                      <label class="ui-eyebrow" htmlFor="refine-pages">
-                        {COPY.refinePagesLabel}
-                      </label>
-                      <select
-                        id="refine-pages"
-                        class="input"
-                        value={String(draft.pages)}
-                        onChange={(event) => setDraft({ ...draft, pages: Number(event.currentTarget.value) })}
-                      >
-                        {Array.from({ length: MAX_PAGES }, (_, index) => (
-                          <option key={index} value={String(index + 1)}>
-                            {index + 1}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    {problems('other').map((problem) => (
-                      <span key={problem} class="field-error">
-                        {problem}
-                      </span>
-                    ))}
-                  </>
-                )}
-              </div>
-            </details>
-          </div>
-
-          <div class="refine-actions layout-stack layout-stack--tight">
-            {saveError && (
-              <Notice tone="error" title={COPY.refineSaveFailed}>
-                <p>{saveError}</p>
+        <details
+          class="refine-group"
+          open={isPickOpen}
+          onToggle={(event) => {
+            const isOpen = event.currentTarget.open;
+            if (isOpen !== isPickOpen) openPick(isOpen);
+          }}
+        >
+          <summary class="refine-group__summary">
+            <span class="refine-group__title">{COPY.refinePickTitle}</span>
+            <span class="refine-group__state">
+              {refine.isUsingSelectors ? COPY.refinePickCustom(draft.items.trim()) : COPY.refineNone}
+            </span>
+          </summary>
+          <div class="refine-group__body">
+            <p class="field-help refine-note">{COPY.refinePickHint}</p>
+            {suggestion.status === 'loading' && (
+              <Notice state="loading" title={COPY.refineSuggesting} ariaLive="polite">
+                <p>{COPY.refineSuggestingBody}</p>
               </Notice>
             )}
-            <div class="ui-actions">
-              <button type="submit" class="btn btn--primary" disabled={!refine.canSave || isSaving}>
-                {isSaving ? COPY.creating : createLabel}
-              </button>
-              <button
-                type="button"
-                class="btn btn--quiet btn--linkish"
-                onClick={onCancel}
-                disabled={isSaving}
-              >
-                {COPY.back}
-              </button>
-            </div>
+            {hasNoCandidates && <p class="field-help refine-note">{COPY.refineNoSuggestions}</p>}
+            <CheckField
+              id={CONTROL_IDS.pick}
+              label={COPY.refinePickSwitch}
+              isChecked={draft.pick}
+              onChange={setPick}
+            />
+            {draft.pick && suggestion.status !== 'loading' && (
+              <>
+                <SelectField
+                  id={CONTROL_IDS.items}
+                  label={COPY.refineItemsLabel}
+                  value={draft.items}
+                  candidates={candidates?.items ?? []}
+                  problems={problems('items')}
+                  onChange={(value, candidate) => setDraft(withItems(draft, value, candidate?.enhance))}
+                />
+                <TextField
+                  id="refine-items-exclude"
+                  label={COPY.refineItemsExcludeLabel}
+                  value={draft.itemsExclude}
+                  isMono
+                  onInput={(itemsExclude) => setDraft({ ...draft, itemsExclude })}
+                />
+                <CheckField
+                  id={CONTROL_IDS.enhance}
+                  label={COPY.refineEnhanceLabel}
+                  hint={
+                    <>
+                      {COPY.refineEnhanceHint}
+                      {gains && <span class="refine-gain">{gains}</span>}
+                      {dateGain && <span class="refine-gain">{dateGain}</span>}
+                    </>
+                  }
+                  isChecked={draft.enhance}
+                  onChange={(enhance) => setDraft({ ...draft, enhance })}
+                />
+                {REFINE_FIELDS.map((field) => (
+                  <SelectField
+                    key={field}
+                    id={`refine-${field}`}
+                    label={FIELD_LABELS[field]}
+                    value={draft.fields[field]}
+                    candidates={candidates?.fields[field] ?? []}
+                    optional
+                    problems={problems(field)}
+                    onChange={(value) => setDraft(withField(draft, field, value))}
+                  />
+                ))}
+                <NativeSelectField
+                  id="refine-pages"
+                  label={COPY.refinePagesLabel}
+                  value={String(draft.pages)}
+                  options={PAGE_OPTIONS}
+                  onChange={(pages) => setDraft({ ...draft, pages: Number(pages) })}
+                />
+                {problems('other').map((problem) => (
+                  <span key={problem} class="field-error">
+                    {problem}
+                  </span>
+                ))}
+              </>
+            )}
           </div>
-        </div>
+        </details>
 
-        <div role="status" aria-live="polite" class="refine-result layout-stack layout-stack--tight">
-          {suggestion.status === 'failed' && !shared && (
-            <FailureNotice
-              title={COPY.refineSuggestFailed}
-              failure={suggestion.failure}
-              onRetry={refine.retrySuggest}
+        <details class="refine-group">
+          <summary class="refine-group__summary">
+            <span class="refine-group__title">{COPY.refineReadingTitle}</span>
+            <span class="refine-group__state">
+              {[
+                draft.fetchMethod ? COPY.refineFetchBrowserSummary : COPY.refineFetchDefaultSummary,
+                draft.language || COPY.refineAutoLanguage,
+                draft.timeZone || COPY.refineAutoTimeZone,
+              ].join(' · ')}
+            </span>
+          </summary>
+          <div class="refine-group__body">
+            {refine.browserAvailable && (
+              <NativeSelectField
+                id="refine-fetch"
+                label={COPY.refineFetchLabel}
+                value={draft.fetchMethod}
+                options={FETCH_OPTIONS}
+                onChange={(fetchMethod) => setDraft({ ...draft, fetchMethod })}
+              />
+            )}
+            <ComboField
+              id="refine-language"
+              label={COPY.refineLanguageLabel}
+              value={draft.language}
+              hint={COPY.refineLanguageHint}
+              options={languages}
+              canonical={canonicalLanguage}
+              onChange={(language) => setDraft({ ...draft, language })}
             />
-          )}
-          {preview.status === 'loading' && (
-            <Notice state="loading" title={COPY.previewChecking}>
-              <p>{COPY.refineReadingHint}</p>
-            </Notice>
-          )}
-          {preview.status === 'invalid' && <Notice title={COPY.refinePreviewWaitsForFix} />}
-          {preview.status === 'failed' && (
-            <FailureNotice
-              title={shared ? COPY.refineSuggestFailed : COPY.refinePreviewFailed}
-              failure={shared ?? preview.failure}
-              onRetry={() => {
-                if (shared) refine.retrySuggest();
-                refine.recheck();
-              }}
+            <ComboField
+              id="refine-time-zone"
+              label={COPY.refineTimeZoneLabel}
+              value={draft.timeZone}
+              hint={COPY.refineTimeZoneHint}
+              options={timeZones}
+              canonical={canonicalTimeZone}
+              onChange={(timeZone) => setDraft({ ...draft, timeZone })}
             />
-          )}
-          {shown?.failureKind && (
-            <Notice
-              tone="error"
-              title={describeFailure(shown.failureKind)}
-              actions={
-                shown.failureKind === 'execution' ? undefined : (
-                  <button type="button" class="btn btn--ghost" onClick={refine.recheck}>
-                    {COPY.tryAgain}
-                  </button>
-                )
-              }
-            >
-              {shown.failureMessage && <p>{shown.failureMessage}</p>}
-            </Notice>
-          )}
-          {shown && !shown.failureKind && (
-            <>
-              <Warnings preview={shown} onFix={focusControl} />
-              <PreviewList preview={shown} />
-            </>
-          )}
-        </div>
+          </div>
+        </details>
       </form>
-    </section>
+    </>
   );
+
+  const actions = (
+    <>
+      {saveError && (
+        <Notice tone="error" title={COPY.refineSaveFailed}>
+          <p>{saveError}</p>
+        </Notice>
+      )}
+      <div class="ui-actions">
+        <button
+          type="submit"
+          form="refine-form"
+          class={isRisky ? 'btn btn--ghost' : 'btn btn--primary'}
+          disabled={!refine.canSave || isSaving || (feed !== undefined && !isDirty)}
+        >
+          {submitLabel}
+        </button>
+        {feed && isDirty && <span class="field-help feed-workspace__unsaved">{COPY.unsavedChanges}</span>}
+        {feed ? (
+          <CreateAnotherLink onCreateAnother={onCreateAnother} />
+        ) : (
+          <button type="button" class="btn btn--quiet btn--linkish" onClick={onCancel} disabled={isSaving}>
+            {COPY.back}
+          </button>
+        )}
+      </div>
+    </>
+  );
+
+  const previewPane = (
+    <>
+      <div role="status" aria-live="polite" class="layout-stack layout-stack--tight">
+        {suggestion.status === 'failed' && !shared && (
+          <FailureNotice
+            title={COPY.refineSuggestFailed}
+            failure={suggestion.failure}
+            onRetry={refine.retrySuggest}
+          />
+        )}
+        {preview.status === 'loading' && (
+          <Notice state="loading" title={COPY.previewChecking}>
+            <p>{COPY.refineReadingHint}</p>
+          </Notice>
+        )}
+        {preview.status === 'invalid' && <Notice title={COPY.refinePreviewWaitsForFix} />}
+        {preview.status === 'failed' && (
+          <FailureNotice
+            title={shared ? COPY.refineSuggestFailed : COPY.refinePreviewFailed}
+            failure={shared ?? preview.failure}
+            onRetry={() => {
+              if (shared) refine.retrySuggest();
+              refine.recheck();
+            }}
+          />
+        )}
+        {shown?.failureKind && (
+          <Notice
+            tone="error"
+            title={describeFailure(shown.failureKind)}
+            actions={
+              shown.failureKind === 'execution' ? undefined : (
+                <button type="button" class="btn btn--ghost" onClick={refine.recheck}>
+                  {COPY.tryAgain}
+                </button>
+              )
+            }
+          >
+            {shown.failureMessage && <p>{shown.failureMessage}</p>}
+          </Notice>
+        )}
+      </div>
+      {shown && !shown.failureKind && (
+        <>
+          <Diagnostics
+            preview={shown}
+            canFix={refine.isUsingSelectors}
+            onFix={(fix) => setDraft(fix(draft))}
+            onShow={show}
+          />
+          <ItemList items={shown.items} total={shown.itemCount} />
+        </>
+      )}
+      {canFallBack && (
+        <>
+          <p class="field-help">{COPY.previewChecksUnavailable}</p>
+          <JsonFeedItems preview={fallback.preview} onRetry={fallback.retry} />
+        </>
+      )}
+    </>
+  );
+
+  return <WorkspaceFrame side={side} actions={actions} preview={previewPane} />;
 }

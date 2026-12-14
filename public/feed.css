@@ -17,6 +17,7 @@
 
 .feed-hero {
   --stack-gap: var(--space-3);
+  --control-height: 2.75rem;
 }
 
 .feed-hero__action--primary {

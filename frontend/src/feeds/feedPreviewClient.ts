@@ -1,13 +1,7 @@
-import type {
-  CreatedFeedResult,
-  FeedPreviewItem,
-  FeedPreviewStatus,
-  FeedPreviewWarning,
-  FeedRecord,
-} from '../api/contracts';
+import type { FeedPreviewItem, FeedPreviewStatus, FeedPreviewWarning } from '../api/contracts';
 import { COPY } from '../journey/copy';
 import { buildPreviewWarning } from './feedErrors';
-import { normalizeRenderableItems, PREVIEW_SAMPLE_SIZE } from './feedParsers';
+import { normalizeRenderableItems } from './feedParsers';
 
 export const PREVIEW_RETRY_DELAYS_MS = [260, 620, 1180, 1800] as const;
 export const PREVIEW_UNAVAILABLE_MESSAGE = COPY.previewUnavailable;
@@ -18,9 +12,8 @@ export const PREVIEW_ERROR_BODY_MAX_CHARS = 500;
 
 export interface PreviewLoadResult {
   items: FeedPreviewItem[];
-  totalItems?: number;
   warnings: FeedPreviewWarning[];
-  status: Extract<FeedPreviewStatus, 'preview_ready' | 'preview_failed'>;
+  status: FeedPreviewStatus;
 }
 
 interface JsonFeedResponse {
@@ -111,30 +104,6 @@ function isHtmlishPreviewErrorBody(contentType: string, trimmedBody: string): bo
   );
 }
 
-export function buildCreatedFeedResult(feed: FeedRecord): CreatedFeedResult {
-  return {
-    feed,
-    preview: {
-      status: 'created',
-      items: [],
-      isLoading: false,
-    },
-    warnings: [],
-  };
-}
-
-export function buildPreviewLoadingResult(feed: FeedRecord): CreatedFeedResult {
-  return {
-    feed,
-    preview: {
-      status: 'preview_loading',
-      items: [],
-      isLoading: true,
-    },
-    warnings: [],
-  };
-}
-
 export async function loadPreviewItemsWithRetry(
   previewUrl: string,
   signal?: AbortSignal
@@ -198,10 +167,8 @@ export async function loadPreviewItems(previewUrl: string, signal?: AbortSignal)
 
   try {
     const payload = (await response.json()) as JsonFeedResponse;
-    const renderable = normalizeRenderableItems(payload.items);
     return {
-      items: renderable.slice(0, PREVIEW_SAMPLE_SIZE),
-      totalItems: renderable.length,
+      items: normalizeRenderableItems(payload.items),
       warnings: [],
       status: 'preview_ready',
     };

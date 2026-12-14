@@ -2,23 +2,27 @@
   min-height: 100vh;
 }
 
+/* Shared frame: in-flow top bar, top-aligned content, in-flow footer. Every state (create, token prompt,
+   result, refine) starts at the same top edge; nothing is fixed over content. */
 .page-shell {
-  --footer-nav-reserve: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  --top-bar-height: 3rem;
+  --frame-content-gap: var(--space-4);
 
   min-height: 100vh;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 .page-main {
-  min-height: 100%;
   display: flex;
   flex-direction: column;
   width: 100%;
   max-width: var(--layout-page-max-width);
   margin: 0 auto;
+}
 
-  --layout-shell-padding-bottom: calc(var(--space-5) + var(--footer-nav-reserve));
+.page-main.layout-shell-padding {
+  padding-block-start: var(--frame-content-gap);
 }
 
 .workspace-shell,
@@ -26,10 +30,6 @@
 .field-stack,
 .token-gate,
 .token-dialog,
-.workspace-hero,
-.utility-strip,
-.utility-strip__items,
-.app-footer__inner,
 .field-block {
   display: grid;
 }
@@ -41,59 +41,108 @@
   gap: var(--section-gap);
 }
 
-.workspace-shell--centered,
-.workspace-hero,
-.utility-strip,
-.app-footer__inner {
-  justify-items: center;
-}
-
 .workspace-content {
   width: 100%;
   display: grid;
   gap: var(--space-4);
-  align-content: center;
-  min-height: clamp(20rem, 52vh, 36rem);
+  align-content: start;
 }
 
-.workspace-hero {
-  gap: var(--space-1);
-  text-align: center;
+.top-bar {
+  --brand-lockup-gap: var(--space-2);
+  --brand-lockup-mark-size: 1.5rem;
+  --brand-lockup-mark-padding: 0.28rem;
+
+  position: relative;
+  z-index: 2;
+  height: var(--top-bar-height);
+  border-bottom: var(--border-default);
 }
 
-.workspace-shell--loading {
-  max-width: 32rem;
-  padding-top: var(--space-7);
-}
-
-.form-shell--minimal,
-.result-shell {
-  width: 100%;
+.top-bar__inner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  height: 100%;
+  max-width: var(--layout-page-max-width);
   margin: 0 auto;
-  padding: clamp(var(--space-4), 4vw, var(--space-5));
+  padding-inline: clamp(var(--space-3), 3vw, var(--space-4));
+}
+
+.top-bar__nav {
+  justify-self: end;
+}
+
+.top-bar .top-bar__toggle {
+  display: none;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  font-size: var(--font-size-2);
+  color: var(--text-strong);
+}
+
+.top-bar__menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+/* Below 1024px the task links fold into the ☰ disclosure; the open menu drops below the bar. */
+@media (width < 64rem) {
+  .top-bar .top-bar__toggle {
+    display: inline-grid;
+    place-items: center;
+  }
+
+  .top-bar__menu {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-end: 0;
+    display: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-default);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    background: var(--canvas);
+  }
+
+  .top-bar__menu[data-open] {
+    display: flex;
+  }
+}
+
+.app-footer {
+  border-top: var(--border-default);
+  padding: var(--space-4) var(--space-3) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+}
+
+.app-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  max-width: var(--layout-page-max-width);
+  margin: 0 auto;
 }
 
 .form-shell--minimal {
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 0 var(--section-gap);
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-}
-
-.result-shell {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  gap: var(--section-gap);
 }
 
 .form-shell--minimal,
-.result-shell,
 .field-stack,
 .token-gate {
-  gap: var(--space-4);
+  gap: var(--section-gap-tight);
 }
 
 .token-dialog {
@@ -104,33 +153,44 @@
   background: transparent;
 }
 
+/* The modal token prompt sits on the shared top edge instead of the viewport center. */
+.token-dialog:modal {
+  position: absolute;
+  inset-block-start: calc(var(--top-bar-height) + var(--frame-content-gap));
+  margin-block: 0 auto;
+}
+
 .token-dialog::backdrop {
   background: var(--overlay-scrim);
 }
 
+/* A text action (Copy / Copied!) has one fixed width, and the input reserves that width plus a gap at its end. */
 .dominant-field {
+  --dominant-field-action-text-width: 5.5rem;
+
   position: relative;
   align-items: center;
   min-width: 0;
 }
 
+.dominant-field:has(> .dominant-field__action--text) {
+  --control-input-lg-padding-inline: var(--space-4)
+    calc(var(--dominant-field-action-text-width) + var(--space-3));
+}
+
+/* The create URL field shares the reading rail with the result content, so both start on one edge. */
 .form-shell--minimal .dominant-field {
-  width: 100%;
-  max-width: 52rem;
+  width: min(100%, var(--layout-rail-reading));
   margin: 0 auto;
 }
 
-.result-shell .dominant-field {
-  --control-input-lg-min-height: 4rem;
-  --control-input-lg-padding-inline: 1.25rem 5rem;
-  --control-input-lg-font-size: clamp(1rem, 1.8vw, 1.22rem);
-  --control-input-lg-letter-spacing: var(--letter-spacing-title);
-  --dominant-field-action-top: var(--space-2);
-  --dominant-field-action-right: var(--space-2);
-  --dominant-field-action-text-min-width: 4rem;
-  --dominant-field-action-text-padding-inline: var(--space-3);
+/* Only the create URL field keeps the prominent control height; the feed URL is a standard control. */
+.feed-summary .dominant-field {
+  --control-input-lg-min-height: var(--control-height);
   --dominant-field-action-soft-bg: var(--surface-base);
   --dominant-field-action-soft-hover-bg: var(--border-subtle);
+
+  transition: opacity 120ms ease;
 }
 
 .field-block {
@@ -150,7 +210,7 @@
   justify-items: stretch;
 }
 
-.result-shell .field-block--centered {
+.feed-summary .field-block--centered {
   justify-items: start;
 }
 
@@ -164,8 +224,7 @@
   display: none;
 }
 
-.field-help,
-.result-meta {
+.field-help {
   margin: 0;
   color: var(--text-muted);
   text-align: center;
@@ -223,10 +282,16 @@
 
 .dominant-field__action {
   position: absolute;
-  right: var(--dominant-field-action-right, var(--space-3));
-  top: var(--dominant-field-action-top, var(--space-3));
-  width: var(--dominant-field-action-size, 3rem);
-  height: var(--dominant-field-action-size, 3rem);
+  right: var(--space-1);
+  top: var(--space-1);
+  width: var(
+    --dominant-field-action-size,
+    calc(var(--control-input-lg-min-height, var(--control-height-lg)) - var(--space-2))
+  );
+  height: var(
+    --dominant-field-action-size,
+    calc(var(--control-input-lg-min-height, var(--control-height-lg)) - var(--space-2))
+  );
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -243,9 +308,9 @@
 }
 
 .dominant-field__action--text {
-  width: auto;
-  min-width: var(--dominant-field-action-text-min-width, 4rem);
-  padding: 0 var(--dominant-field-action-text-padding-inline, var(--space-3));
+  width: var(--dominant-field-action-text-width);
+  padding: 0 var(--space-2);
+  white-space: nowrap;
   font-size: var(--font-size-00);
   letter-spacing: var(--letter-spacing-meta);
   text-transform: uppercase;
@@ -356,13 +421,12 @@
 /* Supporting create-prefill chrome — smaller than create/result DominantField. */
 .notice .notice__prefix-field {
   --control-input-lg-min-height: 2.5rem;
-  --control-input-lg-padding-inline: 0.75rem 4rem;
+  --control-input-lg-padding-inline: var(--space-3)
+    calc(var(--dominant-field-action-text-width) + var(--space-2));
   --control-input-lg-font-size: var(--font-size-00);
   --control-input-lg-letter-spacing: var(--letter-spacing-meta);
-  --dominant-field-action-right: var(--space-1);
   --dominant-field-action-size: 2rem;
-  --dominant-field-action-text-min-width: 3.25rem;
-  --dominant-field-action-text-padding-inline: var(--space-2);
+  --dominant-field-action-text-width: 5rem;
   --dominant-field-action-bg: transparent;
   --dominant-field-action-soft-bg: transparent;
   --dominant-field-action-soft-hover-bg: rgb(var(--color-rgb-white) / 8%);
@@ -377,8 +441,8 @@
 
 /*
  * Ghost eyebrow is ~0 height here, so the field box ≈ the input box.
- * Center with 50% of that box — do not use --dominant-field-action-top
- * (lg create/result offset) or min-height math that ignores input padding.
+ * Center with 50% of that box — not the lg create/result top offset
+ * or min-height math that ignores input padding.
  */
 .notice .notice__prefix-field .dominant-field__action {
   top: 50%;
@@ -458,12 +522,6 @@
   text-align: left;
 }
 
-.result-header {
-  text-align: left;
-  justify-items: start;
-  padding-top: var(--space-2);
-}
-
 .preview-feedback {
   display: inline-flex;
   align-items: center;
@@ -507,19 +565,6 @@
   animation: spin 0.9s linear infinite;
 }
 
-.utility-strip {
-  width: 100%;
-  max-width: var(--layout-page-max-width);
-}
-
-.utility-strip__items {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-}
-
 .utility-link,
 .utility-button {
   border: 0;
@@ -542,33 +587,7 @@
   color: var(--text-strong);
 }
 
-.utility-button--toggle {
-  letter-spacing: var(--eyebrow-letter-spacing);
-  text-transform: uppercase;
-}
-
-.app-footer {
-  position: fixed;
-  inset-inline: 0;
-  bottom: 0;
-  z-index: 20;
-  display: grid;
-  justify-items: center;
-  padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(180deg, transparent 0%, rgb(var(--color-rgb-black) / 68%) 56%);
-  backdrop-filter: blur(4px);
-}
-
-.app-footer__inner {
-  width: 100%;
-  max-width: var(--layout-page-max-width);
-}
-
 @media (width < 48rem) {
-  .page-shell {
-    --footer-nav-reserve: 0px;
-  }
-
   .page-main,
   .workspace-shell {
     width: 100%;
@@ -580,28 +599,8 @@
     gap: var(--space-4);
   }
 
-  .workspace-content {
-    min-height: clamp(16rem, 42vh, 26rem);
-  }
-
-  .form-shell--minimal {
-    padding: var(--space-4);
-    border-radius: var(--radius-md);
-  }
-
-  .result-shell {
-    padding: 0;
-    border-radius: 0;
-  }
-
-  .form-shell--minimal .dominant-field,
-  .result-shell .dominant-field {
-    --control-input-lg-min-height: 4rem;
-  }
-
   .layout-section-divided,
-  .form-shell--minimal .dominant-field,
-  .result-shell .dominant-field {
+  .form-shell--minimal .dominant-field {
     width: 100%;
   }
 
@@ -609,32 +608,7 @@
     justify-items: stretch;
   }
 
-  .dominant-field__action {
-    top: var(--space-2);
-    right: var(--space-2);
-    width: 3rem;
-    height: 3rem;
-  }
-
-  .dominant-field__action--text {
-    min-width: 4rem;
-    padding-inline: var(--space-3);
-  }
-
-  .app-footer {
-    position: static;
-    inset-inline: auto;
-    bottom: auto;
-    z-index: auto;
-    margin-top: auto;
-    padding: var(--space-5) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
-    border-top: var(--border-width) solid var(--border-subtle);
-    background: transparent;
-    backdrop-filter: none;
-  }
-
-  .utility-link,
-  .utility-button {
+  .app-footer .utility-link {
     color: var(--text-faint);
     font-size: var(--font-size-00);
     opacity: 0.92;
@@ -647,30 +621,8 @@
   }
 }
 
-/* Refine is preview-first: widen the page frame for this view only, through the shared rail tokens. */
-.page-main:has(.refine-shell) {
-  --layout-page-max-width: 76rem;
-  --layout-rail-shell: 72rem;
-}
-
-.refine-shell {
-  --control-input-padding: var(--space-2) var(--space-4);
-
-  width: min(100%, var(--layout-rail-shell));
-  margin: 0 auto;
-}
-
 .refine-note {
   text-align: start;
-}
-
-.refine-grid {
-  display: grid;
-  gap: var(--space-4);
-  grid-template-areas:
-    "fields"
-    "result"
-    "actions";
 }
 
 .refine-check {
@@ -690,60 +642,336 @@
   text-align: start;
 }
 
-/* Stacked layouts place fields, preview and actions on the grid directly; wide ones make it a sidebar. */
-.refine-side {
-  display: contents;
-}
-
+/* Customize column: compact controls scoped through the shared input tokens; a narrow column stacks labels. */
 .refine-fields {
-  grid-area: fields;
-  max-inline-size: 40rem;
+  --control-height: 2rem;
+  --control-padding-block: 0;
+  --control-padding-inline: var(--space-2);
+
+  container: refine-fields / inline-size;
+  gap: var(--space-3);
 }
 
-.refine-result[hidden] {
+.refine-group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.refine-group__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: var(--font-size-0);
+  font-weight: var(--font-weight-semibold);
+}
+
+.refine-group__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  padding-block: var(--space-1);
+  cursor: pointer;
+}
+
+.refine-group__state {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-00);
+  overflow-wrap: anywhere;
+}
+
+.refine-group__body {
+  display: grid;
+  gap: var(--space-2);
+  padding-block-start: var(--space-1);
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 6.875rem minmax(0, 1fr);
+  gap: var(--space-1) var(--space-2);
+  align-items: start;
+  border-radius: 6px;
+}
+
+.field-row__label {
+  padding-block-start: 0.4rem;
+  color: var(--text-body);
+  font-size: var(--font-size-00);
+  line-height: 1.3;
+}
+
+.field-row__control {
+  --radius-pill: 6px;
+
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field-row__control .field-help,
+.field-row__control .field-error {
+  font-size: var(--font-size-00);
+  text-align: start;
+}
+
+/* The focus hint overlays the gap below its control instead of reflowing the column: a reflow on blur would
+   move whatever the pointer pressed before the click lands. With an error it joins the flow. */
+.field-row__hint {
+  position: absolute;
+  top: 100%;
+  inset-inline: 0;
+  z-index: 1;
+  display: none;
+  padding-block: 2px;
+  background: var(--canvas);
+  pointer-events: none;
+}
+
+.field-row:focus-within .field-row__hint {
+  display: block;
+}
+
+.field-row[data-invalid] .field-row__hint,
+.field-row[data-hint-reserved] .field-row__hint {
+  position: static;
+  display: block;
+  padding-block: 0;
+}
+
+/* A reserved hint line always holds its space; focus or a pinned note only reveals it. */
+.field-row[data-hint-reserved] .field-row__hint {
+  visibility: hidden;
+}
+
+.field-row[data-hint-pinned] .field-row__hint,
+.field-row[data-hint-reserved]:focus-within .field-row__hint {
+  visibility: visible;
+}
+
+@container refine-fields (width < 22rem) {
+  .field-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field-row__label {
+    padding-block-start: 0;
+  }
+}
+
+.field-row[data-pulse],
+.refine-check[data-pulse] {
+  animation: refine-pulse 1.2s ease-out;
+}
+
+@keyframes refine-pulse {
+  from {
+    box-shadow: 0 0 0 4px var(--border-reader-strong);
+    background: var(--surface-reader-strong);
+  }
+
+  to {
+    box-shadow: 0 0 0 4px transparent;
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field-row[data-pulse],
+  .refine-check[data-pulse] {
+    animation: none;
+    outline: 2px solid var(--border-reader-strong);
+    outline-offset: 2px;
+  }
+}
+
+.chip-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 3px var(--space-1);
+  border: var(--border-width) solid var(--border-muted);
+  border-radius: 6px;
+  background: var(--surface-elevated);
+  cursor: text;
+}
+
+.chip-field:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: var(--focus-ring);
+}
+
+.chip-field__chips {
+  display: contents;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  max-width: 100%;
+  padding-inline: var(--space-2) 0;
+  border-radius: 4px;
+  background: var(--overlay-icon-top);
+  color: var(--text-strong);
+  font-size: var(--font-size-00);
+}
+
+.chip__text {
+  overflow-wrap: anywhere;
+}
+
+.chip__remove {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.chip__remove:hover,
+.chip__remove:focus-visible {
+  color: var(--text-strong);
+}
+
+.chip__remove:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.chip-field__input {
+  flex: 1 1 4rem;
+  min-width: 4rem;
+  min-height: 1.5rem;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+}
+
+.chip-field__input:focus {
+  outline: none;
+}
+
+.combo-field {
+  position: relative;
+}
+
+.combo-field__list {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 2px);
+  z-index: 2;
+  max-height: 14rem;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  border: var(--border-default);
+  border-radius: 6px;
+  background: var(--canvas);
+  list-style: none;
+  box-shadow: 0 8px 24px rgb(var(--color-rgb-black) / 40%);
+}
+
+.combo-field__list[hidden] {
   display: none;
 }
 
-.refine-result {
-  grid-area: result;
-  align-content: start;
-  min-height: 14rem;
-}
-
-.refine-actions {
-  position: sticky;
-  bottom: var(--footer-nav-reserve);
-  z-index: 1;
-  grid-area: actions;
-  padding-block: var(--space-3);
-  background: var(--canvas);
-  border-top: var(--border-default);
-}
-
-.refine-more > summary {
+.combo-field__option {
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-body);
+  font-size: var(--font-size-00);
   cursor: pointer;
-  padding-block: var(--space-2);
 }
 
-.refine-more > .field-stack {
-  padding-block-start: var(--space-2);
+.combo-field__empty {
+  display: block;
+  text-align: start;
+  font-size: var(--font-size-00);
 }
 
-.refine-warnings {
+.combo-field__option[data-current] {
+  color: var(--text-strong);
+  font-weight: var(--font-weight-semibold);
+}
+
+.combo-field__option[aria-selected="true"],
+.combo-field__option:hover {
+  background: var(--overlay-icon-top);
+}
+
+/* Preview diagnostics: one summary line that folds compact rows of message + action. */
+.refine-diagnostics {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.refine-diagnostics__toggle {
+  justify-self: start;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--text-body);
+  font: inherit;
+  font-size: var(--font-size-0);
+  cursor: pointer;
+}
+
+.refine-diagnostics__toggle::after {
+  content: " ▸";
+  color: var(--text-muted);
+}
+
+.refine-diagnostics__toggle[aria-expanded="true"]::after {
+  content: " ▾";
+}
+
+.refine-diagnostics__toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.refine-diagnostics__line {
+  text-align: start;
+}
+
+.refine-diagnostics__list {
+  display: grid;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.refine-diagnostics__list[hidden] {
+  display: none;
+}
+
 .refine-warning {
+  --control-height: 1.5rem;
+
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
   align-items: baseline;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-00);
   border: var(--border-danger);
   border-radius: var(--radius-md);
   background: var(--bg-danger);
+}
+
+.refine-warning__text {
+  flex: 1 1 12rem;
 }
 
 .refine-warning--info {
@@ -756,34 +984,118 @@
   color: var(--text-soft);
 }
 
-/* Wide: the controls are a sticky sidebar that scrolls inside itself, with the actions as its last row,
-   so Create stays beside the controls and never covers a field. */
-@media (width >= 72rem) {
-  .refine-grid {
-    grid-template: "side result" auto / minmax(22rem, 26rem) minmax(0, 1fr);
-    align-items: start;
-    column-gap: var(--space-6);
+/* Feed workspace: the created feed and its controls beside the preview. The workspace widens the shared
+   frame (top bar included) through the page token, so their content edges stay aligned. */
+.page-shell:has(.feed-workspace) {
+  --layout-page-max-width: 76rem;
+  --layout-rail-shell: 100%;
+}
+
+.feed-workspace {
+  display: grid;
+  grid-template-areas:
+    "side"
+    "preview"
+    "actions";
+  gap: var(--space-4);
+  align-content: start;
+}
+
+.feed-workspace__side {
+  grid-area: side;
+  align-content: start;
+  min-width: 0;
+}
+
+.feed-workspace__preview {
+  grid-area: preview;
+  align-content: start;
+  min-width: 0;
+}
+
+/* Stacked, the actions are a sticky bar in flow: content scrolls above it and the last item ends before it. */
+.feed-workspace__actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  grid-area: actions;
+  padding-block: var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  border-top: var(--border-default);
+  background: var(--canvas);
+}
+
+.feed-summary__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: var(--font-size-2);
+  line-height: var(--line-height-tight, 1.25);
+  overflow-wrap: anywhere;
+}
+
+.feed-summary[data-stale] .dominant-field {
+  opacity: 0.55;
+}
+
+.feed-summary__status,
+.feed-workspace__unsaved {
+  text-align: start;
+}
+
+.feed-summary__links {
+  --control-height: 2.25rem;
+  --btn-padding-inline: var(--space-3);
+}
+
+/* Wide: two columns fill the viewport under the top bar; the page stays still and each pane scrolls itself. */
+@media (width >= 64rem) {
+  .page-main:has(.feed-workspace) {
+    height: calc(100dvh - var(--top-bar-height));
+    min-height: 0;
   }
 
-  .refine-side {
-    position: sticky;
-    top: var(--space-4);
+  .page-main:has(.feed-workspace) > .workspace-shell,
+  .page-main:has(.feed-workspace) .workspace-content {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    grid-area: side;
-    max-block-size: calc(100dvh - var(--space-4) * 2 - var(--footer-nav-reserve));
+    min-height: 0;
   }
 
-  .refine-fields {
-    flex: 1 1 auto;
-    min-block-size: 0;
-    max-inline-size: none;
+  .feed-workspace {
+    flex: 1;
+    min-height: 0;
+    grid-template: "side preview" minmax(0, 1fr) "actions preview" auto / 23.75rem minmax(0, 1fr);
+    gap: 0 var(--space-5);
+  }
+
+  .feed-workspace__side,
+  .feed-workspace__preview {
     overflow-y: auto;
-    padding-inline-end: var(--space-2);
+    overscroll-behavior: contain;
+    min-height: 0;
   }
 
-  .refine-actions {
-    position: static;
-    flex: none;
+  .feed-workspace__side {
+    padding-inline-end: var(--space-2);
+    padding-block-end: var(--space-3);
   }
+
+  .feed-workspace__preview {
+    padding-inline-end: var(--space-1);
+  }
+
+  .feed-workspace__actions {
+    position: static;
+    padding-block-end: 0;
+  }
+}
+
+/* Empty live regions stay rendered so later announcements are reliable, but leave the flow (and its gaps). */
+.feed-summary__status:empty,
+.feed-workspace__preview > [role="status"]:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

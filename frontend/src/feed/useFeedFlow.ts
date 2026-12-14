@@ -5,7 +5,7 @@ import { clearFeedDraftState, loadFeedDraftState, saveFeedDraftState } from '../
 import { expandCreateUrl } from '../utils/url';
 import type { FeedCreationError } from '../api/contracts';
 import { COPY } from '../journey/copy';
-import type { AppRoute } from '../routes/appRoute';
+import { consumeRoutePrefill, type AppRoute } from '../routes/appRoute';
 import type { MayCreateResult } from '../session';
 import type { RefineFeedOptions } from '../refine';
 
@@ -46,15 +46,7 @@ export function useFeedFlow({
   navigate,
   createEntryKey,
 }: FeedFlowDependencies) {
-  const {
-    isCreating,
-    result,
-    error: creationError,
-    createFeed,
-    clearError,
-    clearResult,
-    retryPreviewFetch,
-  } = useFeedCreation();
+  const { isCreating, result, error: creationError, createFeed, clearError, clearResult } = useFeedCreation();
 
   const [feedFormData, setFeedFormData] = useState(() => loadFeedDraftState() ?? { url: '' });
   const [feedFieldErrors, setFeedFieldErrors] = useState(EMPTY_FEED_ERRORS);
@@ -66,21 +58,27 @@ export function useFeedFlow({
   const [refineSaveError, setRefineSaveError] = useState('');
 
   const routePrefillUrl = route.kind === 'result' ? undefined : route.prefillUrl;
-  const autoSubmitUrlReference = useRef<string | undefined>(routePrefillUrl);
+  // Armed only by the prefill effect below, for an external create link.
+  const autoSubmitUrlReference = useRef<string | undefined>(undefined);
   const hasAutoSubmittedReference = useRef(false);
   const previousRouteKindReference = useRef(route.kind);
   const previousCreateEntryKeyReference = useRef(createEntryKey);
 
-  // Prefill URL effect — route prefill wins over persisted draft (bookmarklet / deep links).
+  // Prefill URL effect — route prefill wins over persisted draft (bookmarklet / deep links). Internal
+  // navigations to create never carry `?url=` (the field already holds it), so a create prefill is always an
+  // external entry: it is consumed from history as it is read and armed for exactly one auto-submit, and Back
+  // can never land on an entry that submits again. A token-step prefill only fills the field.
   useEffect(() => {
     if (!routePrefillUrl) return;
-    autoSubmitUrlReference.current = routePrefillUrl;
-    hasAutoSubmittedReference.current = false;
     setFeedFormData((previous) => {
       return previous.url === routePrefillUrl ? previous : { ...previous, url: routePrefillUrl };
     });
     saveFeedDraftState({ url: routePrefillUrl });
-  }, [routePrefillUrl]);
+    if (route.kind !== 'create') return;
+    consumeRoutePrefill();
+    autoSubmitUrlReference.current = routePrefillUrl;
+    hasAutoSubmittedReference.current = false;
+  }, [routePrefillUrl, route.kind]);
 
   const submitDisabled = isCreating || !feedCreationEnabled;
 
@@ -128,9 +126,13 @@ export function useFeedFlow({
 
     try {
       setFeedFormData((previous) => ({ ...previous, url: normalizedUrl }));
-      const createdResult = await createFeed(normalizedUrl, accessToken);
+      // The token step is transient: the result replaces it, so Back never replays its auto-create.
+      await createFeed(normalizedUrl, accessToken, undefined, (feed) => {
+        const next = { kind: 'result', feedToken: feed.feed_token } as const;
+        if (route.kind === 'token') navigate(next, { replace: true });
+        else navigate(next);
+      });
       clearFeedDraftState();
-      navigate({ kind: 'result', feedToken: createdResult.feed.feed_token });
       setTokenError('');
       return true;
     } catch (submitError) {
@@ -148,9 +150,8 @@ export function useFeedFlow({
 
       setFeedFieldErrors({ ...EMPTY_FEED_ERRORS, form: failure.message });
       if (route.kind === 'token') {
-        // Prevent create-entry auto-submit from clearing Decision error before remount runs.
         hasAutoSubmittedReference.current = true;
-        navigate({ kind: 'create', prefillUrl: normalizedUrl });
+        navigate({ kind: 'create' });
       }
       return false;
     }
@@ -202,7 +203,7 @@ export function useFeedFlow({
     void attemptFeedCreation(token ?? '');
   }, [feedFormData.url, isLoading, mayCreate, navigate, route.kind, token]);
 
-  // Refine overlays the current frame; leaving that frame (back button, new result) closes it.
+  // Refining a page without a feed overlays create; leaving that frame (back button, new result) closes it.
   const routeKey = route.kind === 'result' ? `result:${route.feedToken}` : route.kind;
   useEffect(() => {
     setRefineUrl(undefined);
@@ -213,31 +214,36 @@ export function useFeedFlow({
     setRefineUrl(url);
   };
 
-  const onRefineAuthFailure = () => {
-    const returnUrl = refineUrl;
+  const onRefineAuthFailure = (pageUrl: string) => {
     clearToken();
     setTokenDraft('');
     setTokenError(COPY.tokenRejected);
     setRefineUrl(undefined);
-    if (returnUrl) navigate({ kind: 'token', prefillUrl: returnUrl });
+    navigate({ kind: 'token', prefillUrl: pageUrl });
   };
 
-  const onRefineSave = async (options: RefineFeedOptions) => {
-    if (!refineUrl) return;
-
+  /**
+  Creates the refined feed of `pageUrl` and swaps it in; resolves whether it was created.
+  */
+  const onRefineSave = async (pageUrl: string, options: RefineFeedOptions) => {
     setRefineSaveError('');
     try {
-      const created = await createFeed(refineUrl, token ?? '', options);
-      setRefineUrl(undefined);
-      navigate({ kind: 'result', feedToken: created.feed.feed_token });
+      // An update replaces the feed's history entry, so Back never lands on the superseded token.
+      const isUpdate = route.kind === 'result';
+      await createFeed(pageUrl, token ?? '', options, (feed) => {
+        setRefineUrl(undefined);
+        navigate({ kind: 'result', feedToken: feed.feed_token }, { replace: isUpdate });
+      });
+      return true;
     } catch (submitError) {
       const failure = submitError as FeedCreationError;
       clearError();
       if (failure.kind === 'auth' || failure.nextAction === 'enter_token') {
-        onRefineAuthFailure();
-        return;
+        onRefineAuthFailure(pageUrl);
+        return false;
       }
       setRefineSaveError(failure.message);
+      return false;
     }
   };
 
@@ -245,12 +251,12 @@ export function useFeedFlow({
   useEffect(() => {
     if (route.kind !== 'result') return;
 
-    const isMatched = Boolean(result && result.feed.feed_token === route.feedToken);
+    const isMatched = result?.feed_token === route.feedToken;
     if (isMatched) return;
 
     // Do not carry a prefill URL — that would re-trigger auto-submit and bounce back to result.
     navigate({ kind: 'create' }, { replace: true });
-    // Judge on route entry only: a new result may land one render before its route does (Refine save).
+    // Judge on route entry only.
   }, [navigate, route]);
 
   useEffect(() => {
@@ -292,12 +298,12 @@ export function useFeedFlow({
     result,
   });
 
-  // Supporting Notices yield to the token dialog / non-create frames.
+  // Supporting Notices yield when the frame turns into the token dialog or another non-create frame.
+  // Keyed on the frame only: help opened from the top bar inside such a frame stays open.
   useEffect(() => {
-    if (!utilityHelp) return;
     if (route.kind === 'create' && viewModel.kind === 'create') return;
     setUtilityHelp(undefined);
-  }, [route.kind, utilityHelp, viewModel.kind]);
+  }, [route.kind, viewModel.kind]);
 
   return {
     viewModel,
@@ -306,7 +312,6 @@ export function useFeedFlow({
     creationError,
     clearError,
     clearResult,
-    retryPreviewFetch,
     feedFormData,
     feedFieldErrors,
     tokenDraft,
@@ -322,7 +327,7 @@ export function useFeedFlow({
       setTokenError('');
       setTokenDraft('');
       clearError();
-      navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
+      navigate({ kind: 'create' });
     },
     onRetryCreate: () => {
       setFeedFieldErrors(EMPTY_FEED_ERRORS);
@@ -332,9 +337,8 @@ export function useFeedFlow({
     onCreateAnother: () => {
       clearResult();
       setFocusCreateComposerKey((current) => current + 1);
-      navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
+      navigate({ kind: 'create' });
     },
-    onRetryPreview: retryPreviewFetch,
     refineSaveError,
     onOpenRefine,
     onCloseRefine: () => setRefineUrl(undefined),

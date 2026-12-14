@@ -213,7 +213,7 @@ test.describe('frontend smoke', () => {
     await page.getByRole('button', { name: COPY.createFeed }).click();
 
     await expect(page.getByText(COPY.feedReady)).toBeVisible();
-    await expect(page.locator('.result-shell')).toHaveAttribute('data-state', 'result');
+    await expect(page.locator('.feed-workspace')).toBeVisible();
     await expect(page.getByText('Example Feed')).toBeVisible();
     await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toBeVisible();
     await expect(page.getByRole('link', { name: COPY.openFeed })).toBeVisible();
@@ -221,7 +221,6 @@ test.describe('frontend smoke', () => {
     await expect(page.getByRole('link', { name: COPY.openInFeedReader })).toBeVisible();
     await expect(page.getByRole('button', { name: COPY.createAnother })).toBeVisible();
     await expect(page.getByText('Sample preview item')).toBeVisible();
-    await expect(page.getByText('Current preview fetch includes rendered content.')).toBeVisible();
 
     await page.goto('/#/result/missing-token');
 
@@ -229,6 +228,57 @@ test.describe('frontend smoke', () => {
     await expect(page.getByLabel(COPY.urlLabel)).toBeVisible();
     await expect(page.getByText('Saved result unavailable')).toHaveCount(0);
     await expect(page.locator('.result-recovery')).toHaveCount(0);
+  });
+
+  test('creates once from a bookmarklet link, and Back returns to the form without creating again', async ({
+    page,
+  }) => {
+    const page_url = 'https://example.com/articles';
+    let posts = 0;
+    await page.route(/\/api\/v1$/, (route) =>
+      route.fulfill(
+        json({
+          success: true,
+          data: {
+            api: {
+              name: 'html2rss-web API',
+              description: '',
+              openapi_url: 'https://example.test/openapi.yaml',
+            },
+            instance: {
+              feed_creation: { enabled: true, access_token_required: true },
+              catalog: { enabled: true, url: '/api/v1/configs' },
+            },
+          },
+        })
+      )
+    );
+    await page.route(/\/api\/v1\/feeds$/, (route) => {
+      posts += 1;
+      return route.fulfill(json(feed('bookmarklet-token'), 201));
+    });
+    await page.route(/\/api\/v1\/feeds\/bookmarklet-token\.json$/, (route) =>
+      route.fulfill(json({ items: [{ title: 'Bookmarked item', url: `${page_url}/1` }] }))
+    );
+    await page.addInitScript(() => localStorage.setItem('html2rss_access_token', 'token-123'));
+
+    // Cold load: the link is the tab's first navigation, as a bookmarklet opens it.
+    await page.goto(`/#/create?url=${encodeURIComponent(page_url)}`);
+    await expect(page.getByText(COPY.feedReady)).toBeVisible();
+    expect(posts).toBe(1);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/#\/create$/);
+    await expect(page.getByLabel(COPY.urlLabel)).toHaveValue(page_url);
+    await page.waitForTimeout(500);
+    expect(posts).toBe(1);
+
+    // Forward and Back again replay nothing either.
+    await page.goForward();
+    await page.goBack();
+    await expect(page.getByLabel(COPY.urlLabel)).toHaveValue(page_url);
+    await page.waitForTimeout(500);
+    expect(posts).toBe(1);
   });
 
   test('refines the automatic feed into a new feed, with the same frame and focus handling', async ({
@@ -255,16 +305,20 @@ test.describe('frontend smoke', () => {
         })
       )
     );
-    await page.route(/\/api\/v1\/feeds\/[^/]+\.json$/, (route) =>
-      route.fulfill(json({ items: [{ title: 'Auto item', content_text: 'Text' }] }))
-    );
+    const jsonFetches: string[] = [];
+    await page.route(/\/api\/v1\/feeds\/[^/]+\.json$/, (route) => {
+      jsonFetches.push(route.request().url());
+      return route.fulfill(json({ items: [{ title: 'Auto item', content_text: 'Text' }] }));
+    });
     await page.route(/\/api\/v1\/feeds$/, async (route) => {
       const body = route.request().postDataJSON();
       created.push(body);
       await route.fulfill(json(feed(body.filters ? 'refined-token' : 'auto-token'), 201));
     });
-    await page.route(/\/api\/v1\/refine\/suggest_selectors$/, (route) =>
-      route.fulfill(
+    let suggestCalls = 0;
+    await page.route(/\/api\/v1\/refine\/suggest_selectors$/, (route) => {
+      suggestCalls += 1;
+      return route.fulfill(
         json({
           success: true,
           data: {
@@ -276,22 +330,24 @@ test.describe('frontend smoke', () => {
             },
           },
         })
-      )
-    );
+      );
+    });
     await page.route(/\/api\/v1\/strategies$/, (route) =>
       route.fulfill(json({ success: true, data: { strategies: [] }, meta: { total: 0 } }))
     );
     await page.route(/\/api\/v1\/refine\/validate$/, (route) =>
       route.fulfill(json({ success: true, data: { report: { success: true, issues: [] } } }))
     );
-    await page.route(/\/api\/v1\/refine\/preview$/, (route) =>
-      route.fulfill(
+    let previewCalls = 0;
+    await page.route(/\/api\/v1\/refine\/preview$/, (route) => {
+      previewCalls += 1;
+      return route.fulfill(
         json({
           success: true,
           data: { item_count: 1, sample_items: [{ title: 'Refined item', url: 'https://example.com/1' }] },
         })
-      )
-    );
+      );
+    });
 
     await page.goto('/');
     await page.getByLabel(COPY.urlLabel).fill('https://example.com/articles');
@@ -299,25 +355,37 @@ test.describe('frontend smoke', () => {
     await page.getByRole('textbox', { name: COPY.tokenTitle }).fill('a-valid-access-token');
     await page.getByRole('button', { name: COPY.saveAndContinue }).click();
 
+    // One workspace right after Create: Copy is focused, the preview comes from refine/preview alone.
     await expect(page.getByText(COPY.feedReady)).toBeVisible();
-    await page.getByRole('button', { name: COPY.refineEntry }).click();
-
-    await expect(page.getByRole('heading', { name: COPY.refineTitle })).toBeVisible();
-    const hide = page.getByLabel(COPY.refineHideTitleLabel);
-    await expect(hide).toBeFocused();
+    const copy = page.getByRole('button', { name: COPY.copyFeedUrl });
+    await expect(copy).toBeFocused();
     await expect(page.getByText('Refined item')).toBeVisible();
+    expect(previewCalls).toBe(1);
+    expect(jsonFetches).toEqual([]);
+    expect(suggestCalls).toBe(0);
+    await expect(page.getByRole('button', { name: 'Customize feed' })).toHaveCount(0);
 
-    await page.getByRole('button', { name: COPY.back }).click();
-    await expect(page.getByRole('button', { name: COPY.refineEntry })).toBeFocused();
-    await page.getByRole('button', { name: COPY.refineEntry }).click();
-
+    const hide = page.getByLabel(COPY.refineHideTitleLabel);
     await hide.fill('Sponsored');
-    const create = page.getByRole('button', { name: COPY.createFeed });
-    await expect(create).toBeEnabled();
-    await create.click();
+    await expect(page.getByText(COPY.unsavedChanges)).toBeVisible();
+    const update = page.getByRole('button', { name: COPY.updateFeedUrl });
+    await expect(update).toBeEnabled();
+    await update.click();
 
     await expect(page).toHaveURL(/#\/result\/refined-token/);
-    await expect(page.getByText(COPY.feedReady)).toBeVisible();
+    await expect(page.locator('#feed-url')).toHaveValue(/refined-token/);
+    await expect(copy).toBeFocused();
+    await expect(page.getByText(COPY.feedUrlUpdated)).toBeVisible();
+    await expect(page.getByText(COPY.unsavedChanges)).toHaveCount(0);
+    // Leaving the field turned the typed word into a chip.
+    await expect(page.getByRole('button', { name: COPY.refineRemoveWord('Sponsored') })).toBeVisible();
+
+    await page.getByText(COPY.refinePickTitle).click();
+    await expect.poll(() => suggestCalls).toBe(1);
+
+    // Update replaced the superseded feed's history entry: Back leaves the workspace without landing on it.
+    await page.goBack();
+    await expect(page).not.toHaveURL(/auto-token/);
     expect(created.at(-1)).toEqual({
       url: 'https://example.com/articles',
       filters: { exclude: [{ field: 'title', contains: 'Sponsored' }] },

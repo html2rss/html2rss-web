@@ -1,28 +1,14 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
 import { server, buildFeedResponse, buildStructuredErrorResponse } from './mocks/server';
 import { useFeedCreation } from '../feed';
+import { useFeedPreview } from '../feed/useFeedPreview';
 
 describe('useFeedCreation contract', () => {
-  it('sends feed creation requests with bearer auth and hydrates preview from json_public_url', async () => {
+  it('sends feed creation requests with bearer auth and never reads the created feed', async () => {
     let receivedAuthorization: string | undefined;
-    const nativeFetch = fetch;
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      if (String(input).endsWith('/api/v1/feeds/generated-token.json')) {
-        return Promise.resolve(
-          Response.json(
-            { items: [{ title: 'Preview', content_text: 'Text' }] },
-            {
-              status: 200,
-              headers: { 'Content-Type': 'application/feed+json' },
-            }
-          )
-        );
-      }
-
-      return nativeFetch(input, init);
-    });
+    let jsonReads = 0;
 
     server.use(
       http.post('/api/v1/feeds', async ({ request }) => {
@@ -41,15 +27,10 @@ describe('useFeedCreation contract', () => {
           { status: 201 }
         );
       }),
-      http.get('http://localhost:3000/api/v1/feeds/generated-token.json', () =>
-        HttpResponse.json({ items: [{ title: 'Preview', content_text: 'Text' }] })
-      ),
-      http.get('http://localhost/api/v1/feeds/generated-token.json', () =>
-        HttpResponse.json({ items: [{ title: 'Preview', content_text: 'Text' }] })
-      ),
-      http.get('/api/v1/feeds/generated-token.json', () =>
-        HttpResponse.json({ items: [{ title: 'Preview', content_text: 'Text' }] })
-      )
+      http.get('/api/v1/feeds/generated-token.json', () => {
+        jsonReads += 1;
+        return HttpResponse.json({ items: [] });
+      })
     );
 
     const { result } = renderHook(() => useFeedCreation());
@@ -60,9 +41,8 @@ describe('useFeedCreation contract', () => {
 
     expect(receivedAuthorization).toBe('Bearer test-token-123');
     expect(result.current.error).toBeUndefined();
-    expect(result.current.result?.feed.feed_token).toBe('generated-token');
-    await waitFor(() => expect(result.current.result?.preview.status).toBe('preview_ready'));
-    fetchSpy.mockRestore();
+    expect(result.current.result?.feed_token).toBe('generated-token');
+    expect(jsonReads).toBe(0);
   });
 
   it('propagates structured auth failures without parsing the message text', async () => {
@@ -132,50 +112,18 @@ describe('useFeedCreation contract', () => {
     });
   });
 
-  it('marks preview failure from the feed json response without status polling', async () => {
-    const nativeFetch = fetch;
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      return String(input).endsWith('/api/v1/feeds/generated-token.json')
-        ? Promise.resolve(new Response('No feed items', { status: 422 }))
-        : nativeFetch(input, init);
-    });
-
+  it('reads a failed JSON feed as a preview failure with the server sentence', async () => {
     server.use(
-      http.post('/api/v1/feeds', async ({ request }) => {
-        const body = (await request.json()) as { url: string };
-
-        return HttpResponse.json(
-          buildFeedResponse({
-            url: body.url,
-            feed_token: 'generated-token',
-            public_url: '/api/v1/feeds/generated-token',
-            json_public_url: '/api/v1/feeds/generated-token.json',
-          }),
-          { status: 201 }
-        );
-      }),
-      http.get('http://localhost:3000/api/v1/feeds/generated-token.json', () =>
-        HttpResponse.text('No feed items', { status: 422 })
-      ),
-      http.get('http://localhost/api/v1/feeds/generated-token.json', () =>
-        HttpResponse.text('No feed items', { status: 422 })
-      ),
       http.get('/api/v1/feeds/generated-token.json', () =>
         HttpResponse.text('No feed items', { status: 422 })
       )
     );
 
-    const { result } = renderHook(() => useFeedCreation());
+    const { result } = renderHook(() => useFeedPreview('/api/v1/feeds/generated-token.json', true));
 
-    await act(async () => {
-      await result.current.createFeed('https://example.com/articles', 'token');
-    });
-
-    await waitFor(() => {
-      expect(result.current.result?.preview.status).toBe('preview_failed');
-      expect(result.current.result?.warnings[0]?.code).toBe('PREVIEW_HTTP_422');
-    });
-    fetchSpy.mockRestore();
+    await waitFor(() =>
+      expect(result.current.preview).toEqual({ status: 'failed', message: 'No feed items', retryable: false })
+    );
   });
 
   it('rejects camelCase-only create payloads to enforce canonical snake_case contract', async () => {

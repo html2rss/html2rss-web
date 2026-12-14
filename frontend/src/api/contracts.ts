@@ -11,7 +11,7 @@ export interface FeedRecord {
   updated_at: string;
 }
 
-export type FeedPreviewStatus = 'created' | 'preview_loading' | 'preview_ready' | 'preview_failed';
+export type FeedPreviewStatus = 'preview_ready' | 'preview_failed';
 export type FeedRetryAction = 'alternate' | 'primary' | 'none';
 export type FeedNextAction = 'enter_token' | 'correct_input' | 'retry' | 'wait' | 'none';
 export type FeedErrorKind = 'auth' | 'input' | 'network' | 'server' | 'client';
@@ -38,7 +38,6 @@ export type FeedCreationErrorCode =
 
 export interface FeedPreviewItem {
   title: string;
-  excerpt: string;
   publishedLabel: string;
   url?: string;
 }
@@ -48,20 +47,6 @@ export interface FeedPreviewWarning {
   message: string;
   retryable: boolean;
   nextAction: FeedNextAction;
-}
-
-export interface FeedPreviewState {
-  status: FeedPreviewStatus;
-  items: FeedPreviewItem[];
-  // Items the feed serves; `items` is only a sample.
-  totalItems?: number;
-  isLoading: boolean;
-}
-
-export interface CreatedFeedResult {
-  feed: FeedRecord;
-  preview: FeedPreviewState;
-  warnings: FeedPreviewWarning[];
 }
 
 export interface FeedCreationError {

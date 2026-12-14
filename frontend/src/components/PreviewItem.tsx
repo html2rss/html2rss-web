@@ -1,6 +1,7 @@
+import { compactUrl } from '../refine/refineModel';
+
 interface PreviewItemProperties {
   title: string;
-  excerpt?: string;
   url?: string;
   publishedLabel?: string;
 }
@@ -27,26 +28,33 @@ export function formatPublished(
   return { text, dateTime: label };
 }
 
-export function PreviewItem({ title, excerpt, url, publishedLabel }: PreviewItemProperties) {
+// Compact two-line row: the title clamped to one line (full text in `title`), then host+path and date.
+export function PreviewItem({ title, url, publishedLabel }: PreviewItemProperties) {
   const published = publishedLabel ? formatPublished(publishedLabel) : undefined;
+  const source = url ? compactUrl(url) : undefined;
 
   return (
     <>
-      {published && (
-        <p class="ui-item__meta">
-          {published.dateTime ? <time dateTime={published.dateTime}>{published.text}</time> : published.text}
-        </p>
-      )}
-      <h2 class="ui-item__title">
+      <h2 class={url ? 'ui-item__title' : 'ui-item__title ui-item__clamp'} title={url ? undefined : title}>
         {url ? (
-          <a href={url} target="_blank" rel="noopener noreferrer">
+          <a class="ui-item__clamp" href={url} target="_blank" rel="noopener noreferrer" title={title}>
             {title}
           </a>
         ) : (
           title
         )}
       </h2>
-      {title && excerpt && <p class="ui-item__excerpt">{excerpt}</p>}
+      {(source || published) && (
+        <p class="ui-item__source">
+          {source && <span class="ui-item__source-url">{source}</span>}
+          {published &&
+            (published.dateTime ? (
+              <time dateTime={published.dateTime}>{published.text}</time>
+            ) : (
+              <span>{published.text}</span>
+            ))}
+        </p>
+      )}
     </>
   );
 }

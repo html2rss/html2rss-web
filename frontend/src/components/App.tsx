@@ -1,35 +1,15 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { ResultDisplay } from './ResultDisplay';
-import { CreateFeedPanel, UtilityStrip } from './AppPanels';
+import { FeedWorkspace } from './FeedWorkspace';
+import { CreateFeedPanel, ProjectLinks, TaskLinks } from './AppPanels';
+import { focusTopBarControl, TopBar } from './TopBar';
 import { IosShortcutHelp } from './IosShortcutHelp';
-import { REFINE_ENTRY_ID, RefineWorkspace, type RefineCandidates, type RefinePreview } from '../refine';
+import { REFINE_ENTRY_ID, RefineWorkspace } from '../refine';
 import { Notice } from './Notice';
 import { COPY } from '../journey/copy';
 import { useSession } from '../session';
 import { useFeedFlow, type UtilityHelpKind } from '../feed';
-import { buildAppRouteHref, buildCreatePrefillPrefix, useAppRoute } from '../routes/appRoute';
-
-function BrandLockup({ onNavigateHome }: { onNavigateHome: () => void }) {
-  return (
-    <a
-      class="brand-lockup"
-      href={buildAppRouteHref({ kind: 'create' })}
-      aria-label="html2rss"
-      onClick={(event) => {
-        event.preventDefault();
-        onNavigateHome();
-      }}
-    >
-      <span class="brand-lockup__mark" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </span>
-      <strong class="brand-lockup__wordmark">html2rss</strong>
-    </a>
-  );
-}
+import { buildCreatePrefillPrefix, useAppRoute } from '../routes/appRoute';
 
 function utilityHelpControlId(kind: UtilityHelpKind): string {
   return kind === 'bookmarklet' ? 'bookmarklet' : 'ios-shortcut';
@@ -72,7 +52,6 @@ export function App() {
     onCancelTokenPrompt,
     onRetryCreate,
     onCreateAnother,
-    onRetryPreview,
     refineSaveError,
     onOpenRefine,
     onCloseRefine,
@@ -103,11 +82,8 @@ export function App() {
     return () => cancelAnimationFrame(focusHandle);
   }, [utilityHelp]);
 
-  // Back from Refine returns focus to the control that opened it, after the panel's own mount focus.
+  // Back from refining a page without a feed returns focus to the control that opened it.
   const isReturningFromRefine = useRef(false);
-  // Suggestions and previews outlive the workspace, so Back and reopen does not fetch the page again.
-  const refineSuggestions = useRef(new Map<string, RefineCandidates>());
-  const refinePreviews = useRef(new Map<string, RefinePreview>());
   useEffect(() => {
     if (!isReturningFromRefine.current || viewModel.kind === 'refine') return;
     isReturningFromRefine.current = false;
@@ -134,7 +110,11 @@ export function App() {
     setTokenDraft('');
     setTokenError('');
     clearError();
-    navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
+    navigate({ kind: 'create' });
+    // Logout unmounts its own button; keep focus in the top bar unless the remounted create took it.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) focusTopBarControl(undefined);
+    });
   };
   const onShowBookmarkletHelp = () => setUtilityHelp('bookmarklet');
   const onShowIosShortcutHelp = () => setUtilityHelp('iosShortcut');
@@ -143,8 +123,7 @@ export function App() {
     setUtilityHelp(undefined);
     requestAnimationFrame(() => {
       if (!invoker) return;
-      const control = document.querySelector<HTMLElement>(`#${utilityHelpControlId(invoker)}`);
-      control?.focus();
+      focusTopBarControl(document.querySelector<HTMLElement>(`#${utilityHelpControlId(invoker)}`));
     });
   };
 
@@ -155,27 +134,23 @@ export function App() {
         <p>{COPY.loadingInstanceBody}</p>
       </Notice>
     );
-  } else if (viewModel.kind === 'refine') {
+  } else if (!refineAvailable && viewModel.kind === 'result') {
+    bodyContent = <FeedWorkspace feed={viewModel.feed} onCreateAnother={onCreateAnother} />;
+  } else if (viewModel.kind === 'refine' || viewModel.kind === 'result') {
+    // One instance across Update and the first save of a page without a feed, so the controls keep their draft.
+    const feed = viewModel.kind === 'result' ? viewModel.feed : undefined;
+    const pageUrl = viewModel.kind === 'result' ? viewModel.feed.url : viewModel.url;
     bodyContent = (
       <RefineWorkspace
-        url={viewModel.url}
+        url={pageUrl}
         token={token ?? ''}
+        feed={feed}
         isSaving={isCreating}
         saveError={refineSaveError}
-        onSave={(options) => void onRefineSave(options)}
+        onSave={(options) => onRefineSave(pageUrl, options)}
         onCancel={onCancelRefine}
-        suggestions={refineSuggestions.current}
-        previews={refinePreviews.current}
-        onAuthFailure={onRefineAuthFailure}
-      />
-    );
-  } else if (viewModel.kind === 'result') {
-    bodyContent = (
-      <ResultDisplay
-        viewModel={viewModel}
         onCreateAnother={onCreateAnother}
-        onRetryPreview={onRetryPreview}
-        onRefine={refineAvailable ? () => onOpenRefine(viewModel.feed.url) : undefined}
+        onAuthFailure={() => onRefineAuthFailure(pageUrl)}
       />
     );
   } else {
@@ -229,12 +204,23 @@ export function App() {
 
   return (
     <div class="page-shell">
-      <main class="page-main layout-shell-padding">
-        <section class="workspace-shell workspace-shell--centered">
-          <header class="workspace-hero">
-            <BrandLockup onNavigateHome={() => navigate({ kind: 'create' })} />
-          </header>
+      <TopBar
+        onNavigateHome={() => navigate({ kind: 'create' })}
+        routeKey={`${route.kind}:${createEntryKey}`}
+      >
+        <TaskLinks
+          hasAccessToken={hasToken}
+          catalogCount={catalogEntries.length}
+          onClearToken={onClearToken}
+          bookmarkletHelpExpanded={utilityHelp === 'bookmarklet'}
+          iosShortcutHelpExpanded={utilityHelp === 'iosShortcut'}
+          onShowBookmarkletHelp={onShowBookmarkletHelp}
+          onShowIosShortcutHelp={onShowIosShortcutHelp}
+        />
+      </TopBar>
 
+      <main class="page-main layout-shell-padding">
+        <section class="workspace-shell">
           <div class="workspace-content">
             {utilityHelpNotice}
 
@@ -252,20 +238,7 @@ export function App() {
         </section>
       </main>
 
-      <footer class="app-footer" aria-label={COPY.footerNav}>
-        <div class="app-footer__inner">
-          <UtilityStrip
-            hasAccessToken={hasToken}
-            catalogCount={catalogEntries.length}
-            openapiUrl={metadata?.api.openapi_url}
-            onClearToken={onClearToken}
-            bookmarkletHelpExpanded={utilityHelp === 'bookmarklet'}
-            iosShortcutHelpExpanded={utilityHelp === 'iosShortcut'}
-            onShowBookmarkletHelp={onShowBookmarkletHelp}
-            onShowIosShortcutHelp={onShowIosShortcutHelp}
-          />
-        </div>
-      </footer>
+      <ProjectLinks openapiUrl={metadata?.api.openapi_url} />
     </div>
   );
 }

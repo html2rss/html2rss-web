@@ -109,7 +109,7 @@ export function selectorsFromDraft(draft: RefineDraft): RefineSelectors {
   return selectors;
 }
 
-function terms(text: string): string[] {
+export function terms(text: string): string[] {
   return [
     ...new Set(
       text

@@ -1,25 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type SpyInstance } from 'vitest';
 import { COPY } from '../journey/copy';
 import {
-  buildCreatedFeedResult,
   loadPreviewItems,
   loadPreviewItemsWithRetry,
-  normalizePreviewItems,
+  normalizeRenderableItems,
   PREVIEW_ERROR_BODY_MAX_CHARS,
   PREVIEW_UNAVAILABLE_MESSAGE,
   resolvePreviewHttpWarningMessage,
 } from '../feeds/feedsService';
-
-const feed = {
-  id: 'feed-1',
-  name: 'Example Feed',
-  url: 'https://example.com/articles',
-  feed_token: 'feed-token-1',
-  public_url: '/api/v1/feeds/feed-token-1',
-  json_public_url: '/api/v1/feeds/feed-token-1.json',
-  created_at: '2024-01-01T00:00:00Z',
-  updated_at: '2024-01-01T00:00:00Z',
-};
 
 describe('previewHydration', () => {
   let fetchMock: SpyInstance;
@@ -33,16 +21,8 @@ describe('previewHydration', () => {
     vi.useRealTimers();
   });
 
-  it('builds an initial created result with nested preview status', () => {
-    expect(buildCreatedFeedResult(feed)).toMatchObject({
-      feed,
-      preview: { status: 'created', items: [], isLoading: false },
-      warnings: [],
-    });
-  });
-
-  it('normalizes json feed items and caps at five', () => {
-    const items = normalizePreviewItems([
+  it('normalizes json feed items and keeps every renderable one', () => {
+    const items = normalizeRenderableItems([
       { title: 'One', content_text: 'A', date_published: '2024-01-01', url: 'https://example.com/1' },
       { title: 'Two', description: 'B', publishedLabel: 'Jan 2' },
       { title: 'Three' },
@@ -53,24 +33,22 @@ describe('previewHydration', () => {
       undefined,
     ]);
 
-    expect(items).toHaveLength(5);
+    expect(items).toHaveLength(6);
     expect(items[0]).toMatchObject({
       title: 'One',
-      excerpt: 'A',
       publishedLabel: '2024-01-01',
       url: 'https://example.com/1',
     });
   });
 
-  it('reports the full feed size beyond the five-item sample', async () => {
+  it('returns every item the feed serves, uncapped', async () => {
     const items = Array.from({ length: 20 }, (_, index) => ({ title: `Item ${index}` }));
     items.push({ title: '' });
     fetchMock.mockResolvedValueOnce(Response.json({ items }));
 
     const result = await loadPreviewItems('/api/v1/feeds/feed-token-1.json');
 
-    expect(result.items).toHaveLength(5);
-    expect(result.totalItems).toBe(20);
+    expect(result.items).toHaveLength(20);
   });
 
   it('marks non-transient preview HTTP failures as non-retryable', async () => {
