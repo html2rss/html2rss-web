@@ -151,6 +151,27 @@ const loadSuggestions = async () => {
 
 const copyButton = () => screen.getByRole('button', { name: COPY.copyFeedUrl });
 const updateButton = () => screen.getByRole('button', { name: COPY.updateFeedUrl });
+const rejectTimeZone = (issues: unknown[]) =>
+  server.use(
+    http.post('/api/v1/refine/preview', async ({ request }) => {
+      const body = (await request.json()) as { channel?: { time_zone?: string } };
+      return body.channel?.time_zone === 'Mars/Olympus'
+        ? HttpResponse.json(
+            { success: false, error: { kind: 'input', message: 'whole report', issues } },
+            { status: 400 }
+          )
+        : HttpResponse.json({ success: true, data: autoPreview });
+    })
+  );
+const sendTimeZone = async () => {
+  renderWorkspace();
+  await screen.findByText('First post');
+  const timeZone = screen.getByLabelText(COPY.refineTimeZoneLabel);
+  fireEvent.input(timeZone, { target: { value: 'Mars/Olympus' } });
+  fireEvent.keyDown(timeZone, { key: 'Enter' });
+  await pastTypingPause();
+  return timeZone;
+};
 
 describe('RefineWorkspace', () => {
   afterEach(() => vi.useRealTimers());
@@ -977,27 +998,6 @@ describe('RefineWorkspace', () => {
     expect(timeZone).not.toHaveAttribute('aria-invalid');
     expect(timeZone.closest('.field-row')).not.toHaveTextContent(rejection);
   });
-  const rejectTimeZone = (issues: unknown[]) =>
-    server.use(
-      http.post('/api/v1/refine/preview', async ({ request }) => {
-        const body = (await request.json()) as { channel?: { time_zone?: string } };
-        return body.channel?.time_zone === 'Mars/Olympus'
-          ? HttpResponse.json(
-              { success: false, error: { kind: 'input', message: 'whole report', issues } },
-              { status: 400 }
-            )
-          : HttpResponse.json({ success: true, data: autoPreview });
-      })
-    );
-  const sendTimeZone = async () => {
-    renderWorkspace();
-    await screen.findByText('First post');
-    const timeZone = screen.getByLabelText(COPY.refineTimeZoneLabel);
-    fireEvent.input(timeZone, { target: { value: 'Mars/Olympus' } });
-    fireEvent.keyDown(timeZone, { key: 'Enter' });
-    await pastTypingPause();
-    return timeZone;
-  };
   it('keeps an issue no field owns page-level, naming only it, beside a field issue', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     stub();
