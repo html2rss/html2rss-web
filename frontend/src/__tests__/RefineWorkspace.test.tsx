@@ -137,6 +137,17 @@ const openPick = () => {
   unfoldPick();
   fireEvent.click(pickSwitch());
 };
+const keepSponsoredName = new RegExp(`^${COPY.refineKeepSponsoredLabel()}`);
+const keepSponsored = () => screen.getByRole('checkbox', { name: keepSponsoredName });
+/**
+Opens "Choose items" so suggestions load, then folds back to the automatic feed.
+*/
+const loadSuggestions = async () => {
+  openPick();
+  await screen.findByLabelText(COPY.refineItemsLabel);
+  fireEvent.click(pickSwitch());
+  await waitFor(() => expect(screen.queryByLabelText(COPY.refineItemsLabel)).not.toBeInTheDocument());
+};
 
 const copyButton = () => screen.getByRole('button', { name: COPY.copyFeedUrl });
 const updateButton = () => screen.getByRole('button', { name: COPY.updateFeedUrl });
@@ -250,21 +261,20 @@ describe('RefineWorkspace', () => {
     expect(previews).toHaveLength(2);
   });
 
-  it('offers keep sponsored only when sponsored items were dropped, and hides it with selectors', async () => {
+  it('offers keep sponsored from the start, counts hidden items once suggestions load, and hides it with selectors', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const previews = stub({ sponsored: 2 });
     renderWorkspace();
     await screen.findByText('First post');
-    // The sponsored count arrives with the suggestions, which wait until the person picks.
-    expect(screen.queryByLabelText(new RegExp(COPY.refineKeepSponsoredLabel))).not.toBeInTheDocument();
-    openPick();
-    await screen.findByLabelText(COPY.refineItemsLabel);
-    fireEvent.click(pickSwitch());
-    await waitFor(() => expect(screen.queryByLabelText(COPY.refineItemsLabel)).not.toBeInTheDocument());
+    // The sponsored count arrives with the suggestions, which wait until the person picks; the option does not.
+    expect(keepSponsored()).not.toBeChecked();
+    expect(keepSponsored()).toHaveAccessibleName(COPY.refineKeepSponsoredLabel());
+    await loadSuggestions();
 
-    const keep = await screen.findByLabelText(new RegExp(COPY.refineKeepSponsoredLabel));
-    expect(screen.getByText(COPY.refineSponsoredHidden(2))).toBeInTheDocument();
-    fireEvent.click(keep);
+    expect(keepSponsored()).toHaveAccessibleName(COPY.refineKeepSponsoredLabel(2));
+    fireEvent.click(keepSponsored());
+    // Kept items are no longer hidden, so the count goes away.
+    expect(keepSponsored()).toHaveAccessibleName(COPY.refineKeepSponsoredLabel());
     await pastTypingPause();
     await waitFor(() =>
       expect(previews.at(-1)).toMatchObject({ auto_source: { cleanup: { keep_sponsored: true } } })
@@ -272,10 +282,32 @@ describe('RefineWorkspace', () => {
 
     fireEvent.click(pickSwitch());
     expect(await screen.findByLabelText(COPY.refineItemsLabel)).toHaveValue('article');
-    expect(screen.queryByLabelText(new RegExp(COPY.refineKeepSponsoredLabel))).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: keepSponsoredName })).not.toBeInTheDocument();
     await pastTypingPause();
     await waitFor(() => expect(previews.at(-1)).toHaveProperty('selectors.items.selector', 'article'));
     expect(previews.at(-1)).not.toHaveProperty('auto_source');
+  });
+
+  it('shows no count when suggestions report nothing hidden', async () => {
+    stub({ sponsored: 0 });
+    renderWorkspace();
+    await screen.findByText('First post');
+    await loadSuggestions();
+
+    expect(keepSponsored()).toHaveAccessibleName(COPY.refineKeepSponsoredLabel());
+  });
+
+  it('sends keep sponsored when ticked before suggestions load', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const previews = stub({ sponsored: 2 });
+    renderWorkspace();
+    await screen.findByText('First post');
+
+    fireEvent.click(keepSponsored());
+    await pastTypingPause();
+    await waitFor(() =>
+      expect(previews.at(-1)).toMatchObject({ auto_source: { cleanup: { keep_sponsored: true } } })
+    );
   });
 
   it('says why when there is nothing to pick, and keeps the automatic feed creatable', async () => {
