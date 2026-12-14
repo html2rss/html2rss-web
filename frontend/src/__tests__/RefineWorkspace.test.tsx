@@ -250,20 +250,21 @@ describe('RefineWorkspace', () => {
     expect(previews).toHaveLength(2);
   });
 
-  it('offers keep sponsored only when sponsored items were dropped, and hides it with selectors', async () => {
+  it('offers keep sponsored from the start, counts hidden items once suggestions load, and hides it with selectors', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const previews = stub({ sponsored: 2 });
     renderWorkspace();
     await screen.findByText('First post');
-    // The sponsored count arrives with the suggestions, which wait until the person picks.
-    expect(screen.queryByLabelText(new RegExp(COPY.refineKeepSponsoredLabel))).not.toBeInTheDocument();
+    // The sponsored count arrives with the suggestions, which wait until the person picks; the option does not.
+    expect(screen.getByLabelText(COPY.refineKeepSponsoredLabel)).not.toBeChecked();
+    expect(screen.queryByText(COPY.refineSponsoredHidden(2))).not.toBeInTheDocument();
     openPick();
     await screen.findByLabelText(COPY.refineItemsLabel);
     fireEvent.click(pickSwitch());
     await waitFor(() => expect(screen.queryByLabelText(COPY.refineItemsLabel)).not.toBeInTheDocument());
 
     const keep = await screen.findByLabelText(new RegExp(COPY.refineKeepSponsoredLabel));
-    expect(screen.getByText(COPY.refineSponsoredHidden(2))).toBeInTheDocument();
+    expect(keep).toHaveAccessibleName(`${COPY.refineKeepSponsoredLabel} ${COPY.refineSponsoredHidden(2)}`);
     fireEvent.click(keep);
     await pastTypingPause();
     await waitFor(() =>

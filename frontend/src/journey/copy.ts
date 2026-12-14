@@ -115,7 +115,7 @@ export const COPY = {
   refineRemoveWord: (word: string) => `Remove ${word}`,
   refineFilterTitle: 'Filter',
   refineKeepSponsoredLabel: 'Keep sponsored items',
-  refineSponsoredHidden: (count: number) => `${count} sponsored ${count === 1 ? 'item' : 'items'} hidden.`,
+  refineSponsoredHidden: (count: number) => `(${count} hidden)`,
   refineReadingTitle: 'Reading the page',
   refineAuto: 'Auto',
   refineAutoLanguage: 'Auto language',
