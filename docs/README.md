@@ -196,7 +196,7 @@ Managed flags and environment keys:
 | Name                              | Env key                           | Type           | Default                                  |
 | --------------------------------- | --------------------------------- | -------------- | ---------------------------------------- |
 | `auto_source_enabled`             | `AUTO_SOURCE_ENABLED`             | boolean        | `true` in development/test, else `false` |
-| `refine_enabled`                  | `REFINE_ENABLED`                  | boolean        | `true` in development/test, else `false` |
+| `customize_enabled`               | `CUSTOMIZE_ENABLED`               | boolean        | `true` in development/test, else `false` |
 | `health_check_token`              | `HEALTH_CHECK_TOKEN`              | string         | `nil`                                    |
 | `build_tag`                       | `BUILD_TAG`                       | string         | `unknown` outside production             |
 | `git_sha`                         | `GIT_SHA`                         | string         | `unknown` outside production             |
@@ -234,7 +234,7 @@ Stdout is one JSON object per line. Operators join app lines to proxy access log
 | `details.cache` | `hit` or `miss` on `feed.render` |
 | `duration_ms` | Whole-millisecond request age at emit time |
 | `request_id` | Correlation id; same value as `X-Request-Id` |
-| `route_group` | `health`, `catalog`, `feed_create`, `refine`, `feed_render`, or `static` |
+| `route_group` | `health`, `catalog`, `feed_create`, `customize`, `feed_render`, or `static` |
 
 ### Sentry DSN separation
 
