@@ -71,6 +71,12 @@ RSpec.describe Html2rss::Web::Flags do
       end
     end
 
+    it 'fails loudly on the retired REFINE_ENABLED instead of ignoring it' do
+      ClimateControl.modify('REFINE_ENABLED' => 'true') do
+        expect { described_class.validate! }.to raise_error(ArgumentError, 'Unknown feature flags: REFINE_ENABLED')
+      end
+    end
+
     it 'lists several unknown keys sorted' do
       ClimateControl.modify('RATE_LIMIT_ZED' => '1', 'RATE_LIMIT_ALPHA' => '1') do
         expect { described_class.validate! }
