@@ -209,11 +209,15 @@ export type CreateFeedData = {
 
 export type CreateFeedErrors = {
     /**
-     * returns 400 when request body exceeds maximum allowed bytes
+     * names the option key core rejected
      */
     400: {
         error: {
             code: string;
+            issues?: Array<{
+                message: string;
+                path: Array<string>;
+            }>;
             kind: string;
             message: string;
             next_action: string;

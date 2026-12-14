@@ -487,6 +487,20 @@ paths:
                     properties:
                       code:
                         type: string
+                      issues:
+                        items:
+                          properties:
+                            message:
+                              type: string
+                            path:
+                              items:
+                                type: string
+                              type: array
+                          required:
+                          - path
+                          - message
+                          type: object
+                        type: array
                       kind:
                         type: string
                       message:
@@ -511,7 +525,7 @@ paths:
                 - success
                 - error
                 type: object
-          description: returns 400 when request body exceeds maximum allowed bytes
+          description: names the option key core rejected
         '401':
           content:
             application/json:

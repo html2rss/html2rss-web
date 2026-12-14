@@ -979,6 +979,14 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         end
       end
 
+      it 'names the option key core rejected', :aggregate_failures do
+        post_with_refine('true', channel: { language: 'xx_invalid' })
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body).dig('error', 'issues'))
+          .to eq([{ 'path' => %w[channel language], 'message' => 'is in invalid format' }])
+      end
+
       it 'rejects auto_source options beside selectors', openapi: false do
         post_with_refine('true', selectors: { items: { selector: 'article' } },
                                  auto_source: { cleanup: { keep_sponsored: true } })
