@@ -1,6 +1,6 @@
 import { COPY } from '../journey/copy';
 import type { RefineFailure, RefineFailureKind, RefineIssue, RefinePreview } from './refineService';
-import { issueField, type RefineDraft, type RefineFieldId } from './refineDraft';
+import { issueField, type ChannelFieldId, type RefineDraft, type RefineFieldId } from './refineDraft';
 
 export const FIELD_LABELS: Record<'items' | RefineFieldId, string> = {
   items: COPY.refineItemsLabel,
@@ -186,7 +186,7 @@ export function compactUrl(url: string): string {
 }
 
 export function groupIssues(issues: readonly RefineIssue[]) {
-  const groups: Partial<Record<'items' | RefineFieldId | 'other', RefineIssue[]>> = {};
+  const groups: Partial<Record<'items' | RefineFieldId | ChannelFieldId | 'other', RefineIssue[]>> = {};
   // eslint-disable-next-line unicorn/prefer-group-by -- Object.groupBy is outside the configured TypeScript lib.
   for (const issue of issues) {
     const place = issueField(issue.path) ?? 'other';

@@ -152,10 +152,18 @@ export function optionsFromDraft(draft: RefineDraft): RefineFeedOptions {
   return options;
 }
 
+export type ChannelFieldId = 'language' | 'timeZone';
+
+const CHANNEL_FIELDS: ReadonlyMap<string, ChannelFieldId> = new Map([
+  ['language', 'language'],
+  ['time_zone', 'timeZone'],
+]);
+
 /**
 Which draft control a gem validation issue belongs to; unplaced issues are shown in the summary.
 */
-export function issueField(path: readonly string[]): 'items' | RefineFieldId | undefined {
+export function issueField(path: readonly string[]): 'items' | RefineFieldId | ChannelFieldId | undefined {
+  if (path[0] === 'channel') return CHANNEL_FIELDS.get(path[1] ?? '');
   const head = path[path.indexOf('selectors') + 1];
   return head === 'items' ? 'items' : REFINE_FIELDS.find((field) => FIELD_WIRE[field].key === head);
 }

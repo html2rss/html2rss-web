@@ -572,6 +572,47 @@ describe('RefineWorkspace', () => {
     expect(screen.queryByText(COPY.previewChecking)).not.toBeInTheDocument();
   });
 
+  it('places a rejected language or time zone on its field instead of a preview failure', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stub();
+    const rejections = new Map([
+      ['qq qq', 'is in invalid format'],
+      ['Mars/Olympus', 'is not a known IANA time zone identifier'],
+    ]);
+    server.use(
+      http.post('/api/v1/refine/preview', async ({ request }) => {
+        const { channel } = (await request.json()) as { channel?: { language?: string; time_zone?: string } };
+        const issues = Object.entries(channel ?? {})
+          .filter(([, value]) => value && rejections.has(value))
+          .map(([key, value = '']) => ({ path: `channel.${key}`, message: rejections.get(value) }));
+        return issues.length > 0
+          ? HttpResponse.json(
+              { success: false, error: { kind: 'input', code: 'BAD_REQUEST', message: 'flat', issues } },
+              { status: 400 }
+            )
+          : HttpResponse.json({ success: true, data: autoPreview });
+      })
+    );
+    renderWorkspace();
+    await screen.findByText('First post');
+
+    for (const [label, value] of [
+      [COPY.refineLanguageLabel, 'qq qq'],
+      [COPY.refineTimeZoneLabel, 'Mars/Olympus'],
+    ]) {
+      const field = screen.getByLabelText(label);
+      fireEvent.input(field, { target: { value } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+      await pastTypingPause();
+      const message = await screen.findByText(rejections.get(value) ?? '');
+      expect(field).toHaveAttribute('aria-invalid', 'true');
+      expect(field.getAttribute('aria-describedby')).toContain(message.parentElement?.id);
+    }
+    expect(screen.queryByText('flat')).not.toBeInTheDocument();
+    expect(screen.getByText(COPY.refinePreviewWaitsForFix)).toBeInTheDocument();
+    expect(createButton()).toBeDisabled();
+  });
+
   it('shows a plain next step instead of schema codes when nothing matches', async () => {
     stub({ preview: { ...autoPreview, item_count: 0, sample_items: [], failure_kind: 'min_items' } });
     renderWorkspace();

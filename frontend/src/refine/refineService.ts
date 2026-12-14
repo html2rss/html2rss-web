@@ -78,7 +78,14 @@ export type RefineFailure =
   | { readonly kind: 'offline' }
   | { readonly kind: 'timeout' }
   | { readonly kind: 'server'; readonly status: number }
-  | { readonly kind: 'message'; readonly message: string };
+  | {
+      readonly kind: 'message';
+      readonly message: string;
+      /**
+      Core's per-field issues, when the server placed the rejection on config paths.
+      */
+      readonly issues?: readonly RefineIssue[];
+    };
 
 interface ThrownFailure {
   name?: string;
@@ -90,6 +97,7 @@ interface ThrownFailure {
   The server's own sentence, absent when the body was not an API envelope (for example a proxy error page).
   */
   wireMessage?: string;
+  issues?: readonly RefineIssue[];
 }
 
 const DEFAULT_RETRY_AFTER_SECONDS = 30;
@@ -102,12 +110,15 @@ const REQUEST_TIMEOUT_MS = 90_000;
 Only a request that got no response is "offline"; any HTTP answer is described by its message or status.
 */
 export function classifyFailure(error: unknown): RefineFailure {
-  const { name, kind, nextAction, status, retryAfter, wireMessage } = (error ?? {}) as ThrownFailure;
+  const { name, kind, nextAction, status, retryAfter, wireMessage, issues } = (error ?? {}) as ThrownFailure;
   if (name === 'TimeoutError') return { kind: 'timeout' };
   if (kind === 'auth' || nextAction === 'enter_token') return { kind: 'auth' };
   if (status === 429) return { kind: 'rate_limited', retryAfter: retryAfter ?? DEFAULT_RETRY_AFTER_SECONDS };
   if (status === undefined) return { kind: 'offline' };
-  return wireMessage ? { kind: 'message', message: wireMessage } : { kind: 'server', status };
+  if (!wireMessage) return { kind: 'server', status };
+  return issues?.length
+    ? { kind: 'message', message: wireMessage, issues }
+    : { kind: 'message', message: wireMessage };
 }
 
 export async function suggestSelectors(url: string, token: string, signal?: AbortSignal) {
@@ -142,6 +153,25 @@ export async function listStrategies(signal?: AbortSignal): Promise<string[]> {
   return (payload?.data?.strategies ?? []).map((strategy) => strategy.id);
 }
 
+interface ErrorPayload {
+  data?: unknown;
+  error?: { message?: unknown; issues?: unknown };
+}
+
+/**
+The error envelope's `issues` carry dotted config paths; the UI places them like validation report paths.
+*/
+function wireIssues(raw: unknown): RefineIssue[] {
+  return Array.isArray(raw)
+    ? raw
+        .filter(
+          (issue: { path?: unknown; message?: unknown }): issue is { path: string; message: string } =>
+            typeof issue?.path === 'string' && typeof issue.message === 'string'
+        )
+        .map(({ path, message }) => ({ path: path.split('.'), message }))
+    : [];
+}
+
 async function post(path: string, body: object, token: string, signal?: AbortSignal): Promise<unknown> {
   // One controller carries both the caller's abort and the timeout, so either cancels the request.
   const controller = new AbortController();
@@ -152,7 +182,7 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
     REQUEST_TIMEOUT_MS
   );
   let response: Response;
-  let payload: { data?: unknown; error?: { message?: unknown } } | undefined;
+  let payload: ErrorPayload | undefined;
   try {
     response = await fetch(resolveApiUrl(`refine/${path}`), {
       method: 'POST',
@@ -160,7 +190,7 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-    payload = await readJsonResponse<{ data?: unknown; error?: { message?: unknown } }>(response);
+    payload = await readJsonResponse<ErrorPayload>(response);
   } catch (error) {
     throw controller.signal.reason instanceof DOMException && controller.signal.reason.name === 'TimeoutError'
       ? controller.signal.reason
@@ -175,10 +205,12 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
     const header = response.headers.get('Retry-After');
     const retryAfter = header ? Number(header) : NaN;
     const wireMessage = typeof payload?.error?.message === 'string' ? payload.error.message : undefined;
+    const issues = wireIssues(payload?.error?.issues);
     throw {
       ...error,
       ...(Number.isFinite(retryAfter) && { retryAfter }),
       ...(wireMessage && { wireMessage }),
+      ...(issues.length > 0 && { issues }),
     };
   }
 

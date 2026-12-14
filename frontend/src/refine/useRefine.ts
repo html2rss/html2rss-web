@@ -13,6 +13,7 @@ import {
 } from './refineService';
 import {
   emptyDraft,
+  issueField,
   optionsFromDraft,
   isUsingSelectors,
   type RefineDraft,
@@ -157,7 +158,17 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
         setPreview({ status: 'ready', preview: result });
         setPreviewed({ key, options });
       } catch (error) {
-        if (!signal.aborted) fail(error, (failure) => setPreview({ status: 'failed', failure }));
+        if (signal.aborted) return;
+        fail(error, (failure) => {
+          // Rejected options the server placed on their controls wait for a fix there, like selector issues.
+          const placed = failure.kind === 'message' ? (failure.issues ?? []) : [];
+          if (placed.length > 0 && placed.every((issue) => issueField(issue.path))) {
+            setIssues(placed);
+            setPreview({ status: 'invalid' });
+            return;
+          }
+          setPreview({ status: 'failed', failure });
+        });
       }
     };
     // The first attempt runs at once; every later one waits for a typing pause.

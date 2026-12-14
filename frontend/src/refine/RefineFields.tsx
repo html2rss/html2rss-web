@@ -357,10 +357,11 @@ interface ComboFieldProperties {
   */
   options: readonly ComboOption[];
   /**
-  Canonical casing for typed text that matches no option; core judges the value, and a rejection stays the
-  preview's error (the preview API reports it without a field path).
+  Canonical casing for typed text that matches no option; core judges the value, and the preview API places a
+  rejection on its field path, shown here through `problems`.
   */
   canonical: (text: string) => string;
+  problems: readonly string[];
   onChange: (value: string) => void;
 }
 
@@ -371,7 +372,16 @@ const matches = (option: ComboOption, query: string) =>
 Editable combobox with a filtered listbox (WAI-ARIA APG, list autocomplete). Typing filters; the draft changes
 only on a pick or Enter, or on leaving the field with an exact match, so half-typed text never reaches the preview.
 */
-export function ComboField({ id, label, value, hint, options, canonical, onChange }: ComboFieldProperties) {
+export function ComboField({
+  id,
+  label,
+  value,
+  hint,
+  options,
+  canonical,
+  problems,
+  onChange,
+}: ComboFieldProperties) {
   const [query, setQuery] = useState<string>();
   const [isOpen, setIsOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -436,7 +446,7 @@ export function ComboField({ id, label, value, hint, options, canonical, onChang
   };
 
   return (
-    <FieldRow id={id} label={label} hint={shownHint} isHintReserved isHintPinned={isUnsent}>
+    <FieldRow id={id} label={label} hint={shownHint} isHintReserved isHintPinned={isUnsent} errors={problems}>
       <div class="combo-field">
         <input
           id={id}
@@ -451,7 +461,8 @@ export function ComboField({ id, label, value, hint, options, canonical, onChang
           aria-expanded={isOpen}
           aria-controls={listId}
           aria-activedescendant={isOpen && active >= 0 ? `${id}-option-${active}` : undefined}
-          aria-describedby={describedBy(id, shownHint, [])}
+          aria-invalid={problems.length > 0 || undefined}
+          aria-describedby={describedBy(id, shownHint, problems)}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
             setIsUnsent(false);

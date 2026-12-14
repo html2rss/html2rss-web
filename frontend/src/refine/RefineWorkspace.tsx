@@ -441,6 +441,7 @@ export function RefineWorkspace({
               hint={COPY.refineLanguageHint}
               options={languages}
               canonical={canonicalLanguage}
+              problems={problems('language')}
               onChange={(language) => setDraft({ ...draft, language })}
             />
             <ComboField
@@ -450,6 +451,7 @@ export function RefineWorkspace({
               hint={COPY.refineTimeZoneHint}
               options={timeZones}
               canonical={canonicalTimeZone}
+              problems={problems('timeZone')}
               onChange={(timeZone) => setDraft({ ...draft, timeZone })}
             />
           </div>
