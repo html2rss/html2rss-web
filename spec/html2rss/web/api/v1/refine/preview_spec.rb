@@ -111,7 +111,7 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
 
   it 'rejects schema-invalid selectors before fetching', :aggregate_failures do
     expect { described_class.call(refine_request({ url:, selectors: { items: { selector: '' } } })) }
-      .to raise_error(Html2rss::Web::SelectorsDocument::SchemaInvalid)
+      .to raise_error(Html2rss::Web::SchemaInvalidError)
     expect(Html2rss).not_to have_received(:test)
   end
 

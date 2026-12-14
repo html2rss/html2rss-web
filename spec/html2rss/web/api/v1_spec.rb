@@ -979,6 +979,15 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         end
       end
 
+      it 'names the option key core rejected', :aggregate_failures,
+         openapi_description: 'rejects an invalid body; `issues` names each config key core rejected' do
+        post_with_refine('true', channel: { language: 'xx_invalid' })
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body).dig('error', 'issues'))
+          .to eq([{ 'path' => %w[channel language], 'message' => 'is in invalid format' }])
+      end
+
       it 'rejects auto_source options beside selectors', openapi: false do
         post_with_refine('true', selectors: { items: { selector: 'article' } },
                                  auto_source: { cleanup: { keep_sponsored: true } })
@@ -1043,7 +1052,8 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.headers['Retry-After']).not_to be_nil
     end
 
-    it 'returns 400 when request body exceeds maximum allowed bytes', :aggregate_failures do
+    it 'returns 400 when request body exceeds maximum allowed bytes', :aggregate_failures,
+       openapi_description: 'rejects an invalid body; `issues` names each config key core rejected' do
       header 'Authorization', "Bearer #{admin_token}"
       header 'Content-Type', 'application/json'
 

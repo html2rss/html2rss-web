@@ -97,11 +97,11 @@ module Html2rss
 
         # @param options [Hash{Symbol=>Object}]
         # @return [void]
-        # @raise [Html2rss::Web::BadRequestError] when the gem schema rejects the options
+        # @raise [Html2rss::Web::SchemaInvalidError] when the gem schema rejects the options
         def validate!(options)
           report = Config.validate({ auto_source: {}, **options,
                                      channel: { **options[:channel], url: VALIDATION_CHANNEL_URL } })
-          raise BadRequestError, report unless report.success?
+          raise SchemaInvalidError, report unless report.success?
         end
       end
     end

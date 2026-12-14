@@ -151,6 +151,27 @@ const loadSuggestions = async () => {
 
 const copyButton = () => screen.getByRole('button', { name: COPY.copyFeedUrl });
 const updateButton = () => screen.getByRole('button', { name: COPY.updateFeedUrl });
+const rejectTimeZone = (issues: unknown[]) =>
+  server.use(
+    http.post('/api/v1/refine/preview', async ({ request }) => {
+      const body = (await request.json()) as { channel?: { time_zone?: string } };
+      return body.channel?.time_zone === 'Mars/Olympus'
+        ? HttpResponse.json(
+            { success: false, error: { kind: 'input', message: 'whole report', issues } },
+            { status: 400 }
+          )
+        : HttpResponse.json({ success: true, data: autoPreview });
+    })
+  );
+const sendTimeZone = async () => {
+  renderWorkspace();
+  await screen.findByText('First post');
+  const timeZone = screen.getByLabelText(COPY.refineTimeZoneLabel);
+  fireEvent.input(timeZone, { target: { value: 'Mars/Olympus' } });
+  fireEvent.keyDown(timeZone, { key: 'Enter' });
+  await pastTypingPause();
+  return timeZone;
+};
 
 describe('RefineWorkspace', () => {
   afterEach(() => vi.useRealTimers());
@@ -937,5 +958,73 @@ describe('RefineWorkspace', () => {
     expect(language.closest('.field-row')).not.toHaveTextContent(rejection);
     expect(language).not.toHaveAttribute('aria-invalid');
     expect(screen.getByLabelText(COPY.refineTimeZoneLabel)).not.toHaveAttribute('aria-invalid');
+  });
+  it('shows a rejected time zone on its own field and clears it when the value changes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stub();
+    const rejection = 'is not a known IANA time zone identifier';
+    server.use(
+      http.post('/api/v1/refine/preview', async ({ request }) => {
+        const body = (await request.json()) as { channel?: { time_zone?: string } };
+        return body.channel?.time_zone === 'Mars/Olympus'
+          ? HttpResponse.json(
+              {
+                success: false,
+                error: {
+                  kind: 'input',
+                  message: `channel.time_zone [invalid_value] ${rejection}`,
+                  issues: [{ path: ['channel', 'time_zone'], message: rejection }],
+                },
+              },
+              { status: 400 }
+            )
+          : HttpResponse.json({ success: true, data: autoPreview });
+      })
+    );
+    renderWorkspace();
+    await screen.findByText('First post');
+
+    const timeZone = screen.getByLabelText(COPY.refineTimeZoneLabel);
+    fireEvent.input(timeZone, { target: { value: 'Mars/Olympus' } });
+    fireEvent.keyDown(timeZone, { key: 'Enter' });
+    await pastTypingPause();
+    await waitFor(() => expect(timeZone).toHaveAttribute('aria-invalid', 'true'));
+    expect(timeZone.closest('.field-row')).toHaveTextContent(rejection);
+    expect(screen.getByLabelText(COPY.refineLanguageLabel)).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(COPY.refinePreviewFailed)).not.toBeInTheDocument();
+
+    fireEvent.input(timeZone, { target: { value: 'Europe/Berlin' } });
+    fireEvent.keyDown(timeZone, { key: 'Enter' });
+    expect(timeZone).not.toHaveAttribute('aria-invalid');
+    expect(timeZone.closest('.field-row')).not.toHaveTextContent(rejection);
+  });
+  it('keeps an issue no field owns page-level, naming only it, beside a field issue', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stub();
+    rejectTimeZone([
+      { path: ['channel', 'time_zone'], message: 'is not a known IANA time zone identifier' },
+      { path: ['filters', 'exclude'], message: 'must be an array' },
+    ]);
+    const timeZone = await sendTimeZone();
+
+    expect(await screen.findByText('filters.exclude must be an array')).toBeInTheDocument();
+    expect(timeZone).toHaveAttribute('aria-invalid', 'true');
+    expect(timeZone.closest('.field-row')).toHaveTextContent('is not a known IANA time zone identifier');
+    expect(screen.queryByText('whole report')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(COPY.refineLanguageLabel)).not.toHaveAttribute('aria-invalid');
+  });
+  it('drops malformed issues instead of leaving the preview loading', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stub();
+    rejectTimeZone([
+      { path: 'channel.time_zone', message: 'flat path' },
+      { path: ['channel', 'time_zone'] },
+      null,
+    ]);
+    const timeZone = await sendTimeZone();
+
+    expect(await screen.findByText('whole report')).toBeInTheDocument();
+    expect(timeZone).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(COPY.previewChecking)).not.toBeInTheDocument();
   });
 });

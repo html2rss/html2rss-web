@@ -1,6 +1,12 @@
 import { COPY } from '../journey/copy';
 import type { RefineFailure, RefineFailureKind, RefineIssue, RefinePreview } from './refineService';
-import { issueField, type RefineDraft, type RefineFieldId } from './refineDraft';
+import {
+  channelIssueField,
+  issueField,
+  type ChannelFieldId,
+  type RefineDraft,
+  type RefineFieldId,
+} from './refineDraft';
 
 export const FIELD_LABELS: Record<'items' | RefineFieldId, string> = {
   items: COPY.refineItemsLabel,
@@ -183,6 +189,20 @@ export function compactUrl(url: string): string {
   } catch {
     return url;
   }
+}
+
+/**
+Core's messages for a rejected preview, by channel control. `other` holds every issue no control owns, prefixed
+with its key path because it is shown away from any field.
+*/
+export function groupChannelIssues(issues: readonly RefineIssue[]) {
+  const groups: Partial<Record<ChannelFieldId | 'other', string[]>> = {};
+  for (const { path, message } of issues) {
+    const field = channelIssueField(path);
+    if (field) (groups[field] ??= []).push(message);
+    else (groups.other ??= []).push(path.length > 0 ? `${path.join('.')} ${message}` : message);
+  }
+  return groups;
 }
 
 export function groupIssues(issues: readonly RefineIssue[]) {

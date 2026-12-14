@@ -57,6 +57,7 @@ module Html2rss
         def render_api_error(response, decision)
           response['Content-Type'] = 'application/json'
           payload = decision.to_h.slice(:code, :message, :kind, :retryable, :next_action, :retry_action)
+          payload[:issues] = decision.issues if decision.issues
           JSON.generate({ success: false, error: payload })
         end
       end
