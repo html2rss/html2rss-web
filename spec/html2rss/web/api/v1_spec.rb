@@ -979,12 +979,12 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         end
       end
 
-      it 'places a rejected channel option on its config path', :aggregate_failures, openapi: false do
+      it 'places a rejected channel option on its config path', :aggregate_failures do
         post_with_refine('true', channel: { language: 'German' })
 
         expect(last_response.status).to eq(400)
         expect(JSON.parse(last_response.body).dig('error', 'issues'))
-          .to eq([{ 'path' => 'channel.language', 'message' => 'is in invalid format' }])
+          .to eq([{ 'path' => %w[channel language], 'message' => 'is in invalid format' }])
       end
 
       it 'rejects auto_source options beside selectors', openapi: false do

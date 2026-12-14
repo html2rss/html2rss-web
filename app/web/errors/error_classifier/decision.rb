@@ -14,7 +14,7 @@ module Html2rss
         # @param code [String]
         # @param message [String]
         # @param attrs [Hash{Symbol=>Object}] +cacheable+ (default +false+), kind, retryable, next_action,
-        #   retry_action, +issues+ (per-field input issues with +path+ and +message+; default nil)
+        #   retry_action, +issues+ (per-field input issues with +path+ keys and +message+; default nil)
         # @return [Decision]
         def self.of(status, code, message, attrs = {})
           new(status:, code:, message:, cacheable: false, issues: nil, **attrs)

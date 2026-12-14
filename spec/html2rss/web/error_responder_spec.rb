@@ -86,7 +86,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
                              target: Html2rss::Web::RequestTarget::API)
 
       expect(JSON.parse(body).dig('error', 'issues'))
-        .to eq([{ 'path' => 'channel.time_zone', 'message' => 'is not a known IANA time zone identifier' }])
+        .to eq([{ 'path' => %w[channel time_zone], 'message' => 'is not a known IANA time zone identifier' }])
     end
 
     it 'captures a non-http internal error in Sentry' do

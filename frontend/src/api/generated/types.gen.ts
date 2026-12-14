@@ -209,11 +209,15 @@ export type CreateFeedData = {
 
 export type CreateFeedErrors = {
     /**
-     * returns 400 when request body exceeds maximum allowed bytes
+     * places a rejected channel option on its config path
      */
     400: {
         error: {
             code: string;
+            issues?: Array<{
+                message: string;
+                path: Array<string>;
+            }>;
             kind: string;
             message: string;
             next_action: string;
@@ -553,7 +557,7 @@ export type PreviewRefineFeedErrors = {
             code: string;
             issues?: Array<{
                 message: string;
-                path: string;
+                path: Array<string>;
             }>;
             kind: string;
             message: string;

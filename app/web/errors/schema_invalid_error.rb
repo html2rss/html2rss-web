@@ -15,8 +15,8 @@ module Html2rss
         super
       end
 
-      # @return [Array<Hash{Symbol=>String}>] each issue's dotted config path and core's message
-      def issues = report.issues.map { { path: it.path.join('.'), message: it.message } }
+      # @return [Array<Hash{Symbol=>Object}>] each issue's config path (key array) and core's message
+      def issues = report.issues.map { it.to_h.slice(:path, :message) }.freeze
     end
   end
 end

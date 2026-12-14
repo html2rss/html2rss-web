@@ -130,7 +130,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
 
         expect(last_response.status).to eq(400)
         expect(JSON.parse(last_response.body).dig('error', 'issues'))
-          .to contain_exactly(a_hash_including('path' => "channel.#{key}", 'message' => a_string_matching(/\S/)))
+          .to contain_exactly(a_hash_including('path' => ['channel', key.to_s], 'message' => a_string_matching(/\S/)))
       end
     end
 

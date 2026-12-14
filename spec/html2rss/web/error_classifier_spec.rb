@@ -250,7 +250,8 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       decision = described_class.classify(Html2rss::Web::SchemaInvalidError.new(report))
 
       expect(decision).to have_attributes(status: 400, code: 'BAD_REQUEST', message: report.to_s, kind: 'input')
-      expect(decision.issues).to eq([{ path: 'channel.language', message: 'is in invalid format' }])
+      expect(decision.issues).to eq([{ path: %i[channel language], message: 'is in invalid format' }])
+      expect(decision.issues).to be_frozen
     end
 
     it 'leaves issues off other input decisions' do
