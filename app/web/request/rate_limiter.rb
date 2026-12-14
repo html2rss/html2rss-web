@@ -13,8 +13,8 @@ module Html2rss
       # Routes that fetch a live page cost more than a static read.
       LIVE_FETCH_COSTS = {
         'POST /api/v1/feeds' => 5,
-        'POST /api/v1/refine/preview' => 5,
-        'POST /api/v1/refine/suggest_selectors' => 5
+        'POST /api/v1/feeds/preview' => 5,
+        'POST /api/v1/feeds/suggestions' => 5
       }.freeze
       private_constant :LIVE_FETCH_COSTS
 

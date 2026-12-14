@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Html2rss::Web::Api::V1::Refine::PageCache do
+RSpec.describe Html2rss::Web::Api::V1::Customize::PageCache do
   let(:response) { Html2rss::RequestService::Response.new(body: '<html></html>', url: 'https://example.com/', status: 200) }
   let(:ctx) do
     instance_double(

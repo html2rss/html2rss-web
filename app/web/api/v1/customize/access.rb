@@ -4,21 +4,21 @@ module Html2rss
   module Web
     module Api
       module V1
-        module Refine
+        module Customize
           ##
-          # Authentication and feature gating shared by refine endpoints.
+          # Authentication and feature gating shared by customize endpoints.
           module Access
             class << self
               ##
               # Authenticates before checking flags so anonymous callers cannot discover
-              # disabled refine capabilities.
+              # disabled customize capabilities.
               #
               # @param request [Rack::Request]
               # @return [Hash] authenticated account
               # @raise [Html2rss::Web::UnauthorizedError, Html2rss::Web::ForbiddenError]
               def ensure_allowed!(request)
                 account = Auth.authenticate(request) or raise UnauthorizedError
-                raise ForbiddenError, 'Refine is disabled' unless Flags.refine_enabled?
+                raise ForbiddenError, 'Customize is disabled' unless Flags.customize_enabled?
 
                 account
               end

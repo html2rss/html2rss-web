@@ -5,7 +5,7 @@ module Html2rss
     module Api
       module V1
         ##
-        # Client-supplied page URL admission shared by create and refine requests: normalizes a bare
+        # Client-supplied page URL admission shared by create and customize requests: normalizes a bare
         # hostname or protocol-relative URL, canonicalizes it, and checks the account allow-list.
         module PageUrl
           HOSTNAME_INPUT_REGEXP = %r{

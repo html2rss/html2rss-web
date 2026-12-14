@@ -5,12 +5,12 @@ require 'spec_helper'
 RSpec.describe Html2rss::Web::FeedToken do
   describe Html2rss::Web::FeedToken::Signer do
     describe '.create' do
-      it 'versions refine claims and leaves plain tokens unversioned', :aggregate_failures do
+      it 'versions customize claims and leaves plain tokens unversioned', :aggregate_failures do
         create = ->(**claims) { described_class.create(username: 'a', url: 'https://example.com', secret_key: 's', **claims) }
 
-        expect(create.call(selectors: { items: { selector: 'a' } }).refine_version).to eq(1)
-        expect(create.call(options: { channel: { language: 'de' } }).refine_version).to eq(1)
-        expect(create.call.refine_version).to be_nil
+        expect(create.call(selectors: { items: { selector: 'a' } }).customize_version).to eq(1)
+        expect(create.call(options: { channel: { language: 'de' } }).customize_version).to eq(1)
+        expect(create.call.customize_version).to be_nil
       end
 
       it 'creates a valid feed token' do
@@ -319,9 +319,9 @@ RSpec.describe Html2rss::Web::FeedToken do
       it 'round-trips a worst-case token with a maximum URL, selectors and options' do
         url = "https://example.com/#{"\u0001" * (Html2rss::Web::UrlValidator::MAX_URL_LENGTH - 20)}"
         selectors = { items: { selector: 'a' * (Html2rss::Web::SelectorsDocument::MAX_BYTES - 30) } }
-        options = { channel: { time_zone: 'b' * (Html2rss::Web::RefineOptionsDocument::MAX_BYTES - 30) } }
+        options = { channel: { time_zone: 'b' * (Html2rss::Web::CustomizeOptionsDocument::MAX_BYTES - 30) } }
         long = Html2rss::Web::FeedToken.new(username: 'a' * 100, url:, expires_at: 4_000_000_000, signature: 'f' * 64,
-                                            strategy: 's' * 50, selectors:, options:, refine_version: 1)
+                                            strategy: 's' * 50, selectors:, options:, customize_version: 1)
 
         expect(described_class.decode(described_class.encode(long))).to eq(long)
       end
@@ -435,7 +435,7 @@ RSpec.describe Html2rss::Web::FeedToken do
     end
   end
 
-  describe 'signed refine options' do
+  describe 'signed customize options' do
     let(:options) { { filters: { exclude: [{ field: 'title', contains: 'Ad' }] }, channel: { language: 'de' } } }
     let(:secret) { 'test-secret' }
 
@@ -470,12 +470,12 @@ RSpec.describe Html2rss::Web::FeedToken do
       expect(wire(token_with(nil))['p'].keys).not_to include('o', 'v')
     end
 
-    it 'mints and signs the refine schema version with the claims', :aggregate_failures do
+    it 'mints and signs the customize schema version with the claims', :aggregate_failures do
       token = token_with(options)
 
-      expect(wire(token)['p']['v']).to eq(Html2rss::Web::RefineSchema::VERSION)
-      expect(Html2rss::Web::FeedToken::Signer.valid_signature?(token.with(refine_version: 2), secret)).to be(false)
-      expect(Html2rss::Web::FeedToken::Signer.valid_signature?(token.with(refine_version: nil), secret)).to be(false)
+      expect(wire(token)['p']['v']).to eq(Html2rss::Web::CustomizeSchema::VERSION)
+      expect(Html2rss::Web::FeedToken::Signer.valid_signature?(token.with(customize_version: 2), secret)).to be(false)
+      expect(Html2rss::Web::FeedToken::Signer.valid_signature?(token.with(customize_version: nil), secret)).to be(false)
     end
 
     it 'rejects a non-integer v payload' do

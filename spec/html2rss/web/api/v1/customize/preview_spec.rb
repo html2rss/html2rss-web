@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
+RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
   let(:account) { { username: 'alice', allowed_urls: ['*'] } }
   let(:url) { 'https://example.com/a' }
   let(:selectors) { { items: { selector: 'article' } } }
@@ -21,26 +21,26 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
   end
 
   before do
-    allow(Html2rss::Web::Api::V1::Refine::Access).to receive(:ensure_live_fetch_allowed!).and_return(account)
+    allow(Html2rss::Web::Api::V1::Customize::Access).to receive(:ensure_live_fetch_allowed!).and_return(account)
     allow(Html2rss).to receive(:test).and_return(result)
   end
 
   it 'runs live access checks for the account' do
-    described_class.call(refine_request({ url: }))
+    described_class.call(customize_request({ url: }))
 
-    expect(Html2rss::Web::Api::V1::Refine::Access).to have_received(:ensure_live_fetch_allowed!)
+    expect(Html2rss::Web::Api::V1::Customize::Access).to have_received(:ensure_live_fetch_allowed!)
       .with(instance_of(Rack::Request))
   end
 
-  it 'fetches the page inside the refine page cache scope' do
-    allow(Html2rss::Web::Api::V1::Refine::PageCache).to receive(:within).and_call_original
-    described_class.call(refine_request({ url: }))
+  it 'fetches the page inside the customize page cache scope' do
+    allow(Html2rss::Web::Api::V1::Customize::PageCache).to receive(:within).and_call_original
+    described_class.call(customize_request({ url: }))
 
-    expect(Html2rss::Web::Api::V1::Refine::PageCache).to have_received(:within)
+    expect(Html2rss::Web::Api::V1::Customize::PageCache).to have_received(:within)
   end
 
   it 'sets the JSON content type' do
-    request = refine_request({ url: })
+    request = customize_request({ url: })
     described_class.call(request)
 
     expect(request.response['Content-Type']).to eq('application/json')
@@ -49,11 +49,11 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
   it 'symbolizes a string failure kind' do
     allow(result).to receive(:failure_kind).and_return('blocked')
 
-    expect(described_class.call(refine_request({ url: }))[:data][:failure_kind]).to eq(:blocked)
+    expect(described_class.call(customize_request({ url: }))[:data][:failure_kind]).to eq(:blocked)
   end
 
   it 'fetches with the strategy the person pinned', :aggregate_failures do
-    described_class.call(refine_request({ url:, selectors:, strategy: 'botasaurus' }))
+    described_class.call(customize_request({ url:, selectors:, strategy: 'botasaurus' }))
 
     expect(Html2rss).to have_received(:test) do |config, **|
       expect(config[:strategy]).to eq(:botasaurus)
@@ -61,23 +61,23 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
   end
 
   it 'rejects a registered strategy GET /strategies does not publish' do
-    expect { described_class.call(refine_request({ url:, selectors:, strategy: 'faraday' })) }
+    expect { described_class.call(customize_request({ url:, selectors:, strategy: 'faraday' })) }
       .to raise_error(Html2rss::Web::BadRequestError, 'Unsupported strategy')
   end
 
   it 'rejects an unknown strategy' do
-    expect { described_class.call(refine_request({ url:, selectors:, strategy: 'nope' })) }
+    expect { described_class.call(customize_request({ url:, selectors:, strategy: 'nope' })) }
       .to raise_error(Html2rss::Web::BadRequestError)
   end
 
   it 'asks core for up to SAMPLE_LIMIT items' do
-    described_class.call(refine_request({ url:, selectors: }))
+    described_class.call(customize_request({ url:, selectors: }))
 
     expect(Html2rss).to have_received(:test).with(anything, min_items: 1, sample_limit: described_class::SAMPLE_LIMIT)
   end
 
   it 'selects result fields without the RSS document', :aggregate_failures do
-    data = described_class.call(refine_request({ url:, selectors: }))[:data]
+    data = described_class.call(customize_request({ url:, selectors: }))[:data]
 
     expect(data).to eq(
       item_count: 2, sample_items: [{ title: 'A', url: 'https://example.com/a', published_at: nil }],
@@ -91,33 +91,33 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
                                                              failure_kind: nil, validation_issues: nil, dom_outline: [])
     allow(Html2rss).to receive(:test).and_return(bare)
 
-    expect(described_class.call(refine_request({ url: }))[:data])
+    expect(described_class.call(customize_request({ url: }))[:data])
       .to eq(item_count: 0, sample_items: [], quality_report: nil, failure_kind: nil, validation_issues: nil,
              failure: nil, dom_outline: [])
   end
 
   it 'expands config through GeneratorInput with the signed-selectors shape', :aggregate_failures do
-    described_class.call(refine_request({ url:, selectors: }))
+    described_class.call(customize_request({ url:, selectors: }))
 
     expect(Html2rss).to have_received(:test).with(hash_including(channel: { url: }, selectors:), min_items: 1,
                                                                                                  sample_limit: 100)
   end
 
   it 'keeps auto_source when no selectors are sent' do
-    described_class.call(refine_request({ url: }))
+    described_class.call(customize_request({ url: }))
 
     expect(Html2rss).to have_received(:test).with(hash_including(auto_source: {}), min_items: 1, sample_limit: 100)
   end
 
   it 'rejects schema-invalid selectors before fetching', :aggregate_failures do
-    expect { described_class.call(refine_request({ url:, selectors: { items: { selector: '' } } })) }
+    expect { described_class.call(customize_request({ url:, selectors: { items: { selector: '' } } })) }
       .to raise_error(Html2rss::Web::SchemaInvalidError)
     expect(Html2rss).not_to have_received(:test)
   end
 
   it 'expands top-level options like feed creation does' do
     exclude = [{ field: 'title', contains: 'Ad' }]
-    described_class.call(refine_request({ url:, selectors:, filters: { exclude: }, channel: { language: 'de' } }))
+    described_class.call(customize_request({ url:, selectors:, filters: { exclude: }, channel: { language: 'de' } }))
 
     expect(Html2rss).to have_received(:test)
       .with(hash_including(selectors:, filters: { exclude: }, channel: { language: 'de', url: }), min_items: 1,
@@ -125,7 +125,7 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
   end
 
   it 'rejects auto_source options beside selectors before fetching', :aggregate_failures do
-    expect { described_class.call(refine_request({ url:, selectors:, auto_source: { cleanup: {} } })) }
+    expect { described_class.call(customize_request({ url:, selectors:, auto_source: { cleanup: {} } })) }
       .to raise_error(Html2rss::Web::BadRequestError, 'auto_source options require automatic extraction')
     expect(Html2rss).not_to have_received(:test)
   end
@@ -134,13 +134,13 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
     timed_out = Html2rss::RequestService::RequestTimedOut.new('slow')
     allow(result).to receive(:error).and_return(timed_out)
 
-    expect { described_class.call(refine_request({ url: })) }.to raise_error(timed_out)
+    expect { described_class.call(customize_request({ url: })) }.to raise_error(timed_out)
   end
 
   it 'explains an empty extraction in the classifier words, with the page outline', :aggregate_failures do
     outline = [{ selector: 'div.card', count: 12, sample: 'Story' }]
     allow(result).to receive_messages(error: Html2rss::NoItemsError.new('none'), dom_outline: outline)
-    data = described_class.call(refine_request({ url: }))[:data]
+    data = described_class.call(customize_request({ url: }))[:data]
 
     expect(data[:failure]).to eq(kind: 'empty', code: 'EXTRACTION_EMPTY',
                                  message: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message)
@@ -148,7 +148,7 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Preview do
   end
 
   it 'requires a URL' do
-    expect { described_class.call(refine_request({ selectors: })) }
+    expect { described_class.call(customize_request({ selectors: })) }
       .to raise_error(Html2rss::Web::BadRequestError, 'URL parameter is required')
   end
 end

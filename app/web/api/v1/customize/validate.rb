@@ -4,7 +4,7 @@ module Html2rss
   module Web
     module Api
       module V1
-        module Refine
+        module Customize
           ##
           # Server-authoritative selectors check: the gem validation report plus exportable YAML.
           module Validate

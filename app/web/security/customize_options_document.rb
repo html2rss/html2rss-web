@@ -5,12 +5,12 @@ require 'json'
 module Html2rss
   module Web
     ##
-    # Gate for the client-authored Refine options signed into a feed token beside its selectors.
+    # Gate for the client-authored Customize options signed into a feed token beside its selectors.
     #
     # Only an allow-listed, config-shaped subset is accepted: item filters, the auto-source sponsored
     # cleanup switch, and the channel language and time zone. Like {SelectorsDocument}, {.parse} runs on
     # create and again after the token signature verified.
-    module RefineOptionsDocument
+    module CustomizeOptionsDocument
       # Keeps the signed token inside the {FeedToken::Codec::MAX_INFLATED_BYTES} budget.
       MAX_BYTES = 1_024
       # Accepted key tree; a one-element array describes every array entry, nil marks a leaf the gem validates.
@@ -81,7 +81,7 @@ module Html2rss
 
           value.each do |key, child|
             name = key.to_sym
-            raise BadRequestError, "Unknown refine option: #{path}.#{key}" unless shape.key?(name)
+            raise BadRequestError, "Unknown customize option: #{path}.#{key}" unless shape.key?(name)
 
             enforce_shape!(child, shape.fetch(name), "#{path}.#{key}")
           end

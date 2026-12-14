@@ -13,12 +13,12 @@ module Html2rss
     # Wire encoding and signature verification are unified inside this class to
     # keep the token lifetime concerns cohesive.
     FeedToken = Data.define(
-      :username, :url, :expires_at, :signature, :strategy, :selectors, :options, :refine_version
+      :username, :url, :expires_at, :signature, :strategy, :selectors, :options, :customize_version
     ) do
       # @param selectors [Hash{Symbol=>Object}, nil] client-authored selectors covered by the signature
-      # @param options [Hash{Symbol=>Object}, nil] client-authored Refine options covered by the signature
-      # @param refine_version [Integer, nil] {RefineSchema} version of +selectors+ and +options+, signed with them
-      def initialize(selectors: nil, options: nil, refine_version: nil, **) = super
+      # @param options [Hash{Symbol=>Object}, nil] client-authored Customize options covered by the signature
+      # @param customize_version [Integer, nil] {CustomizeSchema} version of +selectors+ and +options+, signed with them
+      def initialize(selectors: nil, options: nil, customize_version: nil, **) = super
 
       # @return [Boolean]
       def expired?
@@ -43,7 +43,7 @@ module Html2rss
         # @param url [String]
         # @param strategy [String, nil]
         # @param selectors [Hash{Symbol=>Object}, nil] validated via {SelectorsDocument.parse}
-        # @param options [Hash{Symbol=>Object}, nil] validated via {RefineOptionsDocument.parse}
+        # @param options [Hash{Symbol=>Object}, nil] validated via {CustomizeOptionsDocument.parse}
         # @param expires_in [Integer] seconds (default: 10 years)
         # @return [String, nil] encoded signed token when inputs are valid.
         def generate(username, url, strategy: nil, selectors: nil, options: nil, expires_in: DEFAULT_EXPIRY) # rubocop:disable Metrics/ParameterLists
@@ -77,7 +77,7 @@ module Html2rss
         #   as \u00XX, 6 bytes, the widest case), a 100-character username, a 50-character strategy, a
         #   64-character signature and the JSON framing;
         # - 2 KB: signed selectors (SelectorsDocument::MAX_BYTES);
-        # - 1 KB: signed Refine options (RefineOptionsDocument::MAX_BYTES);
+        # - 1 KB: signed Customize options (CustomizeOptionsDocument::MAX_BYTES);
         # about 16 KB in total, plus headroom to 20 KB.
         MAX_INFLATED_BYTES = 20_480
 
@@ -115,7 +115,7 @@ module Html2rss
             payload[:t] = strategy if strategy
             payload[:c] = token.selectors if token.selectors
             payload[:o] = token.options if token.options
-            payload[:v] = token.refine_version if token.refine_version
+            payload[:v] = token.customize_version if token.customize_version
             { p: payload, s: token.signature }
           end
 
@@ -154,9 +154,9 @@ module Html2rss
           # @return [Html2rss::Web::FeedToken]
           def decoded_token(token_data)
             payload, signature = token_data.values_at(:p, :s)
-            username, url, expires_at, strategy, selectors, options, refine_version =
+            username, url, expires_at, strategy, selectors, options, customize_version =
               payload.values_at(:u, :l, :e, :t, :c, :o, :v)
-            FeedToken.new(username:, url:, expires_at:, signature:, strategy:, selectors:, options:, refine_version:)
+            FeedToken.new(username:, url:, expires_at:, signature:, strategy:, selectors:, options:, customize_version:)
           end
 
           # @param token_data [Object]
@@ -192,7 +192,7 @@ module Html2rss
                      expires_in: DEFAULT_EXPIRY)
             unsigned = FeedToken.new(username:, url:, expires_at: Time.now.to_i + expires_in, signature: nil,
                                      strategy:, selectors:, options:,
-                                     refine_version: (RefineSchema::VERSION if selectors || options))
+                                     customize_version: (CustomizeSchema::VERSION if selectors || options))
             return unless valid_inputs?(unsigned, secret_key)
 
             unsigned.with(signature: sign(unsigned, secret_key))
@@ -224,6 +224,9 @@ module Html2rss
 
           private
 
+          # Key names are signed into issued feed URLs: +refine_version+ predates the Customize rename and
+          # must never change, or every token carrying selectors or options stops verifying.
+          #
           # @param token [Html2rss::Web::FeedToken]
           # @return [Hash{Symbol=>Object}]
           def signature_payload(token)
@@ -232,7 +235,7 @@ module Html2rss
             payload[:strategy] = strategy if strategy
             payload[:selectors] = token.selectors if token.selectors
             payload[:options] = token.options if token.options
-            payload[:refine_version] = token.refine_version if token.refine_version
+            payload[:refine_version] = token.customize_version if token.customize_version
             payload
           end
 

@@ -300,24 +300,24 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       let(:selectors) { { items: { selector: 'article' } } }
       let(:body) { { url: 'https://example.com/news', selectors: } }
 
-      it 'signs validated selectors when refine is enabled' do
-        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(true)
+      it 'signs validated selectors when customize is enabled' do
+        allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(true)
         described_class.call(request)
 
         expect(Html2rss::Web::FeedToken).to have_received(:generate)
           .with('alice', 'https://example.com/news', strategy: nil, selectors:, options: nil)
       end
 
-      it 'forbids selectors while refine is disabled', :aggregate_failures do
-        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+      it 'forbids selectors while customize is disabled', :aggregate_failures do
+        allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(false)
 
         expect { described_class.call(request) }
-          .to raise_error(Html2rss::Web::ForbiddenError, 'Refine is disabled')
+          .to raise_error(Html2rss::Web::ForbiddenError, 'Customize is disabled')
         expect(Html2rss::Web::FeedToken).not_to have_received(:generate)
       end
 
       it 'does not consult the flag when no selectors are sent' do
-        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+        allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(false)
         req = Rack::Request.new(Rack::MockRequest.env_for('/', method: 'POST', input: { url: 'https://example.com/news' }.to_json,
                                                                'CONTENT_TYPE' => 'application/json'))
         req.define_singleton_method(:response) { @response ||= Rack::Response.new }
@@ -330,25 +330,25 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       let(:options) { { filters: { exclude: [{ field: 'title', contains: 'Ad' }] }, channel: { language: 'de' } } }
       let(:body) { { url: 'https://example.com/news', name: 'News', strategy: 'default', **options } }
 
-      it 'signs the allow-listed top-level options and the strategy when refine is enabled' do
-        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(true)
+      it 'signs the allow-listed top-level options and the strategy when customize is enabled' do
+        allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(true)
         described_class.call(request)
 
         expect(Html2rss::Web::FeedToken).to have_received(:generate)
           .with('alice', 'https://example.com/news', strategy: 'default', selectors: nil, options:)
       end
 
-      it 'forbids options while refine is disabled', :aggregate_failures do
-        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+      it 'forbids options while customize is disabled', :aggregate_failures do
+        allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(false)
         body.delete(:strategy)
 
         expect { described_class.call(request) }
-          .to raise_error(Html2rss::Web::ForbiddenError, 'Refine is disabled')
+          .to raise_error(Html2rss::Web::ForbiddenError, 'Customize is disabled')
         expect(Html2rss::Web::FeedToken).not_to have_received(:generate)
       end
 
       it 'rejects auto_source options beside the sent selectors' do
-        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(true)
+        allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(true)
         body.merge!(selectors: { items: { selector: 'article' } }, auto_source: { cleanup: { keep_sponsored: true } })
 
         expect { described_class.call(request) }
@@ -360,9 +360,9 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       let(:body) { { url: 'https://example.com/news', strategy: } }
       let(:strategy) { ' botasaurus ' }
 
-      before { allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(true) }
+      before { allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(true) }
 
-      it 'signs a published strategy with Refine' do
+      it 'signs a published strategy with Customize' do
         described_class.call(request)
 
         expect(Html2rss::Web::FeedToken).to have_received(:generate)
@@ -379,8 +379,8 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       end
 
       %w[nope faraday default].each do |name|
-        it "ignores #{name} while refine is disabled, like create always did", :aggregate_failures do
-          allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+        it "ignores #{name} while customize is disabled, like create always did", :aggregate_failures do
+          allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(false)
           body[:strategy] = name
           described_class.call(request)
 

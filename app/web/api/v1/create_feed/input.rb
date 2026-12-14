@@ -31,24 +31,24 @@ module Html2rss
                 request.GET.merge(JsonBody.object(request))
               end
 
-              # Selectors are authored through Refine, so the refine kill switch (mint and render) applies to them.
+              # Selectors are authored through Customize, so its kill switch (mint and render) applies to them.
               def validated_selectors(raw)
                 selectors = SelectorsDocument.parse(raw)
-                raise ForbiddenError, 'Refine is disabled' if selectors && !Flags.refine_enabled?
+                raise ForbiddenError, 'Customize is disabled' if selectors && !Flags.customize_enabled?
 
                 selectors
               end
 
-              # A strategy is chosen in Refine. With Refine off, create ignores it as it always did, so the
-              # feed keeps the gem default; with Refine on, only a name GET /strategies publishes is signed.
+              # A strategy is chosen in Customize. With Customize off, create ignores it as it always did, so the
+              # feed keeps the gem default; with Customize on, only a name GET /strategies publishes is signed.
               def validated_strategy(raw)
-                Strategies.published_name(raw) if Flags.refine_enabled?
+                Strategies.published_name(raw) if Flags.customize_enabled?
               end
 
-              # Refine options sit at the top level, config-shaped, under the same mint-and-render kill switch.
+              # Customize options sit at the top level, config-shaped, under the same mint-and-render kill switch.
               def validated_options(params, selectors)
-                options = RefineOptionsDocument.parse(params.slice(*RefineOptionsDocument::KEYS), selectors:)
-                raise ForbiddenError, 'Refine is disabled' if options && !Flags.refine_enabled?
+                options = CustomizeOptionsDocument.parse(params.slice(*CustomizeOptionsDocument::KEYS), selectors:)
+                raise ForbiddenError, 'Customize is disabled' if options && !Flags.customize_enabled?
 
                 options
               end

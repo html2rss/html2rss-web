@@ -82,7 +82,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
     it 'adds core issues to the api error envelope of a schema-invalid request' do
       report = Html2rss::Config.validate({ auto_source: {},
                                            channel: { url: 'https://example.com/', time_zone: 'Nowhere' } })
-      _, body = respond_with(error: Html2rss::Web::SchemaInvalidError.new(report), path: '/api/v1/refine/preview',
+      _, body = respond_with(error: Html2rss::Web::SchemaInvalidError.new(report), path: '/api/v1/feeds/preview',
                              target: Html2rss::Web::RequestTarget::API)
 
       expect(JSON.parse(body).dig('error', 'issues'))

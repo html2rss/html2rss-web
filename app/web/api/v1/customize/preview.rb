@@ -4,7 +4,7 @@ module Html2rss
   module Web
     module Api
       module V1
-        module Refine
+        module Customize
           ##
           # Live extraction preview for the config a signed token would serve.
           #
@@ -20,7 +20,7 @@ module Html2rss
               # @param request [Rack::Request]
               # @return [Hash{Symbol=>Object}] API success payload
               # @raise [Html2rss::Web::UnauthorizedError] without a valid access token
-              # @raise [Html2rss::Web::ForbiddenError] when Refine or auto-source is disabled, or the URL is not allowed
+              # @raise [Html2rss::Web::ForbiddenError] when Customize or auto-source is off, or the URL is not allowed
               # @raise [Html2rss::Web::BadRequestError] on a malformed body, URL, strategy, selectors or options
               # @raise [Html2rss::Error] when the page could not be fetched, classified like suggest and create
               def call(request)
@@ -54,7 +54,7 @@ module Html2rss
               # @return [Hash{Symbol=>Object}]
               def config_for(body, url)
                 selectors = SelectorsDocument.parse(body['selectors'])
-                options = RefineOptionsDocument.parse(body.slice(*RefineOptionsDocument::KEYS), selectors:)
+                options = CustomizeOptionsDocument.parse(body.slice(*CustomizeOptionsDocument::KEYS), selectors:)
                 strategy = Strategies.published_name(body['strategy'])
                 Feeds::GeneratorInput.for_token(url:, strategy:, selectors:, options:)
               end

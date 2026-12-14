@@ -3,7 +3,7 @@
 require 'spec_helper'
 require 'climate_control'
 
-RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request do
+RSpec.describe 'api/v1 customize', openapi: { example_mode: :none }, type: :request do
   include Rack::Test::Methods
 
   def app = Html2rss::Web::App.freeze.app
@@ -11,25 +11,25 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
   let(:admin_token) { 'CHANGE_ME_ADMIN_TOKEN' }
   let(:page_url) { 'https://example.com/articles' }
   let(:selectors) { { items: { selector: 'article' }, title: { selector: 'h2' } } }
-  let(:refine_env) { { REFINE_ENABLED: 'true', AUTO_SOURCE_ENABLED: 'true' } }
+  let(:customize_env) { { CUSTOMIZE_ENABLED: 'true', AUTO_SOURCE_ENABLED: 'true' } }
 
   # @param path [String]
   # @param payload [Hash]
   # @param token [String, nil]
-  def refine_post(path, payload, token: admin_token)
+  def customize_post(path, payload, token: admin_token)
     header 'Authorization', token ? "Bearer #{token}" : nil
     header 'Content-Type', 'application/json'
-    ClimateControl.modify(refine_env) { post "/api/v1/refine/#{path}", payload.to_json }
+    ClimateControl.modify(customize_env) { post "/api/v1/feeds/#{path}", payload.to_json }
   end
 
   def data = JSON.parse(last_response.body).fetch('data')
 
-  describe 'POST /api/v1/refine/validate', openapi: {
-    summary: 'Validate refine selectors', operation_id: 'validateRefineSelectors',
-    tags: ['Refine'], security: [{ 'BearerAuth' => [] }]
+  describe 'POST /api/v1/feeds/validate', openapi: {
+    summary: 'Validate feed selectors', operation_id: 'validateFeedSelectors',
+    tags: ['Feeds'], security: [{ 'BearerAuth' => [] }]
   } do
     it 'returns a successful report and exportable YAML', :aggregate_failures do
-      refine_post('validate', { url: page_url, selectors: })
+      customize_post('validate', { url: page_url, selectors: })
 
       expect(last_response.status).to eq(200)
       expect(data).to include('selectors' => JSON.parse(selectors.to_json))
@@ -38,7 +38,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     end
 
     it 'reports schema failures as a 200 with issues', :aggregate_failures, openapi: false do
-      refine_post('validate', { selectors: { items: { selector: '' } } })
+      customize_post('validate', { selectors: { items: { selector: '' } } })
 
       expect(last_response.status).to eq(200)
       expect(data).to include('selectors' => nil, 'yaml' => nil)
@@ -46,28 +46,28 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     end
 
     it 'requires selectors', openapi: false do
-      refine_post('validate', { url: page_url })
+      customize_post('validate', { url: page_url })
 
       expect(last_response.status).to eq(400)
     end
 
     it 'rejects a malformed URL', openapi: false do
-      refine_post('validate', { url: 'ftp://example.com', selectors: })
+      customize_post('validate', { url: 'ftp://example.com', selectors: })
 
       expect(last_response.status).to eq(400)
     end
 
     it 'rejects a URL the account may not reach', openapi: false do
       allow(Html2rss::Web::UrlValidator).to receive(:url_allowed?).and_return(false)
-      refine_post('validate', { url: page_url, selectors: })
+      customize_post('validate', { url: page_url, selectors: })
 
       expect(last_response.status).to eq(403)
     end
   end
 
-  describe 'POST /api/v1/refine/preview', openapi: {
-    summary: 'Preview an extraction', operation_id: 'previewRefineFeed',
-    tags: ['Refine'], security: [{ 'BearerAuth' => [] }]
+  describe 'POST /api/v1/feeds/preview', openapi: {
+    summary: 'Preview an extraction', operation_id: 'previewFeed',
+    tags: ['Feeds'], security: [{ 'BearerAuth' => [] }]
   } do
     let(:result) do
       Html2rss::Curation::Test::Result.new(
@@ -83,7 +83,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     before { allow(Html2rss).to receive(:test).and_return(result) }
 
     it 'previews with the expansion serving uses, without leaking the RSS', :aggregate_failures do
-      refine_post('preview', { url: page_url, selectors: })
+      customize_post('preview', { url: page_url, selectors: })
 
       expect(last_response.status).to eq(200)
       expect(Html2rss).to have_received(:test)
@@ -100,21 +100,21 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
         native_feed: 'https://example.com/feed.xml', defer_reason: :native_feed
       )
       allow(Html2rss).to receive(:test).and_return(result.with(quality_report: report))
-      refine_post('preview', { url: page_url, selectors: })
+      customize_post('preview', { url: page_url, selectors: })
 
       expect(data.fetch('quality_report')).to include('native_feed' => 'https://example.com/feed.xml',
                                                       'defer_reason' => 'native_feed')
     end
 
     it 'previews automatic extraction without selectors', :aggregate_failures, openapi: false do
-      refine_post('preview', { url: page_url })
+      customize_post('preview', { url: page_url })
 
       expect(Html2rss).to have_received(:test).with(hash_including(auto_source: {}), min_items: 1, sample_limit: 100)
     end
 
     it 'previews the auto-source options a minted token would serve', :aggregate_failures, openapi: false do
-      refine_post('preview', { url: page_url, auto_source: { cleanup: { keep_sponsored: true } },
-                               channel: { language: 'de', time_zone: 'Europe/Berlin' } })
+      customize_post('preview', { url: page_url, auto_source: { cleanup: { keep_sponsored: true } },
+                                  channel: { language: 'de', time_zone: 'Europe/Berlin' } })
 
       expect(last_response.status).to eq(200)
       expect(Html2rss).to have_received(:test).with(
@@ -126,7 +126,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
 
     it 'places channel option issues on their config paths', :aggregate_failures do
       { language: 'German', time_zone: 'Mars/Olympus' }.each do |key, value|
-        refine_post('preview', { url: page_url, channel: { key => value } })
+        customize_post('preview', { url: page_url, channel: { key => value } })
 
         expect(last_response.status).to eq(400)
         expect(JSON.parse(last_response.body).dig('error', 'issues'))
@@ -137,7 +137,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     it 'rejects options the token gate rejects', :aggregate_failures, openapi: false do
       [{ channel: { time_zone: 'Mars/Olympus' } }, { auto_source: { cleanup: { keep_sponsored: 'yes' } } },
        { selectors:, auto_source: { cleanup: { keep_sponsored: true } } }].each do |payload|
-        refine_post('preview', { url: page_url, **payload })
+        customize_post('preview', { url: page_url, **payload })
 
         expect(last_response.status).to eq(400), payload.inspect
       end
@@ -156,7 +156,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       it "answers a #{error_class.name.split('::').last} fetch failure like create does", :aggregate_failures do
         allow(Html2rss).to receive(:test).and_return(result.with(success: false, failure_kind: :execution,
                                                                  error: error_class.new('fetch failed')))
-        refine_post('preview', { url: page_url, selectors: })
+        customize_post('preview', { url: page_url, selectors: })
 
         expect(last_response.status).to eq(status)
         expect(JSON.parse(last_response.body).dig('error', 'code')).to eq(code)
@@ -169,7 +169,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
         result.with(success: false, failure_kind: :execution,
                     error: Html2rss::RequestService::RequestTimedOut.new('Request timed out'))
       )
-      refine_post('preview', { url: page_url, strategy: 'default' })
+      customize_post('preview', { url: page_url, strategy: 'default' })
 
       expect(last_response.status).to eq(504)
       expect(last_response.content_type).to include('application/json')
@@ -177,20 +177,20 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     end
 
     it 'requires a URL', openapi: false do
-      refine_post('preview', { selectors: })
+      customize_post('preview', { selectors: })
 
       expect(last_response.status).to eq(400)
     end
 
     it 'needs auto-source for the live fetch', openapi: false do
-      refine_env[:AUTO_SOURCE_ENABLED] = 'false'
-      refine_post('preview', { url: page_url, selectors: })
+      customize_env[:AUTO_SOURCE_ENABLED] = 'false'
+      customize_post('preview', { url: page_url, selectors: })
 
       expect(last_response.status).to eq(403)
     end
   end
 
-  describe 'POST /api/v1/refine/preview with live extraction', openapi: false do
+  describe 'POST /api/v1/feeds/preview with live extraction', openapi: false do
     let(:selectors) do
       { items: { selector: 'article' }, title: { selector: 'h2' }, url: { selector: 'a', extractor: 'href' } }
     end
@@ -213,15 +213,15 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     end
 
     it 'drops items the signed filters exclude', :aggregate_failures do
-      refine_post('preview', { url: page_url, selectors:,
-                               filters: { exclude: [{ field: 'title', contains: 'Sponsored' }] } })
+      customize_post('preview', { url: page_url, selectors:,
+                                  filters: { exclude: [{ field: 'title', contains: 'Sponsored' }] } })
 
       expect(last_response.status).to eq(200)
       expect(data.fetch('sample_items').map { it.fetch('title') }).to eq(['Kept story'])
     end
 
     context 'without selectors' do
-      # Refine's page cache is process-wide, so this page needs a URL of its own.
+      # Customize's page cache is process-wide, so this page needs a URL of its own.
       let(:page_url) { 'https://example.com/listing' }
       let(:page_html) do
         stories = (1..8).map do |n|
@@ -232,8 +232,8 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       end
 
       it 'previews automatic extraction with options', :aggregate_failures do
-        refine_post('preview', { url: page_url, strategy: 'default',
-                                 filters: { exclude: [{ field: 'title', contains: 'Sponsored' }] } })
+        customize_post('preview', { url: page_url, strategy: 'default',
+                                    filters: { exclude: [{ field: 'title', contains: 'Sponsored' }] } })
 
         expect(last_response.status).to eq(200)
         titles = data.fetch('sample_items').map { it.fetch('title') }
@@ -243,8 +243,8 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       end
 
       it 'outlines the page when the selectors match nothing', :aggregate_failures do
-        refine_post('preview', { url: page_url, strategy: 'default',
-                                 selectors: { items: { selector: 'article.missing' } } })
+        customize_post('preview', { url: page_url, strategy: 'default',
+                                    selectors: { items: { selector: 'article.missing' } } })
 
         expect(last_response.status).to eq(200)
         expect(data.fetch('item_count')).to eq(0)
@@ -257,7 +257,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       let(:page_html) { '<html><body><main><p>Nothing to list here.</p></main></body></html>' }
 
       it 'explains the empty extraction', :aggregate_failures do
-        refine_post('preview', { url: page_url, strategy: 'default' })
+        customize_post('preview', { url: page_url, strategy: 'default' })
 
         expect(last_response.status).to eq(200)
         expect(data.fetch('failure')).to include('kind' => 'empty', 'code' => 'EXTRACTION_EMPTY')
@@ -265,15 +265,15 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     end
 
     it 'keeps every item without filters' do
-      refine_post('preview', { url: page_url, selectors: })
+      customize_post('preview', { url: page_url, selectors: })
 
       expect(data.fetch('sample_items').map { it.fetch('title') }).to eq(['Kept story', 'Sponsored story'])
     end
   end
 
-  describe 'POST /api/v1/refine/suggest_selectors', openapi: {
-    summary: 'Suggest selectors', operation_id: 'suggestRefineSelectors',
-    tags: ['Refine'], security: [{ 'BearerAuth' => [] }]
+  describe 'POST /api/v1/feeds/suggestions', openapi: {
+    summary: 'Suggest selectors', operation_id: 'suggestFeedSelectors',
+    tags: ['Feeds'], security: [{ 'BearerAuth' => [] }]
   } do
     let(:captured) do
       instance_double(
@@ -288,7 +288,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     before { allow(Html2rss).to receive(:capture).and_return(captured) }
 
     it 'returns ranked buckets, empty when the gem found none', :aggregate_failures do
-      refine_post('suggest_selectors', { url: page_url, items_selector: ' article ' })
+      customize_post('suggestions', { url: page_url, items_selector: ' article ' })
 
       expect(Html2rss).to have_received(:capture).with(page_url, strategy: :auto, items_selector: 'article')
       expect(data).to eq(
@@ -302,13 +302,13 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     end
 
     it 'passes no hint when blank', openapi: false do
-      refine_post('suggest_selectors', { url: page_url })
+      customize_post('suggestions', { url: page_url })
 
       expect(Html2rss).to have_received(:capture).with(page_url, strategy: :auto, items_selector: nil)
     end
 
     it 'rejects an over-long hint', openapi: false do
-      refine_post('suggest_selectors', { url: page_url, items_selector: 'a' * 257 })
+      customize_post('suggestions', { url: page_url, items_selector: 'a' * 257 })
 
       expect(last_response.status).to eq(400)
     end
@@ -322,7 +322,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
     }.each do |error_class, (status, code)|
       it "answers a #{error_class.name.split('::').last} capture failure", :aggregate_failures do
         allow(Html2rss).to receive(:capture).and_raise(error_class.new('fetch failed'))
-        refine_post('suggest_selectors', { url: page_url })
+        customize_post('suggestions', { url: page_url })
 
         expect(last_response.status).to eq(status)
         expect(JSON.parse(last_response.body).dig('error', 'code')).to eq(code)
@@ -332,36 +332,36 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
 
   {
     'validate' => { payload: { selectors: { items: { selector: 'a' } } },
-                    openapi: { summary: 'Validate refine selectors', operation_id: 'validateRefineSelectors' } },
+                    openapi: { summary: 'Validate feed selectors', operation_id: 'validateFeedSelectors' } },
     'preview' => { payload: { url: 'https://example.com/articles' },
-                   openapi: { summary: 'Preview an extraction', operation_id: 'previewRefineFeed' } },
-    'suggest_selectors' => { payload: { url: 'https://example.com/articles' }, live: :capture,
-                             openapi: { summary: 'Suggest selectors', operation_id: 'suggestRefineSelectors' } }
-  }.each do |refine_path, config|
-    openapi = { **config.fetch(:openapi), tags: ['Refine'], security: [{ 'BearerAuth' => [] }] }
-    describe "POST /api/v1/refine/#{refine_path} errors", openapi:, refine: config.merge(path: refine_path) do
-      def path = self.class.metadata.dig(:refine, :path)
-      def payload = self.class.metadata.dig(:refine, :payload)
+                   openapi: { summary: 'Preview an extraction', operation_id: 'previewFeed' } },
+    'suggestions' => { payload: { url: 'https://example.com/articles' }, live: :capture,
+                       openapi: { summary: 'Suggest selectors', operation_id: 'suggestFeedSelectors' } }
+  }.each do |customize_path, config|
+    openapi = { **config.fetch(:openapi), tags: ['Feeds'], security: [{ 'BearerAuth' => [] }] }
+    describe "POST /api/v1/feeds/#{customize_path} errors", customize: config.merge(path: customize_path), openapi: do
+      def path = self.class.metadata.dig(:customize, :path)
+      def payload = self.class.metadata.dig(:customize, :payload)
 
       it 'requires authentication' do
-        refine_post(path, payload, token: nil)
+        customize_post(path, payload, token: nil)
 
         expect(last_response.status).to eq(401)
         expect(JSON.parse(last_response.body).dig('error', 'message')).to eq('Authentication required')
       end
 
-      it 'is forbidden while the refine is disabled' do
-        refine_env[:REFINE_ENABLED] = 'false'
-        refine_post(path, payload)
+      it 'is forbidden while the customize is disabled' do
+        customize_env[:CUSTOMIZE_ENABLED] = 'false'
+        customize_post(path, payload)
 
         expect(last_response.status).to eq(403)
-        expect(JSON.parse(last_response.body).dig('error', 'message')).to eq('Refine is disabled')
+        expect(JSON.parse(last_response.body).dig('error', 'message')).to eq('Customize is disabled')
       end
 
       it 'rejects a malformed body' do
         header 'Authorization', "Bearer #{admin_token}"
         header 'Content-Type', 'application/json'
-        ClimateControl.modify(refine_env) { post "/api/v1/refine/#{path}", '[1]' }
+        ClimateControl.modify(customize_env) { post "/api/v1/feeds/#{path}", '[1]' }
 
         expect(last_response.status).to eq(400)
       end
@@ -370,7 +370,7 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
         allow(Html2rss::Web::Flags).to receive_messages(rate_limit_enabled?: true, rate_limit_max_requests: 1,
                                                         rate_limit_window_seconds: 60)
         allow(Html2rss).to receive_messages(test: nil, capture: nil)
-        2.times { refine_post(path, payload, token: nil) }
+        2.times { customize_post(path, payload, token: nil) }
 
         expect(last_response.status).to eq(429)
         expect(last_response.headers['Retry-After']).not_to be_nil
@@ -380,16 +380,10 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
 
       it 'answers 504 when the page fetch times out' do
         allow(Html2rss).to receive(:capture).and_raise(Html2rss::RequestService::RequestTimedOut)
-        refine_post(path, payload)
+        customize_post(path, payload)
 
         expect(last_response.status).to eq(504)
       end
     end
-  end
-
-  it 'answers unknown refine paths with 404', openapi: false do
-    refine_post('nope', {})
-
-    expect(last_response.status).to eq(404)
   end
 end

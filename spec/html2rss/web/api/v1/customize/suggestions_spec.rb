@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Html2rss::Web::Api::V1::Refine::Suggest do
+RSpec.describe Html2rss::Web::Api::V1::Customize::Suggestions do
   let(:account) { { username: 'alice', allowed_urls: ['*'] } }
   let(:url) { 'https://example.com/a' }
   let(:candidates) do
@@ -18,33 +18,33 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Suggest do
   end
 
   before do
-    allow(Html2rss::Web::Api::V1::Refine::Access).to receive(:ensure_live_fetch_allowed!).and_return(account)
+    allow(Html2rss::Web::Api::V1::Customize::Access).to receive(:ensure_live_fetch_allowed!).and_return(account)
     allow(Html2rss).to receive(:capture).and_return(captured)
   end
 
   it 'runs live access checks for the account' do
-    described_class.call(refine_request({ url: }))
+    described_class.call(customize_request({ url: }))
 
-    expect(Html2rss::Web::Api::V1::Refine::Access).to have_received(:ensure_live_fetch_allowed!)
+    expect(Html2rss::Web::Api::V1::Customize::Access).to have_received(:ensure_live_fetch_allowed!)
       .with(instance_of(Rack::Request))
   end
 
-  it 'fetches the page inside the refine page cache scope' do
-    allow(Html2rss::Web::Api::V1::Refine::PageCache).to receive(:within).and_call_original
-    described_class.call(refine_request({ url: }))
+  it 'fetches the page inside the customize page cache scope' do
+    allow(Html2rss::Web::Api::V1::Customize::PageCache).to receive(:within).and_call_original
+    described_class.call(customize_request({ url: }))
 
-    expect(Html2rss::Web::Api::V1::Refine::PageCache).to have_received(:within)
+    expect(Html2rss::Web::Api::V1::Customize::PageCache).to have_received(:within)
   end
 
   it 'sets the JSON content type' do
-    request = refine_request({ url: })
+    request = customize_request({ url: })
     described_class.call(request)
 
     expect(request.response['Content-Type']).to eq('application/json')
   end
 
   it 'returns every bucket, trimming entries to the public keys', :aggregate_failures do
-    data = described_class.call(refine_request({ url: }))[:data]
+    data = described_class.call(customize_request({ url: }))[:data]
 
     expect(data[:candidates]).to eq(
       items: [{ selector: 'article', enhance: true, sample: 'Hi' }],
@@ -56,15 +56,15 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Suggest do
 
   it 'is a successful response when the gem found nothing', :aggregate_failures do
     allow(captured).to receive_messages(candidates: {}, segment_strategy: nil, selected_strategy: nil)
-    data = described_class.call(refine_request({ url: }))[:data]
+    data = described_class.call(customize_request({ url: }))[:data]
 
     expect(data[:candidates]).to eq(items: [], title: [], link: [], published: [])
     expect(data.values_at(:strategy, :segment_strategy)).to eq([nil, nil])
   end
 
   it 'passes a trimmed items selector hint, or none', :aggregate_failures do
-    described_class.call(refine_request({ url:, items_selector: ' article ' }))
-    described_class.call(refine_request({ url:, items_selector: ' ' }))
+    described_class.call(customize_request({ url:, items_selector: ' article ' }))
+    described_class.call(customize_request({ url:, items_selector: ' ' }))
 
     expect(Html2rss).to have_received(:capture).with(url, strategy: :auto, items_selector: 'article')
     expect(Html2rss).to have_received(:capture).with(url, strategy: :auto, items_selector: nil)
@@ -73,19 +73,19 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Suggest do
   it 'accepts a hint of exactly the maximum length' do
     hint = 'a' * described_class::MAX_HINT_LENGTH
 
-    expect { described_class.call(refine_request({ url:, items_selector: hint })) }.not_to raise_error
+    expect { described_class.call(customize_request({ url:, items_selector: hint })) }.not_to raise_error
   end
 
   it 'rejects a longer hint before fetching', :aggregate_failures do
     hint = 'a' * (described_class::MAX_HINT_LENGTH + 1)
 
-    expect { described_class.call(refine_request({ url:, items_selector: hint })) }
+    expect { described_class.call(customize_request({ url:, items_selector: hint })) }
       .to raise_error(Html2rss::Web::BadRequestError, 'items_selector is too long')
     expect(Html2rss).not_to have_received(:capture)
   end
 
   it 'requires a URL' do
-    expect { described_class.call(refine_request({})) }
+    expect { described_class.call(customize_request({})) }
       .to raise_error(Html2rss::Web::BadRequestError, 'URL parameter is required')
   end
 end

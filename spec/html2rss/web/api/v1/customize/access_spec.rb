@@ -2,14 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe Html2rss::Web::Api::V1::Refine::Access do
+RSpec.describe Html2rss::Web::Api::V1::Customize::Access do
   let(:account) { { username: 'alice', allowed_urls: ['*'] } }
-  let(:request) { refine_request({}) }
+  let(:request) { customize_request({}) }
 
   describe '.ensure_allowed!' do
     before do
       allow(Html2rss::Web::Auth).to receive(:authenticate).and_return(account)
-      allow(Html2rss::Web::Flags).to receive_messages(refine_enabled?: true, auto_source_enabled?: true)
+      allow(Html2rss::Web::Flags).to receive_messages(customize_enabled?: true, auto_source_enabled?: true)
     end
 
     it 'returns the account authenticated from the request', :aggregate_failures do
@@ -17,19 +17,19 @@ RSpec.describe Html2rss::Web::Api::V1::Refine::Access do
       expect(Html2rss::Web::Auth).to have_received(:authenticate).with(request)
     end
 
-    it 'authenticates before revealing that the refine is disabled', :aggregate_failures do
-      allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+    it 'authenticates before revealing that the customize is disabled', :aggregate_failures do
+      allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(false)
       allow(Html2rss::Web::Auth).to receive(:authenticate).and_return(nil)
 
       expect { described_class.ensure_allowed!(request) }
         .to raise_error(Html2rss::Web::UnauthorizedError, 'Authentication required')
     end
 
-    it 'forbids a disabled refine' do
-      allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+    it 'forbids a disabled customize' do
+      allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(false)
 
       expect { described_class.ensure_allowed!(request) }
-        .to raise_error(Html2rss::Web::ForbiddenError, 'Refine is disabled')
+        .to raise_error(Html2rss::Web::ForbiddenError, 'Customize is disabled')
     end
 
     it 'requires auto-source only for live fetches', :aggregate_failures do

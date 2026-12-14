@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Html2rss::Web::RefineOptionsDocument do
+RSpec.describe Html2rss::Web::CustomizeOptionsDocument do
   let(:options) do
     {
       'filters' => { 'exclude' => [{ 'field' => 'title', 'contains' => 'Anzeige' }] },
@@ -51,14 +51,14 @@ RSpec.describe Html2rss::Web::RefineOptionsDocument do
     end
 
     it 'rejects keys outside the allow-list at every level', :aggregate_failures do
-      expect(rejection({ 'headers' => {} })).to eq('Unknown refine option: options.headers')
+      expect(rejection({ 'headers' => {} })).to eq('Unknown customize option: options.headers')
       expect(rejection({ 'channel' => { 'url' => 'https://evil.test/' } }))
-        .to eq('Unknown refine option: options.channel.url')
-      expect(rejection({ 'channel' => { 'title' => 'x' } })).to eq('Unknown refine option: options.channel.title')
+        .to eq('Unknown customize option: options.channel.url')
+      expect(rejection({ 'channel' => { 'title' => 'x' } })).to eq('Unknown customize option: options.channel.title')
       expect(rejection({ 'auto_source' => { 'scraper' => {} } }))
-        .to eq('Unknown refine option: options.auto_source.scraper')
+        .to eq('Unknown customize option: options.auto_source.scraper')
       expect(rejection({ 'filters' => { 'exclude' => [{ 'field' => 'url', 'contains' => 'x', 'regex' => 'y' }] } }))
-        .to eq('Unknown refine option: options.filters.exclude[].regex')
+        .to eq('Unknown customize option: options.filters.exclude[].regex')
     end
 
     it 'rejects wrongly shaped containers', :aggregate_failures do

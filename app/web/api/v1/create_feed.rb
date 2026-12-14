@@ -54,7 +54,7 @@ module Html2rss
               FeedMetadata.build(account:, name:, url: params.url, feed_token:)
             end
 
-            # Signs the validated Refine claims (strategy, selectors, options) beside the URL.
+            # Signs the validated Customize claims (strategy, selectors, options) beside the URL.
             #
             # @param params [Html2rss::Web::Api::V1::FeedMetadata::CreateParams]
             # @param account [Hash]

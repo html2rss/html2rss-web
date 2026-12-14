@@ -4,7 +4,7 @@ module Html2rss
   module Web
     module Api
       module V1
-        module Refine
+        module Customize
           ##
           # Reuses fetched pages while a person iterates on selectors for one page.
           #
@@ -14,7 +14,7 @@ module Html2rss
           module PageCache
             TTL_SECONDS = 300
             MAX_ENTRIES = 32
-            SCOPE = :refine_page_cache
+            SCOPE = :customize_page_cache
 
             ##
             # Delegates to the shared cache inside {PageCache.within}, and fetches live everywhere else.

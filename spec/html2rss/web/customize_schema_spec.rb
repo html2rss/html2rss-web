@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Html2rss::Web::RefineSchema do
+RSpec.describe Html2rss::Web::CustomizeSchema do
   describe '.migrate' do
     let(:selectors) { { items: { selector: 'article' } } }
     let(:options) { { channel: { language: 'de' } } }
@@ -19,7 +19,7 @@ RSpec.describe Html2rss::Web::RefineSchema do
       [nil, 0, 2].each do |version|
         [{ selectors:, options: nil }, { selectors: nil, options: }].each do |claims|
           expect { described_class.migrate(version:, **claims) }
-            .to raise_error(Html2rss::Web::BadRequestError, 'Unsupported refine version')
+            .to raise_error(Html2rss::Web::BadRequestError, 'Unsupported customize version')
         end
       end
     end

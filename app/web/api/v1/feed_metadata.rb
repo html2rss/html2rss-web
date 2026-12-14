@@ -49,7 +49,7 @@ module Html2rss
 
           ##
           # Feed create parameters contract; +selectors+ are validated, or nil for automatic extraction;
-          # +options+ are validated Refine options, or nil; +strategy+ is a registered strategy name, or nil
+          # +options+ are validated Customize options, or nil; +strategy+ is a registered strategy name, or nil
           # for the gem default.
           CreateParams = Data.define(:url, :name, :selectors, :options, :strategy)
 

@@ -4,11 +4,11 @@ module Html2rss
   module Web
     module Api
       module V1
-        module Refine
+        module Customize
           ##
           # Ranked selector candidates derived from a live capture of the page.
           # Empty buckets are a successful response.
-          module Suggest
+          module Suggestions
             # Upper bound for the client-supplied items selector hint.
             MAX_HINT_LENGTH = 256
             BUCKETS = %i[items title link published].freeze
@@ -17,7 +17,7 @@ module Html2rss
               # @param request [Rack::Request]
               # @return [Hash{Symbol=>Object}] API success payload
               # @raise [Html2rss::Web::UnauthorizedError] without a valid access token
-              # @raise [Html2rss::Web::ForbiddenError] when Refine or auto-source is disabled, or the URL is not allowed
+              # @raise [Html2rss::Web::ForbiddenError] when Customize or auto-source is off, or the URL is not allowed
               # @raise [Html2rss::Web::BadRequestError] on a malformed body or URL, or an over-long items selector hint
               def call(request)
                 account = Access.ensure_live_fetch_allowed!(request)
