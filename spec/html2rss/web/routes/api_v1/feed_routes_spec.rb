@@ -80,6 +80,26 @@ RSpec.describe Html2rss::Web::Routes::ApiV1::FeedRoutes, type: :request do
       end
     end
 
+    described_class::CUSTOMIZE_HANDLERS.each_key do |path|
+      it "answers GET /api/v1/feeds/#{path} with method not allowed instead of rendering it as a token",
+         :aggregate_failures do
+        get "/api/v1/feeds/#{path}"
+
+        expect(last_response.status).to eq(405)
+        expect(last_response.headers['Allow']).to eq('POST')
+        expect(responder).not_to have_received(:call)
+      end
+    end
+
+    it 'tells Customize actions and live fetches apart from feed tokens', :aggregate_failures do
+      expect(described_class::CUSTOMIZE_HANDLERS.keys.map { described_class.customize_path?("/api/v1/feeds/#{it}") })
+        .to all(be(true))
+      expect(described_class.customize_path?('/api/v1/feeds/some-token')).to be(false)
+      live_paths = %w[/api/v1/feeds /api/v1/feeds/preview /api/v1/feeds/suggestions]
+      expect(live_paths.map { described_class.live_fetch_path?(it) }).to all(be(true))
+      expect(described_class.live_fetch_path?('/api/v1/feeds/validate')).to be(false)
+    end
+
     %w[validate preview suggest_selectors].each do |path|
       it "no longer serves the retired POST /api/v1/refine/#{path}" do
         post "/api/v1/refine/#{path}", '{}'

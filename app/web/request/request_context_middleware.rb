@@ -50,23 +50,16 @@ module Html2rss
         case [http_method, path]
         in ['GET', ^("#{API_ROOT}/configs")] then 'catalog'
         in ['POST', ^(RequestTarget::FEEDS_PATH)] then 'feed_create'
-        in ['POST', String] if customize_path?(path) then 'customize'
+        in ['POST', String] if Routes::ApiV1::FeedRoutes.customize_path?(path) then 'customize'
         in ['GET', String] if feed_render_path?(path) then 'feed_render'
         else 'static'
         end
       end
 
       # @param path [String]
-      # @return [Boolean] whether +path+ is one of the Customize actions under +/feeds+
-      def customize_path?(path)
-        prefix = "#{RequestTarget::FEEDS_PATH}/"
-        path.start_with?(prefix) && Routes::ApiV1::FeedRoutes::CUSTOMIZE_HANDLERS.key?(path.delete_prefix(prefix))
-      end
-
-      # @param path [String]
       # @return [Boolean]
       def feed_render_path?(path)
-        return true if FEED_RENDER_PATH === path
+        return !Routes::ApiV1::FeedRoutes.customize_path?(path) if FEED_RENDER_PATH === path
 
         !RequestTarget.api_path?(path) && Routes::FeedPages.feed_path?(path)
       end

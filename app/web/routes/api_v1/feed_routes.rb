@@ -13,8 +13,25 @@ module Html2rss
             'preview' => Api::V1::Customize::Preview,
             'suggestions' => Api::V1::Customize::Suggestions
           }.freeze
+          CUSTOMIZE_PATHS = CUSTOMIZE_HANDLERS.keys.to_set { "#{RequestTarget::FEEDS_PATH}/#{it}" }.freeze
+          # POST paths that fetch the live page: create, and the Customize actions that run an extraction.
+          LIVE_FETCH_PATHS = Set[
+            RequestTarget::FEEDS_PATH, *%w[preview suggestions].map { "#{RequestTarget::FEEDS_PATH}/#{it}" }
+          ].freeze
+          private_constant :CUSTOMIZE_PATHS, :LIVE_FETCH_PATHS
 
           class << self
+            # Whether +path+ names a Customize action rather than a feed token. The only owner of that
+            # distinction for routing, rate limiting, request labels and log redaction.
+            #
+            # @param path [String]
+            # @return [Boolean]
+            def customize_path?(path) = CUSTOMIZE_PATHS.include?(path)
+
+            # @param path [String]
+            # @return [Boolean] whether POST +path+ fetches the live page
+            def live_fetch_path?(path) = LIVE_FETCH_PATHS.include?(path)
+
             # @param router [Roda::RodaRequest]
             # @return [void]
             def call(router)

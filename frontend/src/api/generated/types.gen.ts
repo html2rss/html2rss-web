@@ -439,7 +439,17 @@ export type PreviewFeedErrors = {
     /**
      * is rate limited
      */
-    429: string;
+    429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
     /**
      * answers a ConnectionFailed fetch failure like create does
      */
@@ -633,7 +643,17 @@ export type SuggestFeedSelectorsErrors = {
     /**
      * is rate limited
      */
-    429: string;
+    429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
     /**
      * answers a ConnectionFailed capture failure
      */
@@ -793,7 +813,17 @@ export type ValidateFeedSelectorsErrors = {
     /**
      * is rate limited
      */
-    429: string;
+    429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
 };
 
 export type ValidateFeedSelectorsError = ValidateFeedSelectorsErrors[keyof ValidateFeedSelectorsErrors];

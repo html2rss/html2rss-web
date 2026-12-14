@@ -1101,9 +1101,37 @@ paths:
             does
         '429':
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
           description: is rate limited
           headers:
             Retry-After:
@@ -1501,9 +1529,37 @@ paths:
           description: answers a RequestBudgetExceeded capture failure
         '429':
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
           description: is rate limited
           headers:
             Retry-After:
@@ -1814,9 +1870,37 @@ paths:
           description: is forbidden while the customize is disabled
         '429':
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
           description: is rate limited
           headers:
             Retry-After:

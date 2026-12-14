@@ -374,6 +374,8 @@ RSpec.describe 'api/v1 customize', openapi: { example_mode: :none }, type: :requ
 
         expect(last_response.status).to eq(429)
         expect(last_response.headers['Retry-After']).not_to be_nil
+        expect(last_response.headers['Content-Type']).to start_with('application/json')
+        expect(JSON.parse(last_response.body)).to include('success' => false)
       end
 
       next unless config[:live]
