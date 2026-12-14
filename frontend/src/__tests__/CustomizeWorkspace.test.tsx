@@ -601,7 +601,7 @@ describe('CustomizeWorkspace', () => {
     await screen.findByText('First post');
     openPick();
     // Seeded selectors validate only after the typing pause, which would eat most of findBy's budget.
-    await screen.findByLabelText(COPY.refineItemsLabel);
+    await screen.findByLabelText(COPY.customizeItemsLabel);
     await pastTypingPause();
 
     expect(await screen.findByText('is not valid CSS')).toBeInTheDocument();
