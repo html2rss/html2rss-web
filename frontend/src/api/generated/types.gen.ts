@@ -209,7 +209,7 @@ export type CreateFeedData = {
 
 export type CreateFeedErrors = {
     /**
-     * names the option key core rejected
+     * rejects an invalid body; `issues` names each config key core rejected
      */
     400: {
         error: {

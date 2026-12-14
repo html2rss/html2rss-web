@@ -165,9 +165,15 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
         if (signal.aborted) return;
         const { other, ...placed } = groupChannelIssues(rejectedIssues(error));
         setChannelIssues(placed);
+        const hasPlaced = Object.keys(placed).length > 0;
         // Every rejected key has its control: the preview waits for the fix, like a selector issue.
-        if (!other && Object.keys(placed).length > 0) setPreview({ status: 'invalid' });
-        else fail(error, (failure) => setPreview({ status: 'failed', failure }));
+        if (hasPlaced && !other) setPreview({ status: 'invalid' });
+        else
+          fail(
+            // A placed key shows on its control, so the page-level message names only the rest.
+            hasPlaced ? { ...(error as object), wireMessage: other?.join('; ') } : error,
+            (failure) => setPreview({ status: 'failed', failure })
+          );
       }
     };
     // The first attempt runs at once; every later one waits for a typing pause.

@@ -115,6 +115,14 @@ export function classifyFailure(error: unknown): RefineFailure {
 }
 
 /**
+A wire issue the client can place: an array path and a sentence. Anything else is dropped.
+*/
+function isIssue(value: unknown): value is RefineIssue {
+  const { path, message } = (value ?? {}) as { path?: unknown; message?: unknown };
+  return Array.isArray(path) && path.every((part) => typeof part === 'string') && typeof message === 'string';
+}
+
+/**
 The rejected keys a failed request carried; empty when the server named none.
 */
 export function rejectedIssues(error: unknown): readonly RefineIssue[] {
@@ -189,7 +197,7 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
     const retryAfter = header ? Number(header) : NaN;
     const wireMessage = typeof payload?.error?.message === 'string' ? payload.error.message : undefined;
     const issues = Array.isArray(payload?.error?.issues)
-      ? (payload.error.issues as RefineIssue[])
+      ? (payload.error.issues as unknown[]).filter(isIssue)
       : undefined;
     throw {
       ...error,

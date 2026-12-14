@@ -192,11 +192,16 @@ export function compactUrl(url: string): string {
 }
 
 /**
-Core's messages for a rejected preview, by channel control; `other` holds every issue no control owns.
+Core's messages for a rejected preview, by channel control. `other` holds every issue no control owns, prefixed
+with its key path because it is shown away from any field.
 */
 export function groupChannelIssues(issues: readonly RefineIssue[]) {
   const groups: Partial<Record<ChannelFieldId | 'other', string[]>> = {};
-  for (const issue of issues) (groups[channelIssueField(issue.path) ?? 'other'] ??= []).push(issue.message);
+  for (const { path, message } of issues) {
+    const field = channelIssueField(path);
+    if (field) (groups[field] ??= []).push(message);
+    else (groups.other ??= []).push(path.length > 0 ? `${path.join('.')} ${message}` : message);
+  }
   return groups;
 }
 

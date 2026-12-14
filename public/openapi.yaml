@@ -525,7 +525,8 @@ paths:
                 - success
                 - error
                 type: object
-          description: names the option key core rejected
+          description: rejects an invalid body; `issues` names each config key core
+            rejected
         '401':
           content:
             application/json:

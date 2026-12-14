@@ -43,8 +43,9 @@ if ENV['OPENAPI']
     example.metadata.dig(:example_group, :openapi, :tags) || example.metadata[:tags]
   }
   RSpec::OpenAPI.description_builder = lambda { |example|
-    example.metadata.dig(:example_group, :openapi,
-                         :description) || example.metadata[:description] || example.description
+    # +openapi_description+ lets examples that share a status publish one neutral wording (RSpec reserves +description+).
+    example.metadata[:openapi_description] || example.metadata.dig(:example_group, :openapi, :description) ||
+      example.metadata[:description] || example.description
   }
 
   # Keep path keys relative to /api/v1 because servers include the versioned base path.

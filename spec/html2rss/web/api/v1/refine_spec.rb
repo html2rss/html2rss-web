@@ -135,14 +135,16 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       expect(Html2rss).not_to have_received(:test)
     end
 
-    it 'rejects options the token gate rejects', :aggregate_failures, openapi: false do
-      [{ channel: { time_zone: 'Mars/Olympus' } }, { auto_source: { cleanup: { keep_sponsored: 'yes' } } },
-       { selectors:, auto_source: { cleanup: { keep_sponsored: true } } }].each do |payload|
+    it 'rejects options the token gate rejects, naming keys only when core judged them', :aggregate_failures,
+       openapi: false do
+      { { channel: { time_zone: 'Mars/Olympus' } } => [%w[channel time_zone]],
+        { auto_source: { cleanup: { keep_sponsored: 'yes' } } } => [%w[auto_source cleanup keep_sponsored]],
+        { selectors:, auto_source: { cleanup: { keep_sponsored: true } } } => nil }.each do |payload, paths|
         refine_post('preview', { url: page_url, **payload })
 
         expect(last_response.status).to eq(400), payload.inspect
+        expect(JSON.parse(last_response.body)['error']['issues']&.map { it['path'] }).to eq(paths), payload.inspect
       end
-      expect(JSON.parse(last_response.body)['error']).not_to have_key('issues')
       expect(Html2rss).not_to have_received(:test)
     end
 
