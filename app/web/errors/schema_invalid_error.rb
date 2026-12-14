@@ -12,7 +12,7 @@ module Html2rss
       # @param report [Html2rss::Config::ValidationReport]
       def initialize(report)
         @report = report
-        super(report.to_s)
+        super
       end
     end
   end
