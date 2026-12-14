@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../app/http_cache'
+require_relative '../app/eol_notice'
 require_relative '../helpers/auto_source'
 require 'html2rss'
 
@@ -24,10 +25,10 @@ module Html2rss
 
               url = Addressable::URI.parse(Base64.urlsafe_decode64(encoded_url))
 
-              feed = Html2rss.feed(stylesheets: [{ href: '/rss.xsl', type: 'text/xsl' }],
-                                   strategy:,
-                                   channel: { url: url.to_s },
-                                   auto_source: {})
+              feed = EolNotice.add_to(Html2rss.feed(stylesheets: [{ href: '/rss.xsl', type: 'text/xsl' }],
+                                                    strategy:,
+                                                    channel: { url: url.to_s },
+                                                    auto_source: {}))
 
               HttpCache.expires(response, AutoSource.ttl_in_seconds(feed), cache_control: 'private, must-revalidate')
 

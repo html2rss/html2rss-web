@@ -2,6 +2,11 @@
 
 # html2rss-web
 
+> [!WARNING]
+> **End of life:** this branch and the `gilcreator/html2rss-web` Docker image are no longer updated.
+> Move to the `html2rss/web` image by following the
+> [migration guide](https://html2rss.github.io/web-application/guides/migrate-from-gilcreator-image/).
+
 This web application scrapes websites to build and deliver RSS 2.0 feeds.
 
 ## 🌐 Community & Resources

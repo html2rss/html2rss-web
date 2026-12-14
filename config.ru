@@ -28,6 +28,9 @@ if ENV.key?('SENTRY_DSN')
   use Sentry::Rack::CaptureExceptions
 end
 
+require_relative 'app/eol_notice'
+Html2rss::Web::EolNotice.warn_at_boot
+
 dev = ENV.fetch('RACK_ENV', nil) == 'development'
 requires = Dir['app/**/*.rb']
 

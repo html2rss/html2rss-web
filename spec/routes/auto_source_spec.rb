@@ -82,6 +82,12 @@ RSpec.describe Html2rss::Web::App do # rubocop:disable RSpec/SpecFilePathFormat
         expect(response.get_header('cache-control')).to eq 'must-revalidate, no-cache, no-store, private, max-age=0'
         expect(response.get_header('content-type')).to eq described_class::CONTENT_TYPE_RSS
       end
+
+      it 'adds the end-of-life item exactly once' do
+        guid = "html2rss-web-eol-#{Time.now.utc.strftime('%Y-%m')}"
+
+        expect(response.body.scan(%(<guid isPermaLink="false">#{guid}</guid>)).size).to eq 1
+      end
     end
 
     context 'when strategy is not registered' do
