@@ -158,18 +158,16 @@ interface ErrorPayload {
   error?: { message?: unknown; issues?: unknown };
 }
 
+const isIssue = (issue: unknown): issue is RefineIssue => {
+  const { path, message } = (issue ?? {}) as { path?: unknown; message?: unknown };
+  return Array.isArray(path) && path.every((key) => typeof key === 'string') && typeof message === 'string';
+};
+
 /**
-The error envelope's `issues` carry dotted config paths; the UI places them like validation report paths.
+The error envelope's `issues` share the validate report's shape: core's key path and message.
 */
 function wireIssues(raw: unknown): RefineIssue[] {
-  return Array.isArray(raw)
-    ? raw
-        .filter(
-          (issue: { path?: unknown; message?: unknown }): issue is { path: string; message: string } =>
-            typeof issue?.path === 'string' && typeof issue.message === 'string'
-        )
-        .map(({ path, message }) => ({ path: path.split('.'), message }))
-    : [];
+  return Array.isArray(raw) ? raw.filter(isIssue).map(({ path, message }) => ({ path, message })) : [];
 }
 
 async function post(path: string, body: object, token: string, signal?: AbortSignal): Promise<unknown> {

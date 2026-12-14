@@ -616,7 +616,7 @@ describe('RefineWorkspace', () => {
         const { channel } = (await request.json()) as { channel?: { language?: string; time_zone?: string } };
         const issues = Object.entries(channel ?? {})
           .filter(([, value]) => value && rejections.has(value))
-          .map(([key, value = '']) => ({ path: `channel.${key}`, message: rejections.get(value) }));
+          .map(([key, value = '']) => ({ path: ['channel', key], message: rejections.get(value) }));
         return issues.length > 0
           ? HttpResponse.json(
               { success: false, error: { kind: 'input', code: 'BAD_REQUEST', message: 'flat', issues } },
@@ -641,8 +641,51 @@ describe('RefineWorkspace', () => {
       expect(field.getAttribute('aria-describedby')).toContain(message.parentElement?.id);
     }
     expect(screen.queryByText('flat')).not.toBeInTheDocument();
-    expect(screen.getByText(COPY.refinePreviewWaitsForFix)).toBeInTheDocument();
+    expect(screen.getByText(COPY.refineGroupNeedsFix)).toBeInTheDocument();
+    expect(screen.getByText(COPY.refinePreviewWaitsForFix).closest('[role="status"]')).toHaveAttribute(
+      'aria-live',
+      'polite'
+    );
     expect(createButton()).toBeDisabled();
+  });
+
+  it('keeps the failure card when a rejection has an issue no field owns', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stub();
+    server.use(
+      http.post('/api/v1/refine/preview', async ({ request }) => {
+        const { channel } = (await request.json()) as { channel?: { language?: string } };
+        return channel?.language
+          ? HttpResponse.json(
+              {
+                success: false,
+                error: {
+                  kind: 'input',
+                  code: 'BAD_REQUEST',
+                  message: 'Options were rejected',
+                  issues: [
+                    { path: ['channel', 'language'], message: 'is in invalid format' },
+                    { path: ['filters', 'exclude'], message: 'is too long' },
+                  ],
+                },
+              },
+              { status: 400 }
+            )
+          : HttpResponse.json({ success: true, data: autoPreview });
+      })
+    );
+    renderWorkspace();
+    await screen.findByText('First post');
+
+    const field = screen.getByLabelText(COPY.refineLanguageLabel);
+    fireEvent.input(field, { target: { value: 'qq qq' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await pastTypingPause();
+
+    expect(await screen.findByText('Options were rejected')).toBeInTheDocument();
+    expect(screen.queryByText('is in invalid format')).not.toBeInTheDocument();
+    expect(field).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(COPY.refineGroupNeedsFix)).not.toBeInTheDocument();
   });
 
   it('shows a plain next step instead of schema codes when nothing matches', async () => {

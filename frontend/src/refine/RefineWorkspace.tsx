@@ -416,6 +416,9 @@ export function RefineWorkspace({
         <details class="refine-group">
           <summary class="refine-group__summary">
             <span class="refine-group__title">{COPY.refineReadingTitle}</span>
+            {problems('language').length + problems('timeZone').length > 0 && (
+              <span class="field-error">{COPY.refineGroupNeedsFix}</span>
+            )}
             <span class="refine-group__state">
               {[
                 draft.fetchMethod ? COPY.refineFetchBrowserSummary : COPY.refineFetchDefaultSummary,

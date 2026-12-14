@@ -361,6 +361,9 @@ interface ComboFieldProperties {
   rejection on its field path, shown here through `problems`.
   */
   canonical: (text: string) => string;
+  /**
+  Core's messages for the value this field sent; each shows under the field and marks it invalid.
+  */
   problems: readonly string[];
   onChange: (value: string) => void;
 }

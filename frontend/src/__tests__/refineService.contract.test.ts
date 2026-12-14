@@ -277,6 +277,21 @@ describe('refineService', () => {
     expect(classifyFailure(error)).toEqual({ kind: 'message', message: 'Upstream page timed out' });
   });
 
+  it('carries per-field issues from the error envelope onto the failure', async () => {
+    const issues = [{ path: ['channel', 'time_zone'], message: 'is not a known IANA time zone identifier' }];
+    server.use(
+      http.post('/api/v1/refine/preview', () =>
+        HttpResponse.json(
+          { success: false, error: { code: 'BAD_REQUEST', message: 'flat', kind: 'input', issues } },
+          { status: 400 }
+        )
+      )
+    );
+
+    const error = await rejectionOf(previewOptions('https://example.com/a', {}, 'tok'));
+    expect(classifyFailure(error)).toEqual({ kind: 'message', message: 'flat', issues });
+  });
+
   it('calls only a request that got no response offline, and a timeout too slow', async () => {
     server.use(http.post('/api/v1/refine/preview', () => HttpResponse.error()));
 

@@ -89,6 +89,9 @@ describe('refineDraft', () => {
     [['selectors', 'url', 'selector'], 'link'],
     [['selectors', 'published_at'], 'published'],
     [['selectors', 'summary'], undefined],
+    [['channel', 'language'], 'language'],
+    [['channel', 'time_zone'], 'timeZone'],
+    [['channel', 'url'], undefined],
     [[], undefined],
   ] as const)('places issue path %j on %s', (path, field) => {
     expect(issueField(path)).toBe(field);
