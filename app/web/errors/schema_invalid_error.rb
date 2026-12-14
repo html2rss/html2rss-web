@@ -3,8 +3,8 @@
 module Html2rss
   module Web
     ##
-    # HTTP 400 for client config the gem schema rejected. Carries core's report so the API can place
-    # each issue on its field without re-validating.
+    # HTTP 400 for client input core's config schema rejected. Carries the gem report so the
+    # error envelope can name each rejected key without web re-validating.
     class SchemaInvalidError < BadRequestError
       # @return [Html2rss::Config::ValidationReport]
       attr_reader :report
@@ -14,9 +14,6 @@ module Html2rss
         @report = report
         super
       end
-
-      # @return [Array<Hash{Symbol=>Object}>] each issue's config path (key array) and core's message
-      def issues = report.issues.map { it.to_h.slice(:path, :message) }.freeze
     end
   end
 end

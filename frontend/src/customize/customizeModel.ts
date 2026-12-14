@@ -6,6 +6,7 @@ import type {
   CustomizePreview,
 } from './customizeService';
 import {
+  channelIssueField,
   issueField,
   type ChannelFieldId,
   type CustomizeDraft,
@@ -207,8 +208,22 @@ export function compactUrl(url: string): string {
   }
 }
 
+/**
+Core's messages for a rejected preview, by channel control. `other` holds every issue no control owns, prefixed
+with its key path because it is shown away from any field.
+*/
+export function groupChannelIssues(issues: readonly CustomizeIssue[]) {
+  const groups: Partial<Record<ChannelFieldId | 'other', string[]>> = {};
+  for (const { path, message } of issues) {
+    const field = channelIssueField(path);
+    if (field) (groups[field] ??= []).push(message);
+    else (groups.other ??= []).push(path.length > 0 ? `${path.join('.')} ${message}` : message);
+  }
+  return groups;
+}
+
 export function groupIssues(issues: readonly CustomizeIssue[]) {
-  const groups: Partial<Record<'items' | CustomizeFieldId | ChannelFieldId | 'other', CustomizeIssue[]>> = {};
+  const groups: Partial<Record<'items' | CustomizeFieldId | 'other', CustomizeIssue[]>> = {};
   // eslint-disable-next-line unicorn/prefer-group-by -- Object.groupBy is outside the configured TypeScript lib.
   for (const issue of issues) {
     const place = issueField(issue.path) ?? 'other';

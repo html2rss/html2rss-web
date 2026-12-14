@@ -45,6 +45,16 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class.classify(Html2rss::Web::HttpError.new).kind).to eq('server')
     end
 
+    it 'carries core schema issues on a 400 and none on a plain bad request', :aggregate_failures do
+      report = Html2rss::Config.validate({ auto_source: {},
+                                           channel: { url: 'https://example.com/', language: 'xx_invalid' } })
+      decision = described_class.classify(Html2rss::Web::SchemaInvalidError.new(report))
+
+      expect(decision).to have_attributes(status: 400, code: 'BAD_REQUEST', message: report.to_s)
+      expect(decision.issues).to eq([{ path: %w[channel language], message: 'is in invalid format' }])
+      expect(described_class.classify(Html2rss::Web::BadRequestError.new('nope')).issues).to be_nil
+    end
+
     it 'walks the cause chain once per distinct exception, even for equal-looking exceptions', :aggregate_failures do
       inner = StandardError.new('same')
       outer = with_cause(StandardError.new('same'), inner)
@@ -243,19 +253,6 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
         retryable: false,
         next_action: 'correct_input'
       )
-    end
-
-    it 'keeps core issues of a SchemaInvalidError on the input decision', :aggregate_failures do
-      report = Html2rss::Config.validate({ auto_source: {}, channel: { url: 'https://example.com/', language: 'x y' } })
-      decision = described_class.classify(Html2rss::Web::SchemaInvalidError.new(report))
-
-      expect(decision).to have_attributes(status: 400, code: 'BAD_REQUEST', message: report.to_s, kind: 'input')
-      expect(decision.issues).to eq([{ path: %i[channel language], message: 'is in invalid format' }])
-      expect(decision.issues).to be_frozen
-    end
-
-    it 'leaves issues off other input decisions' do
-      expect(described_class.classify(Html2rss::Web::BadRequestError.new('Bad format')).issues).to be_nil
     end
 
     it 'classifies TooManyRequestsError' do

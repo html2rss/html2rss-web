@@ -117,7 +117,6 @@ export const COPY = {
   customizeKeepSponsoredLabel: (hidden = 0) =>
     hidden > 0 ? `Keep sponsored items (${hidden} hidden)` : 'Keep sponsored items',
   customizeReadingTitle: 'Reading the page',
-  customizeGroupNeedsFix: 'Needs a fix',
   customizeAuto: 'Auto',
   customizeAutoLanguage: 'Auto language',
   customizeAutoTimeZone: 'Auto time zone',

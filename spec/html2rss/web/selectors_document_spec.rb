@@ -45,10 +45,12 @@ RSpec.describe Html2rss::Web::SelectorsDocument do
     end
 
     it 'raises SchemaInvalidError carrying the gem report as message', :aggregate_failures do
-      expect { described_class.parse(items: { selector: '' }) }.to raise_error(Html2rss::Web::SchemaInvalidError) do |e|
-        expect(e.report).not_to be_success
-        expect(e.message).to eq(e.report.to_s)
-      end
+      expect do
+        described_class.parse(items: { selector: '' })
+      end.to raise_error(Html2rss::Web::SchemaInvalidError) { |error|
+               expect(error.report).not_to be_success
+               expect(error.message).to eq(error.report.to_s)
+             }
     end
 
     it 'leaves gsub pattern bounds to the gem compile step', :aggregate_failures do

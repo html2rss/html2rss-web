@@ -78,14 +78,7 @@ export type CustomizeFailure =
   | { readonly kind: 'offline' }
   | { readonly kind: 'timeout' }
   | { readonly kind: 'server'; readonly status: number }
-  | {
-      readonly kind: 'message';
-      readonly message: string;
-      /**
-      Core's per-field issues, when the server placed the rejection on config paths.
-      */
-      readonly issues?: readonly CustomizeIssue[];
-    };
+  | { readonly kind: 'message'; readonly message: string };
 
 interface ThrownFailure {
   name?: string;
@@ -97,7 +90,10 @@ interface ThrownFailure {
   The server's own sentence, absent when the body was not an API envelope (for example a proxy error page).
   */
   wireMessage?: string;
-  issues?: readonly CustomizeIssue[];
+  /**
+  The keys core's schema rejected, when the server named them.
+  */
+  issues?: CustomizeIssue[];
 }
 
 const DEFAULT_RETRY_AFTER_SECONDS = 30;
@@ -110,15 +106,27 @@ const REQUEST_TIMEOUT_MS = 90_000;
 Only a request that got no response is "offline"; any HTTP answer is described by its message or status.
 */
 export function classifyFailure(error: unknown): CustomizeFailure {
-  const { name, kind, nextAction, status, retryAfter, wireMessage, issues } = (error ?? {}) as ThrownFailure;
+  const { name, kind, nextAction, status, retryAfter, wireMessage } = (error ?? {}) as ThrownFailure;
   if (name === 'TimeoutError') return { kind: 'timeout' };
   if (kind === 'auth' || nextAction === 'enter_token') return { kind: 'auth' };
   if (status === 429) return { kind: 'rate_limited', retryAfter: retryAfter ?? DEFAULT_RETRY_AFTER_SECONDS };
   if (status === undefined) return { kind: 'offline' };
-  if (!wireMessage) return { kind: 'server', status };
-  return issues?.length
-    ? { kind: 'message', message: wireMessage, issues }
-    : { kind: 'message', message: wireMessage };
+  return wireMessage ? { kind: 'message', message: wireMessage } : { kind: 'server', status };
+}
+
+/**
+A wire issue the client can place: an array path and a sentence. Anything else is dropped.
+*/
+function isIssue(value: unknown): value is CustomizeIssue {
+  const { path, message } = (value ?? {}) as { path?: unknown; message?: unknown };
+  return Array.isArray(path) && path.every((part) => typeof part === 'string') && typeof message === 'string';
+}
+
+/**
+The rejected keys a failed request carried; empty when the server named none.
+*/
+export function rejectedIssues(error: unknown): readonly CustomizeIssue[] {
+  return (error as ThrownFailure | undefined)?.issues ?? [];
 }
 
 export async function suggestSelectors(url: string, token: string, signal?: AbortSignal) {
@@ -153,23 +161,6 @@ export async function listStrategies(signal?: AbortSignal): Promise<string[]> {
   return (payload?.data?.strategies ?? []).map((strategy) => strategy.id);
 }
 
-interface ErrorPayload {
-  data?: unknown;
-  error?: { message?: unknown; issues?: unknown };
-}
-
-const isIssue = (issue: unknown): issue is CustomizeIssue => {
-  const { path, message } = (issue ?? {}) as { path?: unknown; message?: unknown };
-  return Array.isArray(path) && path.every((key) => typeof key === 'string') && typeof message === 'string';
-};
-
-/**
-The error envelope's `issues` share the validate report's shape: core's key path and message.
-*/
-function wireIssues(raw: unknown): CustomizeIssue[] {
-  return Array.isArray(raw) ? raw.filter(isIssue).map(({ path, message }) => ({ path, message })) : [];
-}
-
 async function post(path: string, body: object, token: string, signal?: AbortSignal): Promise<unknown> {
   // One controller carries both the caller's abort and the timeout, so either cancels the request.
   const controller = new AbortController();
@@ -180,7 +171,7 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
     REQUEST_TIMEOUT_MS
   );
   let response: Response;
-  let payload: ErrorPayload | undefined;
+  let payload: { data?: unknown; error?: { message?: unknown; issues?: unknown } } | undefined;
   try {
     response = await fetch(resolveApiUrl(`feeds/${path}`), {
       method: 'POST',
@@ -188,7 +179,9 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-    payload = await readJsonResponse<ErrorPayload>(response);
+    payload = await readJsonResponse<{ data?: unknown; error?: { message?: unknown; issues?: unknown } }>(
+      response
+    );
   } catch (error) {
     throw controller.signal.reason instanceof DOMException && controller.signal.reason.name === 'TimeoutError'
       ? controller.signal.reason
@@ -203,12 +196,14 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
     const header = response.headers.get('Retry-After');
     const retryAfter = header ? Number(header) : NaN;
     const wireMessage = typeof payload?.error?.message === 'string' ? payload.error.message : undefined;
-    const issues = wireIssues(payload?.error?.issues);
+    const issues = Array.isArray(payload?.error?.issues)
+      ? (payload.error.issues as unknown[]).filter(isIssue)
+      : undefined;
     throw {
       ...error,
       ...(Number.isFinite(retryAfter) && { retryAfter }),
       ...(wireMessage && { wireMessage }),
-      ...(issues.length > 0 && { issues }),
+      ...(issues && { issues }),
     };
   }
 

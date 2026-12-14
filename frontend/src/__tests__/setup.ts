@@ -1,6 +1,13 @@
 import '@testing-library/jest-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/preact';
+import { options } from 'preact';
+
+// Preact flushes effects after paint through rAF plus a fallback timer, and the
+// timer calls cancelAnimationFrame. A timer that fires after jsdom tears down
+// throws "cancelAnimationFrame is not defined" and fails the run. A timer-only
+// scheduler needs no rAF globals.
+options.requestAnimationFrame = (callback) => setTimeout(callback, 0);
 
 let server: typeof import('./mocks/server').server;
 

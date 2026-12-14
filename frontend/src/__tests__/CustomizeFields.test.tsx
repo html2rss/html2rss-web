@@ -90,7 +90,6 @@ function renderCombo(
         value={value}
         options={options}
         canonical={canonical}
-        problems={[]}
         onChange={(next) => {
           seen.value = next;
           setValue(next);

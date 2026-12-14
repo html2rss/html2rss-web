@@ -79,16 +79,6 @@ RSpec.describe Html2rss::Web::ErrorResponder do
   end
 
   describe '.respond' do
-    it 'adds core issues to the api error envelope of a schema-invalid request' do
-      report = Html2rss::Config.validate({ auto_source: {},
-                                           channel: { url: 'https://example.com/', time_zone: 'Nowhere' } })
-      _, body = respond_with(error: Html2rss::Web::SchemaInvalidError.new(report), path: '/api/v1/feeds/preview',
-                             target: Html2rss::Web::RequestTarget::API)
-
-      expect(JSON.parse(body).dig('error', 'issues'))
-        .to eq([{ 'path' => %w[channel time_zone], 'message' => 'is not a known IANA time zone identifier' }])
-    end
-
     it 'captures a non-http internal error in Sentry' do
       sentry = stub_sentry
 
@@ -368,6 +358,22 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       allow(Sentry).to receive(:capture_exception).and_raise(StandardError)
 
       expect { respond_with(error: StandardError.new('x'), path: '/x') }.not_to raise_error
+    end
+  end
+
+  describe 'schema issues in the API envelope' do
+    def api_error_body(error)
+      _response, body = respond_with(error:, path: '/api/v1/feeds/preview', target: Html2rss::Web::RequestTarget::API)
+      JSON.parse(body).fetch('error')
+    end
+
+    it 'lists the rejected keys only when core reported them', :aggregate_failures do
+      report = Html2rss::Config.validate({ auto_source: {},
+                                           channel: { url: 'https://example.com/', time_zone: 'Mars/Olympus' } })
+
+      expect(api_error_body(Html2rss::Web::SchemaInvalidError.new(report))['issues'])
+        .to eq([{ 'path' => %w[channel time_zone], 'message' => 'is not a known IANA time zone identifier' }])
+      expect(api_error_body(Html2rss::Web::BadRequestError.new('nope'))).not_to have_key('issues')
     end
   end
 end

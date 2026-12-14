@@ -425,9 +425,6 @@ export function CustomizeWorkspace({
         <details class="customize-group">
           <summary class="customize-group__summary">
             <span class="customize-group__title">{COPY.customizeReadingTitle}</span>
-            {problems('language').length + problems('timeZone').length > 0 && (
-              <span class="field-error">{COPY.customizeGroupNeedsFix}</span>
-            )}
             <span class="customize-group__state">
               {[
                 draft.fetchMethod ? COPY.customizeFetchBrowserSummary : COPY.customizeFetchDefaultSummary,
@@ -453,7 +450,7 @@ export function CustomizeWorkspace({
               hint={COPY.customizeLanguageHint}
               options={languages}
               canonical={canonicalLanguage}
-              problems={problems('language')}
+              errors={customize.channelIssues.language}
               onChange={(language) => setDraft({ ...draft, language })}
             />
             <ComboField
@@ -463,7 +460,7 @@ export function CustomizeWorkspace({
               hint={COPY.customizeTimeZoneHint}
               options={timeZones}
               canonical={canonicalTimeZone}
-              problems={problems('timeZone')}
+              errors={customize.channelIssues.timeZone}
               onChange={(timeZone) => setDraft({ ...draft, timeZone })}
             />
           </div>

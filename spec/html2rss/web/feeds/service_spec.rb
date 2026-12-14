@@ -369,8 +369,7 @@ RSpec.describe Html2rss::Web::Feeds::Service do
           cacheable: false,
           retryable: false,
           next_action: 'correct_input',
-          retry_action: 'none',
-          issues: nil
+          retry_action: 'none'
         )
       )
     end

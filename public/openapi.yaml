@@ -525,7 +525,8 @@ paths:
                 - success
                 - error
                 type: object
-          description: places a rejected channel option on its config path
+          description: rejects an invalid body; `issues` names each config key core
+            rejected
         '401':
           content:
             application/json:

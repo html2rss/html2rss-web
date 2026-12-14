@@ -357,14 +357,13 @@ interface ComboFieldProperties {
   */
   options: readonly ComboOption[];
   /**
-  Canonical casing for typed text that matches no option; core judges the value, and the preview API places a
-  rejection on its field path, shown here through `problems`.
+  Canonical casing for typed text that matches no option; core judges the value.
   */
   canonical: (text: string) => string;
   /**
-  Core's messages for the value this field sent; each shows under the field and marks it invalid.
+  Core's rejection of the sent value, as the preview API named it for this field.
   */
-  problems: readonly string[];
+  errors?: readonly string[];
   onChange: (value: string) => void;
 }
 
@@ -382,7 +381,7 @@ export function ComboField({
   hint,
   options,
   canonical,
-  problems,
+  errors = [],
   onChange,
 }: ComboFieldProperties) {
   const [query, setQuery] = useState<string>();
@@ -449,7 +448,7 @@ export function ComboField({
   };
 
   return (
-    <FieldRow id={id} label={label} hint={shownHint} isHintReserved isHintPinned={isUnsent} errors={problems}>
+    <FieldRow id={id} label={label} hint={shownHint} isHintReserved isHintPinned={isUnsent} errors={errors}>
       <div class="combo-field">
         <input
           id={id}
@@ -464,8 +463,8 @@ export function ComboField({
           aria-expanded={isOpen}
           aria-controls={listId}
           aria-activedescendant={isOpen && active >= 0 ? `${id}-option-${active}` : undefined}
-          aria-invalid={problems.length > 0 || undefined}
-          aria-describedby={describedBy(id, shownHint, problems)}
+          aria-invalid={errors.length > 0 || undefined}
+          aria-describedby={describedBy(id, shownHint, errors)}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
             setIsUnsent(false);

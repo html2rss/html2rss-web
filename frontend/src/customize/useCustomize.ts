@@ -4,6 +4,7 @@ import {
   classifyFailure,
   listStrategies,
   previewOptions,
+  rejectedIssues,
   suggestSelectors,
   validateSelectors,
   type CustomizeCandidates,
@@ -13,13 +14,13 @@ import {
 } from './customizeService';
 import {
   emptyDraft,
-  issueField,
   optionsFromDraft,
   isUsingSelectors,
   type CustomizeDraft,
   type CustomizeFeedOptions,
   type CustomizeFieldId,
 } from './customizeDraft';
+import { groupChannelIssues } from './customizeModel';
 
 /**
 Typing pauses shorter than this coalesce into one live fetch.
@@ -71,6 +72,8 @@ export function useCustomize({ url, token, onAuthFailure }: UseCustomizeOptions)
   const [suggestAttempt, setSuggestAttempt] = useState(0);
   const [strategies, setStrategies] = useState<readonly string[]>([]);
   const [issues, setIssues] = useState<readonly CustomizeIssue[]>([]);
+  // Core's rejection of the channel language or time zone, shown on that control until the draft changes.
+  const [channelIssues, setChannelIssues] = useState<ReturnType<typeof groupChannelIssues>>({});
   const [preview, setPreview] = useState<PreviewState>({ status: 'loading' });
   // The options the shown preview sent; saving sends exactly these, and only while the draft still maps to them.
   const [previewed, setPreviewed] = useState<{
@@ -130,6 +133,7 @@ export function useCustomize({ url, token, onAuthFailure }: UseCustomizeOptions)
   const hasRequestedSuggest = suggestAttempt > 0;
 
   useEffect(() => {
+    setChannelIssues({});
     if (isBlocked) return;
     const cached = previews.get(cacheKey);
     if (cached) {
@@ -162,16 +166,17 @@ export function useCustomize({ url, token, onAuthFailure }: UseCustomizeOptions)
         setPreviewed({ key, options });
       } catch (error) {
         if (signal.aborted) return;
-        fail(error, (failure) => {
-          // Rejected options the server placed on their controls wait for a fix there, like selector issues.
-          const placed = failure.kind === 'message' ? (failure.issues ?? []) : [];
-          if (placed.length > 0 && placed.every((issue) => issueField(issue.path))) {
-            setIssues(placed);
-            setPreview({ status: 'invalid' });
-            return;
-          }
-          setPreview({ status: 'failed', failure });
-        });
+        const { other, ...placed } = groupChannelIssues(rejectedIssues(error));
+        setChannelIssues(placed);
+        const hasPlaced = Object.keys(placed).length > 0;
+        // Every rejected key has its control: the preview waits for the fix, like a selector issue.
+        if (hasPlaced && !other) setPreview({ status: 'invalid' });
+        else
+          fail(
+            // A placed key shows on its control, so the page-level message names only the rest.
+            hasPlaced ? { ...(error as object), wireMessage: other?.join('; ') } : error,
+            (failure) => setPreview({ status: 'failed', failure })
+          );
       }
     };
     // The first attempt runs at once; every later one waits for a typing pause.
@@ -229,6 +234,7 @@ export function useCustomize({ url, token, onAuthFailure }: UseCustomizeOptions)
     isUsingSelectors: isUsingSelectors(draft),
     browserAvailable: strategies.includes(BROWSER_STRATEGY),
     issues,
+    channelIssues,
     preview,
     canSave,
     saveOptions,

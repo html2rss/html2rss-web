@@ -154,16 +154,24 @@ export function optionsFromDraft(draft: CustomizeDraft): CustomizeFeedOptions {
 
 export type ChannelFieldId = 'language' | 'timeZone';
 
-const CHANNEL_FIELDS: ReadonlyMap<string, ChannelFieldId> = new Map([
-  ['language', 'language'],
-  ['time_zone', 'timeZone'],
-]);
+const CHANNEL_WIRE: Readonly<Record<ChannelFieldId, string>> = {
+  language: 'language',
+  timeZone: 'time_zone',
+};
+
+/**
+Which channel control a rejected-options issue belongs to: only an exact `channel.<key>` path is placed.
+*/
+export function channelIssueField(path: readonly string[]): ChannelFieldId | undefined {
+  return path.length === 2 && path[0] === 'channel'
+    ? (Object.keys(CHANNEL_WIRE) as ChannelFieldId[]).find((field) => CHANNEL_WIRE[field] === path[1])
+    : undefined;
+}
 
 /**
 Which draft control a gem validation issue belongs to; unplaced issues are shown in the summary.
 */
-export function issueField(path: readonly string[]): 'items' | CustomizeFieldId | ChannelFieldId | undefined {
-  if (path[0] === 'channel') return CHANNEL_FIELDS.get(path[1] ?? '');
+export function issueField(path: readonly string[]): 'items' | CustomizeFieldId | undefined {
   const head = path[path.indexOf('selectors') + 1];
   return head === 'items' ? 'items' : CUSTOMIZE_FIELDS.find((field) => FIELD_WIRE[field].key === head);
 }

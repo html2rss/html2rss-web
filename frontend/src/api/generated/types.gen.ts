@@ -209,7 +209,7 @@ export type CreateFeedData = {
 
 export type CreateFeedErrors = {
     /**
-     * places a rejected channel option on its config path
+     * rejects an invalid body; `issues` names each config key core rejected
      */
     400: {
         error: {

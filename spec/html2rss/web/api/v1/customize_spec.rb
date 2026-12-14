@@ -124,22 +124,26 @@ RSpec.describe 'api/v1 customize', openapi: { example_mode: :none }, type: :requ
       )
     end
 
-    it 'places channel option issues on their config paths', :aggregate_failures do
-      { language: 'German', time_zone: 'Mars/Olympus' }.each do |key, value|
-        customize_post('preview', { url: page_url, channel: { key => value } })
+    it 'names the channel key core rejected', :aggregate_failures do
+      customize_post('preview', { url: page_url, channel: { language: 'xx_invalid' } })
 
-        expect(last_response.status).to eq(400)
-        expect(JSON.parse(last_response.body).dig('error', 'issues'))
-          .to contain_exactly(a_hash_including('path' => ['channel', key.to_s], 'message' => a_string_matching(/\S/)))
-      end
+      error = JSON.parse(last_response.body).fetch('error')
+      expect(last_response.status).to eq(400)
+      expect(error).to include('code' => 'BAD_REQUEST',
+                               'message' => 'channel.language [invalid_value] is in invalid format')
+      expect(error['issues']).to eq([{ 'path' => %w[channel language], 'message' => 'is in invalid format' }])
+      expect(Html2rss).not_to have_received(:test)
     end
 
-    it 'rejects options the token gate rejects', :aggregate_failures, openapi: false do
-      [{ channel: { time_zone: 'Mars/Olympus' } }, { auto_source: { cleanup: { keep_sponsored: 'yes' } } },
-       { selectors:, auto_source: { cleanup: { keep_sponsored: true } } }].each do |payload|
+    it 'rejects options the token gate rejects, naming keys only when core judged them', :aggregate_failures,
+       openapi: false do
+      { { channel: { time_zone: 'Mars/Olympus' } } => [%w[channel time_zone]],
+        { auto_source: { cleanup: { keep_sponsored: 'yes' } } } => [%w[auto_source cleanup keep_sponsored]],
+        { selectors:, auto_source: { cleanup: { keep_sponsored: true } } } => nil }.each do |payload, paths|
         customize_post('preview', { url: page_url, **payload })
 
         expect(last_response.status).to eq(400), payload.inspect
+        expect(JSON.parse(last_response.body)['error']['issues']&.map { it['path'] }).to eq(paths), payload.inspect
       end
       expect(Html2rss).not_to have_received(:test)
     end
