@@ -263,9 +263,11 @@ if ENV['OPENAPI']
     next unless path_map.is_a?(Hash)
 
     normalized_paths = {}
+    # Customize actions share the /feeds/<segment> shape with render-by-token; the route table tells them apart.
+    customize_paths = Html2rss::Web::Routes::ApiV1::FeedRoutes::CUSTOMIZE_HANDLERS.keys.map { "/api/v1/feeds/#{it}" }
     path_map.each do |raw_path, operation|
       original_path = raw_path.to_s
-      normalized = if original_path.match?(%r{\A/api/v1/feeds/[^/]+\z})
+      normalized = if original_path.match?(%r{\A/api/v1/feeds/[^/]+\z}) && !customize_paths.include?(original_path)
                      '/feeds/{token}'
                    elsif original_path.start_with?('/api/v1')
                      original_path.delete_prefix('/api/v1')
