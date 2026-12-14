@@ -152,6 +152,22 @@ export function optionsFromDraft(draft: RefineDraft): RefineFeedOptions {
   return options;
 }
 
+export type ChannelFieldId = 'language' | 'timeZone';
+
+const CHANNEL_WIRE: Readonly<Record<ChannelFieldId, string>> = {
+  language: 'language',
+  timeZone: 'time_zone',
+};
+
+/**
+Which channel control a rejected-options issue belongs to: only an exact `channel.<key>` path is placed.
+*/
+export function channelIssueField(path: readonly string[]): ChannelFieldId | undefined {
+  return path.length === 2 && path[0] === 'channel'
+    ? (Object.keys(CHANNEL_WIRE) as ChannelFieldId[]).find((field) => CHANNEL_WIRE[field] === path[1])
+    : undefined;
+}
+
 /**
 Which draft control a gem validation issue belongs to; unplaced issues are shown in the summary.
 */

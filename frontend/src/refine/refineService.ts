@@ -90,6 +90,10 @@ interface ThrownFailure {
   The server's own sentence, absent when the body was not an API envelope (for example a proxy error page).
   */
   wireMessage?: string;
+  /**
+  The keys core's schema rejected, when the server named them.
+  */
+  issues?: RefineIssue[];
 }
 
 const DEFAULT_RETRY_AFTER_SECONDS = 30;
@@ -108,6 +112,13 @@ export function classifyFailure(error: unknown): RefineFailure {
   if (status === 429) return { kind: 'rate_limited', retryAfter: retryAfter ?? DEFAULT_RETRY_AFTER_SECONDS };
   if (status === undefined) return { kind: 'offline' };
   return wireMessage ? { kind: 'message', message: wireMessage } : { kind: 'server', status };
+}
+
+/**
+The rejected keys a failed request carried; empty when the server named none.
+*/
+export function rejectedIssues(error: unknown): readonly RefineIssue[] {
+  return (error as ThrownFailure | undefined)?.issues ?? [];
 }
 
 export async function suggestSelectors(url: string, token: string, signal?: AbortSignal) {
@@ -152,7 +163,7 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
     REQUEST_TIMEOUT_MS
   );
   let response: Response;
-  let payload: { data?: unknown; error?: { message?: unknown } } | undefined;
+  let payload: { data?: unknown; error?: { message?: unknown; issues?: unknown } } | undefined;
   try {
     response = await fetch(resolveApiUrl(`refine/${path}`), {
       method: 'POST',
@@ -160,7 +171,9 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-    payload = await readJsonResponse<{ data?: unknown; error?: { message?: unknown } }>(response);
+    payload = await readJsonResponse<{ data?: unknown; error?: { message?: unknown; issues?: unknown } }>(
+      response
+    );
   } catch (error) {
     throw controller.signal.reason instanceof DOMException && controller.signal.reason.name === 'TimeoutError'
       ? controller.signal.reason
@@ -175,10 +188,14 @@ async function post(path: string, body: object, token: string, signal?: AbortSig
     const header = response.headers.get('Retry-After');
     const retryAfter = header ? Number(header) : NaN;
     const wireMessage = typeof payload?.error?.message === 'string' ? payload.error.message : undefined;
+    const issues = Array.isArray(payload?.error?.issues)
+      ? (payload.error.issues as RefineIssue[])
+      : undefined;
     throw {
       ...error,
       ...(Number.isFinite(retryAfter) && { retryAfter }),
       ...(wireMessage && { wireMessage }),
+      ...(issues && { issues }),
     };
   }
 

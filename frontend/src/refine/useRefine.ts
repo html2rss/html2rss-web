@@ -4,6 +4,7 @@ import {
   classifyFailure,
   listStrategies,
   previewOptions,
+  rejectedIssues,
   suggestSelectors,
   validateSelectors,
   type RefineCandidates,
@@ -19,6 +20,7 @@ import {
   type RefineFeedOptions,
   type RefineFieldId,
 } from './refineDraft';
+import { groupChannelIssues } from './refineModel';
 
 /**
 Typing pauses shorter than this coalesce into one live fetch.
@@ -70,6 +72,8 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
   const [suggestAttempt, setSuggestAttempt] = useState(0);
   const [strategies, setStrategies] = useState<readonly string[]>([]);
   const [issues, setIssues] = useState<readonly RefineIssue[]>([]);
+  // Core's rejection of the channel language or time zone, shown on that control until the draft changes.
+  const [channelIssues, setChannelIssues] = useState<ReturnType<typeof groupChannelIssues>>({});
   const [preview, setPreview] = useState<PreviewState>({ status: 'loading' });
   // The options the shown preview sent; saving sends exactly these, and only while the draft still maps to them.
   const [previewed, setPreviewed] = useState<{ readonly key: string; readonly options: RefineFeedOptions }>();
@@ -126,6 +130,7 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
   const hasRequestedSuggest = suggestAttempt > 0;
 
   useEffect(() => {
+    setChannelIssues({});
     if (isBlocked) return;
     const cached = previews.get(cacheKey);
     if (cached) {
@@ -157,7 +162,12 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
         setPreview({ status: 'ready', preview: result });
         setPreviewed({ key, options });
       } catch (error) {
-        if (!signal.aborted) fail(error, (failure) => setPreview({ status: 'failed', failure }));
+        if (signal.aborted) return;
+        const { other, ...placed } = groupChannelIssues(rejectedIssues(error));
+        setChannelIssues(placed);
+        // Every rejected key has its control: the preview waits for the fix, like a selector issue.
+        if (!other && Object.keys(placed).length > 0) setPreview({ status: 'invalid' });
+        else fail(error, (failure) => setPreview({ status: 'failed', failure }));
       }
     };
     // The first attempt runs at once; every later one waits for a typing pause.
@@ -215,6 +225,7 @@ export function useRefine({ url, token, onAuthFailure }: UseRefineOptions) {
     isUsingSelectors: isUsingSelectors(draft),
     browserAvailable: strategies.includes(BROWSER_STRATEGY),
     issues,
+    channelIssues,
     preview,
     canSave,
     saveOptions,

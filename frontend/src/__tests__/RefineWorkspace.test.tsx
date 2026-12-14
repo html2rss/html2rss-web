@@ -938,4 +938,43 @@ describe('RefineWorkspace', () => {
     expect(language).not.toHaveAttribute('aria-invalid');
     expect(screen.getByLabelText(COPY.refineTimeZoneLabel)).not.toHaveAttribute('aria-invalid');
   });
+  it('shows a rejected time zone on its own field and clears it when the value changes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stub();
+    const rejection = 'is not a known IANA time zone identifier';
+    server.use(
+      http.post('/api/v1/refine/preview', async ({ request }) => {
+        const body = (await request.json()) as { channel?: { time_zone?: string } };
+        return body.channel?.time_zone === 'Mars/Olympus'
+          ? HttpResponse.json(
+              {
+                success: false,
+                error: {
+                  kind: 'input',
+                  message: `channel.time_zone [invalid_value] ${rejection}`,
+                  issues: [{ path: ['channel', 'time_zone'], message: rejection }],
+                },
+              },
+              { status: 400 }
+            )
+          : HttpResponse.json({ success: true, data: autoPreview });
+      })
+    );
+    renderWorkspace();
+    await screen.findByText('First post');
+
+    const timeZone = screen.getByLabelText(COPY.refineTimeZoneLabel);
+    fireEvent.input(timeZone, { target: { value: 'Mars/Olympus' } });
+    fireEvent.keyDown(timeZone, { key: 'Enter' });
+    await pastTypingPause();
+    await waitFor(() => expect(timeZone).toHaveAttribute('aria-invalid', 'true'));
+    expect(timeZone.closest('.field-row')).toHaveTextContent(rejection);
+    expect(screen.getByLabelText(COPY.refineLanguageLabel)).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(COPY.refinePreviewFailed)).not.toBeInTheDocument();
+
+    fireEvent.input(timeZone, { target: { value: 'Europe/Berlin' } });
+    fireEvent.keyDown(timeZone, { key: 'Enter' });
+    expect(timeZone).not.toHaveAttribute('aria-invalid');
+    expect(timeZone.closest('.field-row')).not.toHaveTextContent(rejection);
+  });
 });
