@@ -590,12 +590,16 @@ describe('RefineWorkspace', () => {
   });
 
   it('places validation issues under their field and does not preview them', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const previews = stub({
       issues: [{ path: ['selectors', 'items', 'selector'], message: 'is not valid CSS' }],
     });
     renderWorkspace();
     await screen.findByText('First post');
     openPick();
+    // Seeded selectors validate only after the typing pause, which would eat most of findBy's budget.
+    await screen.findByLabelText(COPY.refineItemsLabel);
+    await pastTypingPause();
 
     expect(await screen.findByText('is not valid CSS')).toBeInTheDocument();
     expect(previews).toHaveLength(1);
