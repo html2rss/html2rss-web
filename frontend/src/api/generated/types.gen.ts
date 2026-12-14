@@ -551,6 +551,10 @@ export type PreviewRefineFeedErrors = {
     400: {
         error: {
             code: string;
+            issues?: Array<{
+                message: string;
+                path: string;
+            }>;
             kind: string;
             message: string;
             next_action: string;

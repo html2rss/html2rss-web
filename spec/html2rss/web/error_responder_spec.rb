@@ -79,6 +79,16 @@ RSpec.describe Html2rss::Web::ErrorResponder do
   end
 
   describe '.respond' do
+    it 'adds core issues to the api error envelope of a schema-invalid request' do
+      report = Html2rss::Config.validate({ auto_source: {},
+                                           channel: { url: 'https://example.com/', time_zone: 'Nowhere' } })
+      _, body = respond_with(error: Html2rss::Web::SchemaInvalidError.new(report), path: '/api/v1/refine/preview',
+                             target: Html2rss::Web::RequestTarget::API)
+
+      expect(JSON.parse(body).dig('error', 'issues'))
+        .to eq([{ 'path' => 'channel.time_zone', 'message' => 'is not a known IANA time zone identifier' }])
+    end
+
     it 'captures a non-http internal error in Sentry' do
       sentry = stub_sentry
 

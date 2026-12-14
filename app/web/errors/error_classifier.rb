@@ -63,6 +63,7 @@ module Html2rss
           case error
           in TooManyRequestsError then http_decision(error, Decisions::RETRY_META.merge(kind: 'client'))
           in UnauthorizedError then http_decision(error, Decisions::AUTH_META)
+          in SchemaInvalidError then http_decision(error, Decisions::INPUT_META.merge(issues: error.issues))
           in BadRequestError | ForbiddenError then http_decision(error, Decisions::INPUT_META)
           in HealthCheckFailedError then http_decision(error,
                                                        Decisions::INPUT_META.merge(kind: 'server', next_action: 'none'))

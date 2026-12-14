@@ -11,20 +11,6 @@ module Html2rss
     # {.parse} runs on create and again after the token signature verified, so a leaked signing
     # secret cannot widen what a token may execute.
     module SelectorsDocument
-      ##
-      # Raised when selectors fail gem schema validation. Carries the report so callers
-      # can render issues without re-validating.
-      class SchemaInvalid < BadRequestError
-        # @return [Html2rss::Config::ValidationReport]
-        attr_reader :report
-
-        # @param report [Html2rss::Config::ValidationReport]
-        def initialize(report)
-          @report = report
-          super
-        end
-      end
-
       # Keeps the signed token inside practical feed-URL lengths.
       MAX_BYTES = 2_048
       # Placeholder channel so schema validation can judge the selectors subtree alone.
@@ -40,7 +26,7 @@ module Html2rss
           return if absent?(raw)
 
           report, selectors = assess(raw)
-          raise SchemaInvalid, report unless report.success?
+          raise SchemaInvalidError, report unless report.success?
 
           selectors
         end

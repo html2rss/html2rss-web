@@ -124,6 +124,16 @@ RSpec.describe 'api/v1 refine', openapi: { example_mode: :none }, type: :request
       )
     end
 
+    it 'places channel option issues on their config paths', :aggregate_failures do
+      { language: 'German', time_zone: 'Mars/Olympus' }.each do |key, value|
+        refine_post('preview', { url: page_url, channel: { key => value } })
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body).dig('error', 'issues'))
+          .to contain_exactly(a_hash_including('path' => "channel.#{key}", 'message' => a_string_matching(/\S/)))
+      end
+    end
+
     it 'rejects options the token gate rejects', :aggregate_failures, openapi: false do
       [{ channel: { time_zone: 'Mars/Olympus' } }, { auto_source: { cleanup: { keep_sponsored: 'yes' } } },
        { selectors:, auto_source: { cleanup: { keep_sponsored: true } } }].each do |payload|
