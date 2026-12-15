@@ -160,6 +160,10 @@ export const COPY = {
   customizeWarnEnhanceThin: 'Filled-in descriptions are only categories or images.',
   customizeWarnNativeFeed: 'This site publishes its own feed. It may serve you better.',
   customizeWarnUnknown: 'The preview found a quality problem.',
+  customizeFixEnhanceNoOp:
+    'Apply turns off "Fill in missing details". Feed readers may show each item once more as new.',
+  customizeFixEnhanceThin:
+    'Apply turns off "Fill in missing details" and drops the descriptions it added. Feed readers may show each item once more as new.',
   customizeWarnApply: 'Apply',
   customizeWarnShow: 'Show',
   customizeWarnApplyLabel: (issue: string) => `Apply: ${issue}`,

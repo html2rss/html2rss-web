@@ -910,13 +910,34 @@ describe('CustomizeWorkspace', () => {
     renderWorkspace();
     openPick();
     await waitFor(() => expect(previews.at(-1)).toHaveProperty('selectors.items.enhance', true));
-    expect(await screen.findByText(summary)).toBeVisible();
+    // Web words the fix; core's summary is the fallback for codes web has no copy for.
+    expect(await screen.findByText(COPY.customizeFixEnhanceNoOp)).toBeVisible();
+    expect(screen.queryByText(summary)).toBeNull();
 
     fireEvent.click(
       await screen.findByRole('button', { name: COPY.customizeWarnApplyLabel(COPY.customizeWarnEnhanceNoOp) })
     );
     expect(screen.getByLabelText(new RegExp(COPY.customizeEnhanceLabel))).not.toBeChecked();
     await waitFor(() => expect(previews.at(-1)).toHaveProperty('selectors.items.enhance', false));
+  });
+
+  it("shows core's summary for a fix to a warning web has no copy for", async () => {
+    const summary = 'Core words for a new fix.';
+    stub({
+      preview: {
+        ...autoPreview,
+        quality_report: {
+          warnings: ['something_new'],
+          suggestions: { something_new: [{ patch: { selectors: { items: { enhance: false } } }, summary }] },
+        },
+      },
+    });
+    renderWorkspace();
+    openPick();
+    expect(await screen.findByText(summary)).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: COPY.customizeWarnApplyLabel(COPY.customizeWarnUnknown) })
+    ).toBeVisible();
   });
 
   it('offers Show, not Apply, for a warning core sends no fix for', async () => {

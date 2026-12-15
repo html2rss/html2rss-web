@@ -194,7 +194,7 @@ function patchLeaves(value: unknown, path: readonly string[] = []): [string, unk
 
 /**
 The draft with a core suggestion's config patch deep-merged in. Undefined when the patch sets a key the draft has
-no control for, so the suggestion offers no Apply.
+no control for or changes nothing, so the suggestion offers no Apply.
 */
 export function withPatch(
   draft: CustomizeDraft,
@@ -202,5 +202,5 @@ export function withPatch(
 ): CustomizeDraft | undefined {
   let next: CustomizeDraft | undefined = draft;
   for (const [path, value] of patchLeaves(patch)) next &&= PATCH_KEYS[path]?.(next, value);
-  return next;
+  return next && JSON.stringify(next) !== JSON.stringify(draft) ? next : undefined;
 }

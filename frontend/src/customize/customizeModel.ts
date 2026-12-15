@@ -38,6 +38,10 @@ interface WarningCopy {
   readonly text: string;
   readonly control?: CustomizeControl;
   /**
+  What Apply on core's suggested fix changes, in product words.
+  */
+  readonly fixText?: string;
+  /**
   Information about the page rather than a problem with the feed.
   */
   readonly isInfo?: boolean;
@@ -55,9 +59,21 @@ const WARNINGS: Readonly<Record<string, WarningCopy>> = {
   low_word_count: { text: COPY.customizeWarnLowWordCount, control: 'hide' },
   run_together_titles: { text: COPY.customizeWarnRunTogether, control: 'title' },
   list_descriptions: { text: COPY.customizeWarnListDescriptions, control: 'enhance' },
-  enhance_no_op: { text: COPY.customizeWarnEnhanceNoOp, control: 'enhance' },
-  enhance_category_only_description: { text: COPY.customizeWarnEnhanceThin, control: 'enhance' },
-  enhance_image_only_description: { text: COPY.customizeWarnEnhanceThin, control: 'enhance' },
+  enhance_no_op: {
+    text: COPY.customizeWarnEnhanceNoOp,
+    control: 'enhance',
+    fixText: COPY.customizeFixEnhanceNoOp,
+  },
+  enhance_category_only_description: {
+    text: COPY.customizeWarnEnhanceThin,
+    control: 'enhance',
+    fixText: COPY.customizeFixEnhanceThin,
+  },
+  enhance_image_only_description: {
+    text: COPY.customizeWarnEnhanceThin,
+    control: 'enhance',
+    fixText: COPY.customizeFixEnhanceThin,
+  },
   native_feed_present: { text: COPY.customizeWarnNativeFeed, isInfo: true },
 };
 

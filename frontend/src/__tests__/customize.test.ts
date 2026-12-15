@@ -49,6 +49,14 @@ describe('customizeDraft', () => {
     expect(withPatch(picked(), { channel: { ttl: 5 } })).toBeUndefined();
   });
 
+  it('offers no Apply for a patch that changes nothing', () => {
+    expect(withPatch(picked(), {})).toBeUndefined();
+    expect(withPatch(picked(), { selectors: {} })).toBeUndefined();
+    expect(
+      withPatch(picked({ enhance: false }), { selectors: { items: { enhance: false } } })
+    ).toBeUndefined();
+  });
+
   it('maps every toggle to the wire options', () => {
     const base = picked({ itemsExclude: ' .ad ', pages: 3, language: ' de ', timeZone: 'Europe/Berlin' });
     const draft = withField(withField(base, 'title', ' h2 '), 'link', 'a');
@@ -131,6 +139,16 @@ describe('customizeModel', () => {
     expect(describeWarning('items_without_url')).toEqual({ text: COPY.customizeWarnNoUrl, control: 'link' });
     expect(describeWarning('low_word_count').control).toBe('hide');
     expect(describeWarning('something_new').text).toBe(COPY.customizeWarnUnknown);
+  });
+
+  it('words the fix for each enhance warning in product terms, and none for other codes', () => {
+    expect(describeWarning('enhance_no_op').fixText).toBe(COPY.customizeFixEnhanceNoOp);
+    expect(describeWarning('enhance_category_only_description').fixText).toBe(COPY.customizeFixEnhanceThin);
+    expect(describeWarning('enhance_image_only_description').fixText).toBe(COPY.customizeFixEnhanceThin);
+    expect(describeWarning('something_new').fixText).toBeUndefined();
+    for (const text of [COPY.customizeFixEnhanceNoOp, COPY.customizeFixEnhanceThin]) {
+      expect(text).not.toMatch(/enhance|config|guid/i);
+    }
   });
 
   it('treats link-less items and mostly label-like titles as severe', () => {

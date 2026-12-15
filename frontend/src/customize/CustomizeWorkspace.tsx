@@ -113,16 +113,19 @@ interface DiagnosticsProperties {
 
 /**
 Quality checks atop the preview. Two or more rows fold behind one summary line; a single row shows inline.
-A problem core suggests a fix for shows its summary and offers Apply; otherwise Show brings its control into view.
+A problem core suggests a fix for says what the fix changes and offers Apply; otherwise Show brings its control into
+view.
 */
 function Diagnostics({ preview, draft, onApply, onShow }: DiagnosticsProperties) {
   const [isOpen, setIsOpen] = useState(false);
   const rows = preview.warnings.map((code) => {
+    // Only core's first suggestion per warning is offered: one canonical control per outcome.
     const suggestion = preview.suggestions[code]?.[0];
+    const { fixText, ...copy } = describeWarning(code);
     return {
       code,
-      ...describeWarning(code),
-      summary: suggestion?.summary,
+      ...copy,
+      summary: suggestion && (fixText ?? suggestion.summary),
       applied: suggestion && withPatch(draft, suggestion.patch),
     };
   });
