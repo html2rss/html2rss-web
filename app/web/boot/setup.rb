@@ -49,12 +49,25 @@ module Html2rss
             if LocalConfig.config_path == LocalConfig::LEGACY_CONFIG_FILE
               log_warning!('config.legacy_file', "Rename #{LocalConfig::LEGACY_CONFIG_FILE} to #{LocalConfig::CONFIG_FILE}.")
             end
+            warn_about_xsl_stylesheets!
             count = LocalConfig.feeds.size
             if count.positive?
               log_warning!('config.feeds_key', "The feeds: key holds #{count} feed(s). Move them to the local feeds " \
                                                'directory with `bin/html2rss-web registry import-feeds-yml`.')
             end
             LocalFeeds.snapshot
+          end
+
+          # Names the XSL stylesheet entries {ConfigSnapshot} drops, so the operator deletes them.
+          #
+          # @return [void]
+          def warn_about_xsl_stylesheets!
+            entries = Array(LocalConfig.load_yaml[:stylesheets]).select { ConfigSnapshot.xsl_stylesheet?(it) }
+            return if entries.empty?
+
+            log_warning!('config.xsl_stylesheet',
+                         "Ignoring XSL stylesheet entries (#{entries.map { it[:href] || it[:type] }.join(', ')}); " \
+                         'feeds open in the feed page instead. Delete them from stylesheets: in your config.')
           end
 
           # @param event_name [String]
