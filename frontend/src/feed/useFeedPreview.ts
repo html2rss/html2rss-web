@@ -5,8 +5,21 @@ import { isAbortError, loadPreviewItemsWithRetry, PREVIEW_UNAVAILABLE_MESSAGE } 
 export type FeedPreview =
   | { readonly status: 'idle' }
   | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly items: readonly FeedPreviewItem[] }
-  | { readonly status: 'failed'; readonly message: string; readonly retryable: boolean };
+  | {
+      readonly status: 'ready';
+      readonly items: readonly FeedPreviewItem[];
+      readonly title?: string;
+      readonly homePageUrl?: string;
+    }
+  | {
+      readonly status: 'failed';
+      readonly message: string;
+      readonly retryable: boolean;
+      /**
+      The first warning's code, e.g. `PREVIEW_HTTP_404`.
+      */
+      readonly code?: string;
+    };
 
 /**
 Every item the created feed serves, read from its JSON Feed. Fetches only while `isEnabled`.
@@ -25,11 +38,12 @@ export function useFeedPreview(jsonFeedUrl: string, isEnabled: boolean) {
         if (controller.signal.aborted) return;
         setPreview(
           result.status === 'preview_ready'
-            ? { status: 'ready', items: result.items }
+            ? { status: 'ready', items: result.items, title: result.title, homePageUrl: result.homePageUrl }
             : {
                 status: 'failed',
                 message: result.warnings[0]?.message ?? PREVIEW_UNAVAILABLE_MESSAGE,
                 retryable: result.warnings.some((warning) => warning.retryable),
+                code: result.warnings[0]?.code,
               }
         );
       } catch (error) {

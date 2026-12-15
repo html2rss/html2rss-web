@@ -10,6 +10,7 @@ export type AppViewModel =
   | { kind: 'submitting' }
   | { kind: 'token_prompt'; tokenError: string; error?: FeedCreationError }
   | { kind: 'result'; feed: FeedRecord }
+  | { kind: 'public_feed'; path: string }
   | {
       kind: 'error';
       message: string;
@@ -48,6 +49,10 @@ export function decideJourney({
     return { kind: 'result', feed: result };
   }
 
+  // A result route without its fresh create (cold load, refresh) is the public page of that feed.
+  if (route.kind === 'feed') return { kind: 'public_feed', path: route.path };
+  if (route.kind === 'result') return { kind: 'public_feed', path: tokenFeedPath(route.feedToken) };
+
   // Token prompt: URL adapter kind and/or in-field token error after Feed Flow navigates.
   if (tokenError || route.kind === 'token') {
     return { kind: 'token_prompt', tokenError, error: creationError };
@@ -74,4 +79,11 @@ export function decideJourney({
   }
 
   return { kind: 'create' };
+}
+
+/**
+URL path of a token feed's RSS, without the leading slash.
+*/
+export function tokenFeedPath(feedToken: string): string {
+  return `api/v1/feeds/${feedToken}`;
 }

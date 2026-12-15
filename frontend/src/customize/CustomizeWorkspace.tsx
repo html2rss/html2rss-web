@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FeedRecord } from '../api/contracts';
 import {
   CUSTOMIZE_TOGGLE_ID,
+  CreateAnotherLink,
   FeedSummary,
   ItemList,
   JsonFeedItems,
@@ -568,7 +569,7 @@ export function CustomizeWorkspace({
         notice={isUpdated && !isDirty ? COPY.feedUrlUpdated : undefined}
         customizeSummary={summary}
         onCustomize={openCustomize}
-        onCreateAnother={onCreateAnother}
+        footer={<CreateAnotherLink onCreateAnother={onCreateAnother} />}
       />
     );
 

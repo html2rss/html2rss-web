@@ -318,19 +318,49 @@ describe('App', () => {
     });
   });
 
-  it('recovers unmatched result deep links onto remounted create without url prefill', async () => {
+  it('continues unmatched result deep links as the public feed page', async () => {
+    server.use(
+      http.get('/api/v1/feeds/generated-token.json', () =>
+        HttpResponse.json({
+          title: 'Generated Feed',
+          home_page_url: 'https://example.com/articles',
+          items: [{ title: 'Public item', url: 'https://example.com/a' }],
+        })
+      )
+    );
     history.replaceState({}, '', 'http://localhost:3000/#/result/generated-token');
 
     render(<App />);
 
     await waitFor(() => {
-      expect(location.hash).toBe('#/create');
+      expect(location.hash).toBe('#/feed/api/v1/feeds/generated-token');
     });
-    expect(location.hash).not.toContain('url=');
-    expect(screen.getByLabelText(COPY.urlLabel)).toBeInTheDocument();
-    expect(document.querySelector('.create-view')).toHaveAttribute('data-state', 'create');
-    expect(screen.queryByRole('heading', { name: 'Saved result unavailable' })).not.toBeInTheDocument();
-    expect(screen.queryByText(COPY.createFailedTitle)).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Generated Feed' })).toBeInTheDocument();
+    expect(screen.getByText('https://example.com/articles')).toBeInTheDocument();
+    expect(await screen.findByText('Public item')).toBeInTheDocument();
+    expect(screen.getByText(COPY.feedEyebrow)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.copyJsonFeedUrl })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.openInFeedReader })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.createYourOwn })).toHaveAttribute('href', '#/create');
+    expect(screen.queryByRole('button', { name: COPY.createAnother })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(COPY.urlLabel)).not.toBeInTheDocument();
+  });
+
+  it('shows a not-found state for a feed the instance does not serve', async () => {
+    server.use(
+      http.get(
+        '/missing.json',
+        () => new HttpResponse('', { status: 404, headers: { 'Content-Type': 'text/plain' } })
+      )
+    );
+    history.replaceState({}, '', 'http://localhost:3000/#/feed/missing');
+
+    render(<App />);
+
+    expect(await screen.findByText(COPY.feedNotFoundTitle)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.createYourOwn })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.copyFeedUrl })).not.toBeInTheDocument();
   });
 
   it('remounts create from BrandLockup and clears creation chrome', async () => {
@@ -739,7 +769,7 @@ describe('App', () => {
 
     expect(document.querySelector('.workbench')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: COPY.createAnother })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: COPY.openFeed })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open feed' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.bookmarkletTitle })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.iosShortcutTitle })).toBeInTheDocument();
     expect(screen.getByText('Example Feed')).toBeInTheDocument();

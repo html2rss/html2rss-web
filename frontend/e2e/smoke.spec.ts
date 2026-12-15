@@ -192,6 +192,7 @@ test.describe('frontend smoke', () => {
         status: 200,
         contentType: 'application/feed+json',
         body: JSON.stringify({
+          title: 'Example Feed',
           items: [
             {
               title: 'Sample preview item',
@@ -216,19 +217,73 @@ test.describe('frontend smoke', () => {
     await expect(page.locator('.workbench')).toBeVisible();
     await expect(page.getByText('Example Feed')).toBeVisible();
     await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toBeVisible();
-    await expect(page.getByRole('link', { name: COPY.openFeed })).toBeVisible();
-    await expect(page.getByRole('link', { name: COPY.openJsonFeed })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open feed' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'JSON Feed' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: COPY.openInFeedReader })).toBeVisible();
     await expect(page.getByRole('button', { name: COPY.createAnother })).toBeVisible();
     await expect(page.getByText('Sample preview item')).toBeVisible();
     await expect(page.getByText('Current preview fetch includes rendered content.')).toBeVisible();
 
-    await page.goto('/#/result/missing-token');
+    // A refresh drops the fresh create: the same feed continues as its public page, without Customize.
+    await page.reload();
+    await expect(page).toHaveURL(/#\/feed\/api\/v1\/feeds\/generated-token$/);
+    await expect(page.getByRole('heading', { name: 'Example Feed' })).toBeVisible();
+    await expect(page.getByRole('button', { name: COPY.copyJsonFeedUrl })).toBeVisible();
+    await expect(page.getByRole('button', { name: COPY.createAnother })).toHaveCount(0);
+    await expect(page.getByText('Sample preview item')).toBeVisible();
+  });
 
-    await expect(page).toHaveURL(/\/#\/create$/);
+  test('shows a public feed page from a bare #/feed route without a token', async ({ page }) => {
+    await page.route(/\/api\/v1$/, (route) =>
+      route.fulfill(
+        json({
+          success: true,
+          data: {
+            api: {
+              name: 'html2rss-web API',
+              description: '',
+              openapi_url: 'https://example.test/openapi.yaml',
+            },
+            instance: {
+              feed_creation: { enabled: true, access_token_required: true },
+              catalog: { enabled: true, url: '/api/v1/configs' },
+            },
+          },
+        })
+      )
+    );
+    await page.route(/\/example-static\.json$/, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/feed+json',
+        body: JSON.stringify({
+          title: 'Static Example',
+          home_page_url: 'https://example.com/news',
+          items: [{ title: 'Static item', url: 'https://example.com/news/1' }],
+        }),
+      })
+    );
+    await page.route(/\/missing-feed\.json$/, (route) =>
+      route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' })
+    );
+
+    await page.goto('/#/feed/example-static');
+
+    await expect(page.getByRole('heading', { name: 'Static Example' })).toBeVisible();
+    await expect(page.getByText(COPY.feedEyebrow, { exact: true })).toBeVisible();
+    await expect(page.getByText('Static item')).toBeVisible();
+    await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toBeVisible();
+    await expect(page.getByRole('button', { name: COPY.copyJsonFeedUrl })).toBeVisible();
+    await expect(page.getByRole('link', { name: COPY.openInFeedReader })).toBeVisible();
+    await expect(page.getByRole('button', { name: COPY.customize })).toHaveCount(0);
+    await expect(page.getByLabel(COPY.urlLabel, { exact: true })).toHaveCount(0);
+
+    await page.getByRole('link', { name: COPY.createYourOwn }).click();
+    await expect(page).toHaveURL(/#\/create$/);
     await expect(page.getByLabel(COPY.urlLabel, { exact: true })).toBeVisible();
-    await expect(page.getByText('Saved result unavailable')).toHaveCount(0);
-    await expect(page.locator('.result-recovery')).toHaveCount(0);
+
+    await page.goto('/#/feed/missing-feed');
+    await expect(page.getByText(COPY.feedNotFoundTitle)).toBeVisible();
   });
 
   test('creates once from a bookmarklet link, and Back returns to the form without creating again', async ({
@@ -276,6 +331,8 @@ test.describe('frontend smoke', () => {
 
     // Forward and Back again replay nothing either.
     await page.goForward();
+    // The result route has no fresh create now, so it continues as the feed's public page.
+    await expect(page).toHaveURL(/#\/feed\/api\/v1\/feeds\/bookmarklet-token$/);
     await page.goBack();
     await expect(page.getByLabel(COPY.urlLabel, { exact: true })).toHaveValue(page_url);
     await page.waitForTimeout(500);

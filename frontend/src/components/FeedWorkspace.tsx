@@ -4,6 +4,7 @@ import type { FeedPreviewItem, FeedRecord } from '../api/contracts';
 import { useFeedPreview, type FeedPreview } from '../feed/useFeedPreview';
 import { COPY } from '../journey/copy';
 import { CheckIcon, ChevronIcon, SpinnerIcon } from './icons';
+import { Notice } from './Notice';
 import { PreviewItem } from './PreviewItem';
 
 export const WORKSPACE_TITLE_ID = 'feed-workspace-title';
@@ -54,7 +55,7 @@ export function PaneHeader({
 }: {
   eyebrow: ComponentChildren;
   title: string;
-  source: string;
+  source?: string;
 }) {
   return (
     <header class="pane-header">
@@ -62,7 +63,7 @@ export function PaneHeader({
       <h1 id={WORKSPACE_TITLE_ID} class="pane-header__title">
         {title}
       </h1>
-      <p class="pane-header__source">{source}</p>
+      {source && <p class="pane-header__source">{source}</p>}
     </header>
   );
 }
@@ -75,56 +76,79 @@ interface FeedSummaryProperties {
   */
   customizeSummary?: string;
   onCustomize?: () => void;
-  onCreateAnother: () => void;
+  /**
+  The public page: its own eyebrow, and Copy JSON Feed URL as a secondary action.
+  */
+  isPublicPage?: boolean;
+  /**
+  Last line of the pane: the way out of this view.
+  */
+  footer: ComponentChildren;
 }
 
 /**
-The created feed: its URL with Copy, ways to open it, the Customize entry, and the way back. Copy takes focus
-whenever a feed lands.
+Copy feedback for one URL: `copied` shows for a moment after a successful write.
+*/
+function useCopyUrl(url: string) {
+  const [copied, setCopied] = useState(false);
+  const resetReference = useRef<ReturnType<typeof globalThis.setTimeout> | undefined>(undefined);
+
+  useEffect(() => setCopied(false), [url]);
+  useEffect(
+    () => () => {
+      if (resetReference.current) clearTimeout(resetReference.current);
+    },
+    []
+  );
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      if (resetReference.current) clearTimeout(resetReference.current);
+      resetReference.current = setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts.
+    }
+  };
+
+  return { copied, copy };
+}
+
+/**
+The feed: its URL with Copy, the subscribe link, the Customize entry where available, and the way out. Copy
+takes focus whenever a feed lands.
 */
 export function FeedSummary({
   feed,
   notice,
   customizeSummary,
   onCustomize,
-  onCreateAnother,
+  isPublicPage,
+  footer,
 }: FeedSummaryProperties) {
-  const [copied, setCopied] = useState(false);
-  const copyResetReference = useRef<ReturnType<typeof globalThis.setTimeout> | undefined>(undefined);
   const copyButtonReference = useRef<HTMLButtonElement>(null);
   const feedUrl = absolute(feed.public_url);
+  const jsonFeedUrl = absolute(feed.json_public_url);
   const subscribeUrl = /^https?:\/\//i.test(feedUrl) ? `feed:${feedUrl}` : undefined;
+  const rss = useCopyUrl(feedUrl);
+  const json = useCopyUrl(jsonFeedUrl);
 
   useEffect(() => {
-    setCopied(false);
     copyButtonReference.current?.focus();
   }, [feed.feed_token]);
-
-  useEffect(
-    () => () => {
-      if (copyResetReference.current) clearTimeout(copyResetReference.current);
-    },
-    []
-  );
-
-  const copyToClipboard = async () => {
-    try {
-      await navigator.clipboard.writeText(feedUrl);
-      setCopied(true);
-      if (copyResetReference.current) clearTimeout(copyResetReference.current);
-      copyResetReference.current = setTimeout(() => setCopied(false), 2500);
-    } catch {
-      // Clipboard may be unavailable in restricted contexts.
-    }
-  };
 
   return (
     <div class="feed-summary">
       <PaneHeader
         eyebrow={
-          <>
-            <CheckIcon /> {COPY.feedReady}
-          </>
+          isPublicPage ? (
+            COPY.feedEyebrow
+          ) : (
+            <>
+              <CheckIcon /> {COPY.feedReady}
+            </>
+          )
         }
         title={feed.name}
         source={feed.url}
@@ -138,22 +162,23 @@ export function FeedSummary({
           type="button"
           class="btn btn--primary btn--block"
           ref={copyButtonReference}
-          onClick={() => void copyToClipboard()}
+          onClick={() => void rss.copy()}
         >
-          {copied ? COPY.copied : COPY.copyFeedUrl}
+          {rss.copied ? COPY.copied : COPY.copyFeedUrl}
         </button>
+        {isPublicPage && (
+          <button type="button" class="btn btn--ghost btn--block" onClick={() => void json.copy()}>
+            {json.copied ? COPY.copied : COPY.copyJsonFeedUrl}
+          </button>
+        )}
         <p class="field-help feed-summary__status" role="status">
           {notice}
         </p>
-        <div class="feed-summary__links">
-          <a href={feedUrl} target="_blank" rel="noopener noreferrer">
-            {COPY.openFeed}
-          </a>
-          <a href={absolute(feed.json_public_url)} target="_blank" rel="noopener noreferrer">
-            {COPY.openJsonFeed}
-          </a>
-          {subscribeUrl && <a href={subscribeUrl}>{COPY.openInFeedReader}</a>}
-        </div>
+        {subscribeUrl && (
+          <div class="feed-summary__links">
+            <a href={subscribeUrl}>{COPY.openInFeedReader}</a>
+          </div>
+        )}
       </div>
       {onCustomize && (
         <button
@@ -170,7 +195,7 @@ export function FeedSummary({
           <ChevronIcon />
         </button>
       )}
-      <CreateAnotherLink onCreateAnother={onCreateAnother} />
+      {footer}
     </div>
   );
 }
@@ -234,8 +259,60 @@ export function FeedWorkspace({ feed, onCreateAnother }: { feed: FeedRecord; onC
   const { preview, retry } = useFeedPreview(feed.json_public_url, true);
   return (
     <Workbench
-      side={<FeedSummary feed={feed} onCreateAnother={onCreateAnother} />}
+      side={<FeedSummary feed={feed} footer={<CreateAnotherLink onCreateAnother={onCreateAnother} />} />}
       count={preview.status === 'ready' ? COPY.previewItemCount(preview.items.length) : undefined}
+      preview={<JsonFeedItems preview={preview} onRetry={retry} />}
+    />
+  );
+}
+
+/**
+The quiet way from a public feed page to the app home.
+*/
+export function CreateYourOwnLink() {
+  return (
+    <a class="btn btn--quiet btn--linkish create-another" href="#/create">
+      {COPY.createYourOwn}
+    </a>
+  );
+}
+
+/**
+Any served feed by its URL path, with no token and no Customize: the side pane copies the feed URLs, the preview
+lists the `.json` feed's items. Title and source come from that JSON Feed.
+*/
+export function PublicFeedPage({ path }: { path: string }) {
+  const rssPath = `/${path}`;
+  const jsonPath = `${rssPath}.json`;
+  const { preview, retry } = useFeedPreview(jsonPath, true);
+
+  if (preview.status === 'failed' && preview.code === 'PREVIEW_HTTP_404') {
+    return (
+      <div class="layout-grid page-loading">
+        <Notice className="layout-center" tone="error" title={COPY.feedNotFoundTitle}>
+          <p>{COPY.feedNotFoundBody}</p>
+          <CreateYourOwnLink />
+        </Notice>
+      </div>
+    );
+  }
+
+  const ready = preview.status === 'ready' ? preview : undefined;
+  const feed: FeedRecord = {
+    id: path,
+    name: ready?.title ?? path,
+    url: ready?.homePageUrl ?? '',
+    feed_token: path,
+    public_url: rssPath,
+    json_public_url: jsonPath,
+    created_at: '',
+    updated_at: '',
+  };
+
+  return (
+    <Workbench
+      side={<FeedSummary feed={feed} isPublicPage footer={<CreateYourOwnLink />} />}
+      count={ready ? COPY.previewItemCount(ready.items.length) : undefined}
       preview={<JsonFeedItems preview={preview} onRetry={retry} />}
     />
   );

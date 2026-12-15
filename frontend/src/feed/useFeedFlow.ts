@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useFeedCreation } from './useFeedCreation';
-import { decideJourney } from './decideJourney';
+import { decideJourney, tokenFeedPath } from './decideJourney';
 import { clearFeedDraftState, loadFeedDraftState, saveFeedDraftState } from '../utils/feedWorkflowStorage';
 import { expandCreateUrl } from '../utils/url';
 import type { FeedCreationError } from '../api/contracts';
@@ -57,7 +57,7 @@ export function useFeedFlow({
   const [customizeUrl, setCustomizeUrl] = useState<string | undefined>(undefined);
   const [customizeSaveError, setCustomizeSaveError] = useState('');
 
-  const routePrefillUrl = route.kind === 'result' ? undefined : route.prefillUrl;
+  const routePrefillUrl = route.kind === 'result' || route.kind === 'feed' ? undefined : route.prefillUrl;
   // Armed only by the prefill effect below, for an external create link.
   const autoSubmitUrlReference = useRef<string | undefined>(undefined);
   const hasAutoSubmittedReference = useRef(false);
@@ -247,15 +247,11 @@ export function useFeedFlow({
     }
   };
 
-  // Recover unmatched result routes onto a remounted create view.
+  // A result route without its fresh create (cold load, refresh) continues as the feed's public page.
   useEffect(() => {
-    if (route.kind !== 'result') return;
+    if (route.kind !== 'result' || result?.feed_token === route.feedToken) return;
 
-    const isMatched = result?.feed_token === route.feedToken;
-    if (isMatched) return;
-
-    // Do not carry a prefill URL — that would re-trigger auto-submit and bounce back to result.
-    navigate({ kind: 'create' }, { replace: true });
+    navigate({ kind: 'feed', path: tokenFeedPath(route.feedToken) }, { replace: true });
     // Judge on route entry only.
   }, [navigate, route]);
 

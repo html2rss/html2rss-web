@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { FeedWorkspace } from './FeedWorkspace';
+import { FeedWorkspace, PublicFeedPage } from './FeedWorkspace';
 import { CreateFeedPanel, ProjectLinks, TaskLinks } from './AppPanels';
 import { focusTopBarControl, TopBar } from './TopBar';
 import { IosShortcutHelp } from './IosShortcutHelp';
@@ -136,6 +136,8 @@ export function App() {
         </Notice>
       </div>
     );
+  } else if (viewModel.kind === 'public_feed') {
+    bodyContent = <PublicFeedPage key={viewModel.path} path={viewModel.path} />;
   } else if (!customizeAvailable && viewModel.kind === 'result') {
     bodyContent = <FeedWorkspace feed={viewModel.feed} onCreateAnother={onCreateAnother} />;
   } else if (viewModel.kind === 'customize' || viewModel.kind === 'result') {
@@ -206,7 +208,7 @@ export function App() {
     );
   }
 
-  const isWorkbench = !sessionLoading && (viewModel.kind === 'result' || viewModel.kind === 'customize');
+  const isWorkbench = !sessionLoading && ['result', 'customize', 'public_feed'].includes(viewModel.kind);
   const hasNotices = Boolean(utilityHelpNotice || metadataError || tokenStateError);
 
   return (
