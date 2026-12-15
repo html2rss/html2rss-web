@@ -12,6 +12,13 @@ export type AppRoute =
   | {
       kind: 'result';
       feedToken: string;
+    }
+  | {
+      /**
+      The public page of any served feed: `path` is the feed's URL path without the leading slash.
+      */
+      kind: 'feed';
+      path: string;
     };
 
 interface RouteNavigationOptions {
@@ -28,6 +35,7 @@ const ROUTE_PATHS = {
   create: '/create',
   token: '/token',
   resultPrefix: '/result/',
+  feedPrefix: '/feed/',
 } as const;
 
 export function readAppRoute(locationLike: RouteLocationLike = getCurrentLocation()): AppRoute {
@@ -46,6 +54,11 @@ export function readAppRoute(locationLike: RouteLocationLike = getCurrentLocatio
   if (pathname.startsWith(ROUTE_PATHS.resultPrefix)) {
     const feedToken = pathname.slice(ROUTE_PATHS.resultPrefix.length);
     if (feedToken) return { kind: 'result', feedToken };
+  }
+
+  if (pathname.startsWith(ROUTE_PATHS.feedPrefix)) {
+    const path = pathname.slice(ROUTE_PATHS.feedPrefix.length);
+    if (path) return { kind: 'feed', path };
   }
 
   return prefillUrl ? { kind: 'create', prefillUrl } : { kind: 'create' };
@@ -112,6 +125,12 @@ export function buildAppRouteHref(route: AppRoute, baseHref = getCurrentHref()):
     url.hash = ROUTE_PATHS.token;
     if (route.prefillUrl) url.searchParams.set('url', route.prefillUrl);
     if (route.prefillUrl) url.hash = `${ROUTE_PATHS.token}?${url.searchParams.toString()}`;
+    url.search = '';
+    return url.href;
+  }
+
+  if (route.kind === 'feed') {
+    url.hash = `${ROUTE_PATHS.feedPrefix}${route.path}`;
     url.search = '';
     return url.href;
   }
@@ -200,7 +219,7 @@ the create. The route state and the URL field keep the page URL.
 export function consumeRoutePrefill(): void {
   if (globalThis.window === undefined) return;
   const route = readAppRoute();
-  if (route.kind === 'result' || !route.prefillUrl) return;
+  if (route.kind === 'result' || route.kind === 'feed' || !route.prefillUrl) return;
   history.replaceState(history.state, '', buildAppRouteHref({ kind: route.kind }));
 }
 

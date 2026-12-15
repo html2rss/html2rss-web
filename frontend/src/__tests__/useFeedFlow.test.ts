@@ -292,21 +292,18 @@ describe('useFeedFlow', () => {
     });
   });
 
-  it('recovers unmatched result routes onto remounted create without prefillUrl', async () => {
+  it('continues unmatched result routes as the feed public page', async () => {
     const { result, rerender } = renderHook(
       ({ route, createEntryKey }) => useFeedFlow(feedFlowProperties({ route, createEntryKey })),
       { initialProps: { route: { kind: 'result' as const, feedToken: 'missing-token' }, createEntryKey: 0 } }
     );
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith({ kind: 'create' }, { replace: true });
+      expect(mockNavigate).toHaveBeenCalledWith(
+        { kind: 'feed', path: 'api/v1/feeds/missing-token' },
+        { replace: true }
+      );
     });
-
-    for (const [route] of mockNavigate.mock.calls) {
-      if (route.kind !== 'create') continue;
-      expect(route).toEqual({ kind: 'create' });
-      expect(route).not.toHaveProperty('prefillUrl');
-    }
 
     rerender({ route: { kind: 'create' }, createEntryKey: 0 });
 

@@ -15,6 +15,16 @@ describe('appRoute', () => {
     ).toEqual({ kind: 'result', feedToken: 'example-token' });
   });
 
+  it('reads feed routes with slashes in the path', () => {
+    expect(readAppRoute({ pathname: '/', search: '', hash: '#/feed/api/v1/feeds/abc' })).toEqual({
+      kind: 'feed',
+      path: 'api/v1/feeds/abc',
+    });
+    expect(buildAppRouteHref({ kind: 'feed', path: 'example' }, 'http://localhost/')).toBe(
+      'http://localhost/#/feed/example'
+    );
+  });
+
   describe('Web Share Target prefill', () => {
     it('prefers url over text', () => {
       expect(read('?url=https%3A%2F%2Fa.example&text=https%3A%2F%2Fb.example')).toEqual({

@@ -48,7 +48,7 @@ describe('decideJourney', () => {
     expect(viewModel).toMatchObject({ kind: 'result', feed: { feed_token: 'token' } });
   });
 
-  it('does not treat a mismatched or missing result as the result kind', () => {
+  it("sends a mismatched or missing result to that feed's public page", () => {
     expect(
       decideJourney({
         feedFieldErrors: emptyErrors,
@@ -66,7 +66,7 @@ describe('decideJourney', () => {
           updated_at: '2024-01-01T00:00:00Z',
         },
       })
-    ).toEqual({ kind: 'create' });
+    ).toEqual({ kind: 'public_feed', path: 'api/v1/feeds/route-token' });
 
     expect(
       decideJourney({
@@ -75,7 +75,18 @@ describe('decideJourney', () => {
         route: { kind: 'result', feedToken: 'route-token' },
         tokenError: '',
       })
-    ).toEqual({ kind: 'create' });
+    ).toEqual({ kind: 'public_feed', path: 'api/v1/feeds/route-token' });
+  });
+
+  it('shows the public page for a feed route', () => {
+    expect(
+      decideJourney({
+        feedFieldErrors: emptyErrors,
+        isCreating: false,
+        route: { kind: 'feed', path: 'example/feed' },
+        tokenError: '',
+      })
+    ).toEqual({ kind: 'public_feed', path: 'example/feed' });
   });
 
   it('maps submitting and corrective input failures', () => {

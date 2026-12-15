@@ -1,7 +1,7 @@
 import type { FeedPreviewItem, FeedPreviewStatus, FeedPreviewWarning } from '../api/contracts';
 import { COPY } from '../journey/copy';
 import { buildPreviewWarning } from './feedErrors';
-import { normalizeRenderableItems } from './feedParsers';
+import { normalizeRenderableItems, normalizeString } from './feedParsers';
 
 export const PREVIEW_RETRY_DELAYS_MS = [260, 620, 1180, 1800] as const;
 export const PREVIEW_UNAVAILABLE_MESSAGE = COPY.previewUnavailable;
@@ -12,11 +12,18 @@ export const PREVIEW_ERROR_BODY_MAX_CHARS = 500;
 
 export interface PreviewLoadResult {
   items: FeedPreviewItem[];
+  /**
+  The JSON Feed's own `title` and `home_page_url`, when it serves them.
+  */
+  title?: string;
+  homePageUrl?: string;
   warnings: FeedPreviewWarning[];
   status: FeedPreviewStatus;
 }
 
 interface JsonFeedResponse {
+  title?: unknown;
+  home_page_url?: unknown;
   items?: unknown[];
 }
 
@@ -169,6 +176,8 @@ export async function loadPreviewItems(previewUrl: string, signal?: AbortSignal)
     const payload = (await response.json()) as JsonFeedResponse;
     return {
       items: normalizeRenderableItems(payload.items),
+      title: normalizeString(payload.title),
+      homePageUrl: normalizeString(payload.home_page_url),
       warnings: [],
       status: 'preview_ready',
     };

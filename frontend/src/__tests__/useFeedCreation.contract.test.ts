@@ -122,7 +122,11 @@ describe('useFeedCreation contract', () => {
     const { result } = renderHook(() => useFeedPreview('/api/v1/feeds/generated-token.json', true));
 
     await waitFor(() =>
-      expect(result.current.preview).toEqual({ status: 'failed', message: 'No feed items', retryable: false })
+      expect(result.current.preview).toMatchObject({
+        status: 'failed',
+        message: 'No feed items',
+        retryable: false,
+      })
     );
   });
 

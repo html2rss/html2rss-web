@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
-import { FeedWorkspace } from '../components/FeedWorkspace';
+import { FeedWorkspace, PublicFeedPage } from '../components/FeedWorkspace';
 import { COPY } from '../journey/copy';
 import { server } from './mocks/server';
 
@@ -43,19 +43,17 @@ describe('FeedWorkspace', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  it('focuses Copy and keeps the open links demoted beside it', () => {
+  it('focuses Copy and offers no link that opens a raw feed', () => {
     serveJsonFeed();
     render(<FeedWorkspace feed={FEED} onCreateAnother={onCreateAnother} />);
 
     expect(screen.getByText(COPY.feedReady)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Test Feed' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveFocus();
-    expect(screen.getByRole('link', { name: COPY.openFeed })).not.toHaveClass('btn');
+    expect(screen.queryByRole('link', { name: 'Open feed' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'JSON Feed' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.copyJsonFeedUrl })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveClass('btn--primary');
-    expect(screen.getByRole('link', { name: COPY.openJsonFeed })).toHaveAttribute(
-      'href',
-      'https://example.com/feed.json'
-    );
     expect(screen.getByRole('link', { name: COPY.openInFeedReader })).toHaveAttribute(
       'href',
       'feed:https://example.com/feed.xml'
@@ -74,13 +72,13 @@ describe('FeedWorkspace', () => {
     expect(calls.json).toBe(1);
   });
 
-  it('keeps Copy and open actions available while the preview loads', () => {
+  it('keeps Copy and the subscribe link available while the preview loads', () => {
     serveJsonFeed();
     render(<FeedWorkspace feed={FEED} onCreateAnother={onCreateAnother} />);
 
     expect(screen.getByText(COPY.previewChecking)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toBeEnabled();
-    expect(screen.getByRole('link', { name: COPY.openFeed })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: COPY.openInFeedReader })).toBeInTheDocument();
   });
 
   it('calls onCreateAnother and copies the feed URL', async () => {
@@ -141,5 +139,52 @@ describe('FeedWorkspace', () => {
     fireEvent.click(checkAgain);
     expect(await screen.findByText('Item 9')).toBeInTheDocument();
     expect(calls.json).toBe(failedReads + 1);
+  });
+});
+
+describe('PublicFeedPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('reads title, source and items from the JSON Feed, and copies both feed URLs', async () => {
+    server.use(
+      http.get('/some/feed.json', () =>
+        HttpResponse.json({
+          title: 'Static Feed',
+          home_page_url: 'https://example.com/news',
+          items: [{ title: 'Static item', url: 'https://example.com/news/1' }],
+        })
+      )
+    );
+    render(<PublicFeedPage path="some/feed" />);
+
+    expect(screen.getByText(COPY.previewChecking)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Static Feed' })).toBeInTheDocument();
+    expect(screen.getByText('https://example.com/news')).toBeInTheDocument();
+    expect(await screen.findByText('Static item')).toBeInTheDocument();
+    expect(screen.getByText(COPY.feedEyebrow)).toBeInTheDocument();
+    expect(screen.queryByText(COPY.feedReady)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.customize })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveClass('btn--primary');
+    expect(screen.getByRole('button', { name: COPY.copyJsonFeedUrl })).not.toHaveClass('btn--primary');
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.copyJsonFeedUrl }));
+    await waitFor(() => {
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${location.origin}/some/feed.json`);
+    });
+    fireEvent.click(screen.getByRole('button', { name: COPY.copyFeedUrl }));
+    await waitFor(() => {
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${location.origin}/some/feed`);
+    });
+  });
+
+  it('keeps the URLs and offers a retry when the preview fails', async () => {
+    server.use(http.get('/flaky.json', () => new HttpResponse('', { status: 422 })));
+    render(<PublicFeedPage path="flaky" />);
+
+    expect(await screen.findByText(COPY.previewUnavailable)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'flaky' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toBeEnabled();
   });
 });
