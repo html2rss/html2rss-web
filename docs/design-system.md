@@ -146,6 +146,8 @@ The feed item list is index-only — not a republication surface:
 
 The UI is dark only, so one accent set applies. Originals live in `public/brand/` (copies from `html2rss.github.io/public/brand`, see `public/brand/SOURCE.md`; `spec/public/brand_assets_spec.rb` guards their checksums). Derived text tokens follow `html2rss.github.io/public/brand/TOKENS.md`: `#FF8800` text on dark (`#B84C00` on light backgrounds, unused here until a light theme exists).
 
+`public/manifest.webmanifest` makes the app installable as a display-only web app (no service worker, no offline mode). `background_color` and `theme_color` are both `#080808`, matching the `theme-color` meta in `frontend/index.html`. Icon URLs, `start_url` and `scope` are root-absolute, so serving under a sub-path is unsupported.
+
 | Token | Value | Role | Contrast |
 | --- | --- | --- | --- |
 | `--accent` | `#ff8800` | links, primary button fill, spinner, checkbox accent | 8.37:1 on `--canvas` `#080808`, 7.41:1 on `#17181c` |
