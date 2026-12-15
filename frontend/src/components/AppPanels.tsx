@@ -131,11 +131,9 @@ function FeedDirectoryEscape({ catalogCount }: { catalogCount: number }) {
 
 function IncludedFeedsBlock({
   featuredFeeds,
-  catalogCount,
   lean,
 }: {
   featuredFeeds: readonly CatalogEntry[];
-  catalogCount: number;
   lean: boolean;
 }) {
   if (lean) {
@@ -143,7 +141,6 @@ function IncludedFeedsBlock({
       <div class="layout-rail-reading layout-stack layout-stack--tight" role="status">
         <p class="ui-eyebrow">{COPY.feedDirectory}</p>
         <CatalogHitList entries={featuredFeeds} ariaLabel={COPY.feedDirectory} />
-        <FeedDirectoryEscape catalogCount={catalogCount} />
       </div>
     );
   }
@@ -265,13 +262,7 @@ function UrlEntrySection({
 
       {!feedCreationEnabled && <p class="field-help field-help--alert">{COPY.creationDisabled}</p>}
 
-      {shouldShowStarters && (
-        <IncludedFeedsBlock
-          featuredFeeds={featuredFeeds}
-          catalogCount={catalogEntries.length}
-          lean={feedCreationEnabled}
-        />
-      )}
+      {shouldShowStarters && <IncludedFeedsBlock featuredFeeds={featuredFeeds} lean={feedCreationEnabled} />}
     </>
   );
 }
@@ -382,7 +373,7 @@ function ActionFeedback({
             (isShowRetryButton || onCustomize) && (
               <>
                 {isShowRetryButton && (
-                  <button type="button" class="btn btn--primary" onClick={onRetryCreate}>
+                  <button type="button" class="btn btn--ghost" onClick={onRetryCreate}>
                     {COPY.tryAgain}
                   </button>
                 )}

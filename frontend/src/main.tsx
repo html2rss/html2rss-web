@@ -1,5 +1,8 @@
 import { render } from 'preact';
 import { App } from './components/App';
+import '@fontsource-variable/manrope';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
 import './styles/main.css';
 
 function Root() {
