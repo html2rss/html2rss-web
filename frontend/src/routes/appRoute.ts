@@ -33,7 +33,7 @@ const ROUTE_PATHS = {
 export function readAppRoute(locationLike: RouteLocationLike = getCurrentLocation()): AppRoute {
   const hashRoute = parseHashRoute(locationLike.hash);
   const pathname = normalizePathname(hashRoute.pathname);
-  const prefillUrl = new URLSearchParams(hashRoute.search || locationLike.search).get('url') ?? undefined;
+  const prefillUrl = readPrefillUrl(new URLSearchParams(hashRoute.search || locationLike.search));
 
   if (pathname === '/' || pathname === ROUTE_PATHS.create) {
     return prefillUrl ? { kind: 'create', prefillUrl } : { kind: 'create' };
@@ -49,6 +49,43 @@ export function readAppRoute(locationLike: RouteLocationLike = getCurrentLocatio
   }
 
   return prefillUrl ? { kind: 'create', prefillUrl } : { kind: 'create' };
+}
+
+/**
+`url` wins; Web Share Target apps often put the link in `text` or `title`, so fall back to their first http(s) token.
+*/
+function readPrefillUrl(parameters: URLSearchParams): string | undefined {
+  const url = parameters.get('url');
+  if (url) return url;
+
+  for (const field of ['text', 'title']) {
+    const shared = firstHttpUrl(parameters.get(field) ?? '');
+    if (shared) return shared;
+  }
+
+  return undefined;
+}
+
+const TRAILING_PUNCTUATION = '.,;:!?)]}\'"';
+
+function trimTrailingPunctuation(token: string): string {
+  let end = token.length;
+  while (end > 0 && TRAILING_PUNCTUATION.includes(token.charAt(end - 1))) end -= 1;
+  return token.slice(0, end);
+}
+
+function firstHttpUrl(value: string): string | undefined {
+  for (const raw of value.split(/\s+/)) {
+    const token = trimTrailingPunctuation(raw);
+    try {
+      const parsed = new URL(token);
+      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname) return token;
+    } catch {
+      // not a URL token
+    }
+  }
+
+  return undefined;
 }
 
 /**

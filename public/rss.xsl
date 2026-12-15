@@ -10,19 +10,14 @@
         <title><xsl:value-of select="rss/channel/title" /> (Feed)</title>
         <link href="/shared-ui.css" rel="stylesheet" />
         <link href="/feed.css" rel="stylesheet" />
-        <link href="/feed.svg" rel="icon" />
+        <link href="/feed.svg" rel="icon" type="image/svg+xml" />
         <script src="/feed-page.js"></script>
       </head>
       <body>
         <main class="feed-page layout-shell layout-shell-padding layout-stack">
           <div class="feed-page__brand">
             <a href="/" class="brand-lockup" aria-label="html2rss">
-              <span class="brand-lockup__mark" aria-hidden="true">
-                <span></span>
-                <span></span>
-                <span></span>
-              </span>
-              <strong class="brand-lockup__wordmark">html2rss</strong>
+              <img class="brand-lockup__logo" src="/brand/wordmark-on-dark.svg" alt="html2rss" width="162" height="32" />
             </a>
           </div>
 

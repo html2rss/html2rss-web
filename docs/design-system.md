@@ -23,7 +23,7 @@ The UI is not a generic SaaS dashboard. It should read as:
 - stark
 - editorial
 - quiet but deliberate
-- dark, with restrained light accents
+- dark, with one restrained orange accent
 - compact, not crowded
 - gap-only vertical rhythm (no dual gaps, negative margins, or empty reserved error rows)
 
@@ -102,7 +102,7 @@ This file owns:
 - eyebrow primitive (`.ui-eyebrow*`)
 - input primitives (`.input*`)
 - button primitives (`.btn*`)
-- brand lockup
+- brand lockup (the `wordmark-on-dark.svg` logo from `/brand/`)
 
 This file should stay small, boring, and reusable.
 
@@ -142,11 +142,25 @@ The feed item list is index-only — not a republication surface:
 - excerpt cap: 96 chars when shown
 - no images, bylines, tags, or inline HTML reproduction in the XSL view
 
+### Brand and accent tokens
+
+The UI is dark only, so one accent set applies. Originals live in `public/brand/` (copies from `html2rss.github.io/public/brand`, see `public/brand/SOURCE.md`; `spec/public/brand_assets_spec.rb` guards their checksums). Derived text tokens follow `html2rss.github.io/public/brand/TOKENS.md`: `#FF8800` text on dark (`#B84C00` on light backgrounds, unused here until a light theme exists).
+
+`public/manifest.webmanifest` makes the app installable as a display-only web app (no service worker, no offline mode). `background_color` and `theme_color` are both `#080808`, matching the `theme-color` meta in `frontend/index.html`. Icon URLs, `start_url` and `scope` are root-absolute, so serving under a sub-path is unsupported. Installed on Android, html2rss appears in the share sheet (`share_target`, GET to `/`); the SPA prefills from `url`, else the first http(s) URL in `text` or `title`.
+
+| Token | Value | Role | Contrast |
+| --- | --- | --- | --- |
+| `--accent` | `#ff8800` | links, primary button fill, spinner, checkbox accent | 8.37:1 on `--canvas` `#080808`, 7.41:1 on `#17181c` |
+| `--accent-strong` | `#ffa640` | primary button hover | 10.46:1 with `--text-inverse` |
+| `--text-inverse` | `#050505` | label on the primary button | 8.52:1 on `--accent` |
+| `--focus-ring` | 2px `--canvas` gap + 2px `--accent` | every focus indicator | 8.37:1 against the canvas (3:1 required); the gap keeps it visible on the orange button |
+| `--color-rgb-reader` | `255 136 0` | reader/highlight tints (12% and 24% alpha) | decorative |
+
 ### Self-hosted feed surface (XSL)
 
 The XSL feed view is a human-browser presentation layer only:
 
-- local assets only (`/shared-ui.css`, `/feed.css`, `/feed-page.js`, `/feed.svg`) — zero third-party network requests
+- local assets only (`/shared-ui.css`, `/feed.css`, `/feed-page.js`, `/feed.svg`, `/brand/wordmark-on-dark.svg`) — zero third-party network requests
 - CSP-safe XSL output: no inline `<style>` blocks or `style=` attributes (`style-src` / `script-src` are `'self'`)
 - format and copy actions are demoted secondary controls; primary reader action keeps the orange treatment
 - no analytics hooks, cookie banners, consent UI, or privacy-policy copy

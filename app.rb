@@ -10,6 +10,9 @@ require_relative 'app/web/boot'
 ENV['RACK_ENV'] == 'development' ? Html2rss::Web::Boot.setup_reloading! : Html2rss::Web::Boot.setup!
 Html2rss::Web::Boot::Setup.call!
 
+# Rack ships no mapping for .webmanifest; Roda's public plugin would serve it as text/plain.
+Rack::Mime::MIME_TYPES['.webmanifest'] ||= 'application/manifest+json'
+
 module Html2rss
   module Web
     DEFAULT_HEADERS = {
@@ -76,7 +79,7 @@ module Html2rss
         csp.frame_src :self
         csp.object_src :none
         csp.media_src :none
-        csp.manifest_src :none
+        csp.manifest_src :self
         csp.worker_src :none
         csp.child_src :none
         csp.block_all_mixed_content

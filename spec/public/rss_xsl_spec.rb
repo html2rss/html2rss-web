@@ -234,7 +234,7 @@ RSpec.describe 'public/rss.xsl' do
     expect(lockup).not_to be_nil
     expect(lockup.name).to eq('a')
     expect(lockup['href']).to eq('/')
-    expect(doc.at_css('.brand-lockup__wordmark').text.strip).to eq('html2rss')
+    expect(doc.at_css('.brand-lockup__logo')['src']).to eq('/brand/wordmark-on-dark.svg')
   end
 
   context 'when channel metadata is minimal' do
