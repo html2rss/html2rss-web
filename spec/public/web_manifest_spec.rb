@@ -28,6 +28,10 @@ RSpec.describe 'public/manifest.webmanifest' do
                                 'theme_color' => '#080808', 'background_color' => '#080808')
   end
 
+  it 'accepts shares through a GET share target on the root' do
+    expect(manifest['share_target']).to include('action' => '/', 'method' => 'GET')
+  end
+
   it 'serves every icon with its declared type' do
     manifest['icons'].each do |icon|
       get icon['src']

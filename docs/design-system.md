@@ -146,7 +146,7 @@ The feed item list is index-only — not a republication surface:
 
 The UI is dark only, so one accent set applies. Originals live in `public/brand/` (copies from `html2rss.github.io/public/brand`, see `public/brand/SOURCE.md`; `spec/public/brand_assets_spec.rb` guards their checksums). Derived text tokens follow `html2rss.github.io/public/brand/TOKENS.md`: `#FF8800` text on dark (`#B84C00` on light backgrounds, unused here until a light theme exists).
 
-`public/manifest.webmanifest` makes the app installable as a display-only web app (no service worker, no offline mode). `background_color` and `theme_color` are both `#080808`, matching the `theme-color` meta in `frontend/index.html`. Icon URLs, `start_url` and `scope` are root-absolute, so serving under a sub-path is unsupported.
+`public/manifest.webmanifest` makes the app installable as a display-only web app (no service worker, no offline mode). `background_color` and `theme_color` are both `#080808`, matching the `theme-color` meta in `frontend/index.html`. Icon URLs, `start_url` and `scope` are root-absolute, so serving under a sub-path is unsupported. Installed on Android, html2rss appears in the share sheet (`share_target`, GET to `/`); the SPA prefills from `url`, else the first http(s) URL in `text` or `title`.
 
 | Token | Value | Role | Contrast |
 | --- | --- | --- | --- |

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/preact';
 import { buildAppRouteHref, buildCreatePrefillPrefix, readAppRoute, useAppRoute } from '../routes/appRoute';
 
+const read = (search: string) => readAppRoute({ pathname: '/', search, hash: '' });
+
 describe('appRoute', () => {
   it('reads result routes without attaching a prefillUrl husk', () => {
     expect(
@@ -11,6 +13,39 @@ describe('appRoute', () => {
         hash: '#/result/example-token?url=https%3A%2F%2Fexample.com',
       })
     ).toEqual({ kind: 'result', feedToken: 'example-token' });
+  });
+
+  describe('Web Share Target prefill', () => {
+    it('prefers url over text', () => {
+      expect(read('?url=https%3A%2F%2Fa.example&text=https%3A%2F%2Fb.example')).toEqual({
+        kind: 'create',
+        prefillUrl: 'https://a.example',
+      });
+    });
+
+    it('takes the first http(s) URL from text', () => {
+      expect(read(`?text=${encodeURIComponent('Check this out https://example.com/a')}`)).toEqual({
+        kind: 'create',
+        prefillUrl: 'https://example.com/a',
+      });
+    });
+
+    it('falls back to title when url and text carry no URL', () => {
+      expect(read(`?text=hello&title=${encodeURIComponent('see https://example.com/t')}`)).toEqual({
+        kind: 'create',
+        prefillUrl: 'https://example.com/t',
+      });
+    });
+
+    it('gives no prefill when text has no URL', () => {
+      expect(read('?text=just+some+words')).toEqual({ kind: 'create' });
+    });
+
+    it('ignores javascript: and ftp: tokens', () => {
+      expect(read(`?text=${encodeURIComponent('javascript:alert(1) ftp://example.com/x')}`)).toEqual({
+        kind: 'create',
+      });
+    });
   });
 
   it('builds result hrefs without url prefill query', () => {
