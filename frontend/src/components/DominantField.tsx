@@ -117,14 +117,8 @@ export function DominantField({
         )}
         {error ? <span class="field-error">{error}</span> : undefined}
       </label>
-      {onClear && clearLabel && value !== '' && (
-        <button
-          type="button"
-          class="dominant-field__clear"
-          disabled={disabled}
-          aria-label={clearLabel}
-          onClick={onClear}
-        >
+      {onClear && clearLabel && value !== '' && !disabled && (
+        <button type="button" class="dominant-field__clear" aria-label={clearLabel} onClick={onClear}>
           <span aria-hidden="true">×</span>
         </button>
       )}

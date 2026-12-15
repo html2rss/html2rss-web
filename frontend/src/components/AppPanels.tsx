@@ -148,7 +148,10 @@ function IncludedFeedsBlock({
 }) {
   if (lean) {
     return (
-      <div class="featured-feeds layout-rail-reading layout-stack layout-stack--tight" role="status">
+      <div
+        class="ui-card ui-card--notice ui-card--padded layout-rail-reading layout-stack layout-stack--tight"
+        role="status"
+      >
         <p class="ui-eyebrow">{COPY.featuredFeeds}</p>
         <CatalogHitList entries={featuredFeeds} ariaLabel={COPY.featuredFeeds} />
       </div>

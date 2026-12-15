@@ -467,6 +467,25 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: COPY.clearUrl })).not.toBeInTheDocument();
   });
 
+  it('hides the Clear URL button while a feed is being created', async () => {
+    const { rerender } = render(<App />);
+    const input = await screen.findByLabelText(COPY.urlLabel);
+    fireEvent.input(input, { target: { value: 'example.com/articles' } });
+    expect(screen.getByRole('button', { name: COPY.clearUrl })).toBeInTheDocument();
+
+    mockUseFeedCreation.mockReturnValue({
+      isCreating: true,
+      result: undefined,
+      error: undefined,
+      createFeed: mockCreateFeed,
+      clearError: mockClearCreationError,
+      clearResult: mockClearResult,
+    });
+    rerender(<App />);
+
+    expect(screen.queryByRole('button', { name: COPY.clearUrl })).not.toBeInTheDocument();
+  });
+
   it('shows the landing value line only before creation starts', () => {
     const { unmount } = render(<App />);
     expect(screen.getByText(COPY.valueLine)).toBeInTheDocument();

@@ -10,6 +10,7 @@
   --top-bar-height: 3rem;
   --frame-content-gap: var(--space-4);
   --layout-page-max-width: 76rem;
+  --layout-rail-shell: 100%;
 
   flex: 1;
   min-height: 100vh;
@@ -281,14 +282,22 @@
   margin-block: 0;
   color: var(--text-soft);
   font-size: var(--font-size-2);
-  text-align: center;
 }
 
-.featured-feeds {
-  padding: var(--space-3);
-  border: var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--surface-base);
+/* One left edge: the create, token and error views start where the feed workspace's side column starts. */
+.page-main .layout-rail-reading,
+.form-shell--minimal .dominant-field,
+.catalog-hit-list {
+  margin-inline: 0;
+}
+
+.form-shell--minimal .field-block--centered {
+  justify-items: start;
+}
+
+.form-shell--minimal .field-error,
+.form-shell--minimal .field-help {
+  text-align: start;
 }
 
 .catalog-hit__source {
@@ -408,7 +417,7 @@
   gap: var(--space-2);
   width: 100%;
   max-width: var(--layout-field-max-width);
-  margin: 0 auto;
+  margin: 0;
 }
 
 .notice.layout-rail-reading {
@@ -1051,12 +1060,7 @@
   color: var(--text-soft);
 }
 
-/* Feed workspace: the created feed and its controls beside the preview. The workspace widens the shared
-   frame (top bar included) through the page token, so their content edges stay aligned. */
-.page-shell:has(.feed-workspace) {
-  --layout-rail-shell: 100%;
-}
-
+/* Feed workspace: the created feed and its controls beside the preview, on the shared frame's content edge. */
 .feed-workspace {
   display: grid;
   grid-template-areas:
