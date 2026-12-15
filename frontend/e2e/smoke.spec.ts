@@ -51,10 +51,10 @@ test.describe('frontend smoke', () => {
 
     await page.goto('/');
 
-    await expect(page.getByLabel(COPY.urlLabel)).toBeVisible();
+    await expect(page.getByLabel(COPY.urlLabel, { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: COPY.createFeed })).toBeVisible();
 
-    await page.getByLabel(COPY.urlLabel).fill('https://example.com/articles');
+    await page.getByLabel(COPY.urlLabel, { exact: true }).fill('https://example.com/articles');
     await page.getByRole('button', { name: COPY.createFeed }).click();
 
     await expect(page.getByRole('heading', { name: COPY.tokenTitle })).toBeVisible();
@@ -62,14 +62,14 @@ test.describe('frontend smoke', () => {
     await expect(page.getByRole('button', { name: COPY.saveAndContinue })).toBeVisible();
     await expect(page.getByRole('button', { name: COPY.back })).toBeVisible();
     await expect(page.locator('dialog')).toHaveAttribute('open');
-    await expect(page.getByLabel(COPY.urlLabel)).toHaveCount(1);
+    await expect(page.getByLabel(COPY.urlLabel, { exact: true })).toHaveCount(1);
     await expect(page.getByText(COPY.createFailedTitle, { exact: true })).toHaveCount(0);
     await expect(page.getByText(COPY.createFailedRetryTitle, { exact: true })).toHaveCount(0);
 
     await page.getByRole('button', { name: COPY.back }).click();
     await expect(page).toHaveURL(/#\/create(?:\?.*)?$/);
     await expect(page.getByRole('button', { name: COPY.createFeed })).toBeVisible();
-    await expect(page.locator('.form-shell')).toHaveAttribute('data-state', 'create');
+    await expect(page.locator('.create-view')).toHaveAttribute('data-state', 'create');
     await expect(page.getByLabel(COPY.utilities)).toBeVisible();
   });
 
@@ -117,14 +117,14 @@ test.describe('frontend smoke', () => {
 
     await page.goto('/#/create');
 
-    await page.getByLabel(COPY.urlLabel).fill('https://example.com/articles');
+    await page.getByLabel(COPY.urlLabel, { exact: true }).fill('https://example.com/articles');
     await page.getByRole('button', { name: COPY.createFeed }).click();
     await expect(page.getByText(COPY.createFailedRetryTitle, { exact: true })).toBeVisible();
 
     await page.getByRole('link', { name: 'html2rss' }).click();
     await expect(page.getByText(COPY.createFailedRetryTitle, { exact: true })).toHaveCount(0);
-    await expect(page.locator('.form-shell')).toHaveAttribute('data-state', 'create');
-    await expect(page.getByLabel(COPY.urlLabel)).toBeFocused();
+    await expect(page.locator('.create-view')).toHaveAttribute('data-state', 'create');
+    await expect(page.getByLabel(COPY.urlLabel, { exact: true })).toBeFocused();
 
     await page.getByRole('button', { name: COPY.createFeed }).click();
     await expect(page.getByText(COPY.createFailedRetryTitle, { exact: true })).toBeVisible();
@@ -134,8 +134,8 @@ test.describe('frontend smoke', () => {
     });
     await expect(page).toHaveURL(/\/#\/create$/);
     await expect(page.getByText(COPY.createFailedRetryTitle, { exact: true })).toHaveCount(0);
-    await expect(page.locator('.form-shell')).toHaveAttribute('data-state', 'create');
-    await expect(page.getByLabel(COPY.urlLabel)).toBeFocused();
+    await expect(page.locator('.create-view')).toHaveAttribute('data-state', 'create');
+    await expect(page.getByLabel(COPY.urlLabel, { exact: true })).toBeFocused();
   });
 
   test('shows result after successful feed creation and recovers unmatched result routes onto create', async ({
@@ -209,11 +209,11 @@ test.describe('frontend smoke', () => {
     });
 
     await page.goto('/');
-    await page.getByLabel(COPY.urlLabel).fill('https://example.com/articles');
+    await page.getByLabel(COPY.urlLabel, { exact: true }).fill('https://example.com/articles');
     await page.getByRole('button', { name: COPY.createFeed }).click();
 
     await expect(page.getByText(COPY.feedReady)).toBeVisible();
-    await expect(page.locator('.feed-workspace')).toBeVisible();
+    await expect(page.locator('.workbench')).toBeVisible();
     await expect(page.getByText('Example Feed')).toBeVisible();
     await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toBeVisible();
     await expect(page.getByRole('link', { name: COPY.openFeed })).toBeVisible();
@@ -221,11 +221,12 @@ test.describe('frontend smoke', () => {
     await expect(page.getByRole('link', { name: COPY.openInFeedReader })).toBeVisible();
     await expect(page.getByRole('button', { name: COPY.createAnother })).toBeVisible();
     await expect(page.getByText('Sample preview item')).toBeVisible();
+    await expect(page.getByText('Current preview fetch includes rendered content.')).toBeVisible();
 
     await page.goto('/#/result/missing-token');
 
     await expect(page).toHaveURL(/\/#\/create$/);
-    await expect(page.getByLabel(COPY.urlLabel)).toBeVisible();
+    await expect(page.getByLabel(COPY.urlLabel, { exact: true })).toBeVisible();
     await expect(page.getByText('Saved result unavailable')).toHaveCount(0);
     await expect(page.locator('.result-recovery')).toHaveCount(0);
   });
@@ -269,14 +270,14 @@ test.describe('frontend smoke', () => {
 
     await page.goBack();
     await expect(page).toHaveURL(/\/#\/create$/);
-    await expect(page.getByLabel(COPY.urlLabel)).toHaveValue(page_url);
+    await expect(page.getByLabel(COPY.urlLabel, { exact: true })).toHaveValue(page_url);
     await page.waitForTimeout(500);
     expect(posts).toBe(1);
 
     // Forward and Back again replay nothing either.
     await page.goForward();
     await page.goBack();
-    await expect(page.getByLabel(COPY.urlLabel)).toHaveValue(page_url);
+    await expect(page.getByLabel(COPY.urlLabel, { exact: true })).toHaveValue(page_url);
     await page.waitForTimeout(500);
     expect(posts).toBe(1);
   });
@@ -350,7 +351,7 @@ test.describe('frontend smoke', () => {
     });
 
     await page.goto('/');
-    await page.getByLabel(COPY.urlLabel).fill('https://example.com/articles');
+    await page.getByLabel(COPY.urlLabel, { exact: true }).fill('https://example.com/articles');
     await page.getByRole('button', { name: COPY.createFeed }).click();
     await page.getByRole('textbox', { name: COPY.tokenTitle }).fill('a-valid-access-token');
     await page.getByRole('button', { name: COPY.saveAndContinue }).click();
@@ -365,6 +366,9 @@ test.describe('frontend smoke', () => {
     expect(suggestCalls).toBe(0);
     await expect(page.getByRole('button', { name: 'Customize feed' })).toHaveCount(0);
 
+    await expect(page.getByLabel(COPY.customizeHideTitleLabel)).toHaveCount(0);
+    const customize = page.getByRole('button', { name: new RegExp(`^${COPY.customize}`) });
+    await customize.click();
     const hide = page.getByLabel(COPY.customizeHideTitleLabel);
     await hide.fill('Sponsored');
     await expect(page.getByText(COPY.unsavedChanges)).toBeVisible();
@@ -377,7 +381,8 @@ test.describe('frontend smoke', () => {
     await expect(copy).toBeFocused();
     await expect(page.getByText(COPY.feedUrlUpdated)).toBeVisible();
     await expect(page.getByText(COPY.unsavedChanges)).toHaveCount(0);
-    // Leaving the field turned the typed word into a chip.
+    // The saved feed closes Customize; reopening it shows the saved word as a chip.
+    await customize.click();
     await expect(page.getByRole('button', { name: COPY.customizeRemoveWord('Sponsored') })).toBeVisible();
 
     await page.getByText(COPY.customizePickTitle).click();

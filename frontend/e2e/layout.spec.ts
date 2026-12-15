@@ -2,25 +2,37 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { COPY } from '../src/journey/copy';
 
-// Shared frame contract: every state starts at the same top edge, nothing fixed covers content,
-// no horizontal overflow, and the top-bar task links stay reachable at wide and narrow widths.
+// One page grid: 12 columns, 24px gutters, 1120px of content, fluid below it. Landing, creating and error span
+// columns 3-10; the workbench puts the side pane on columns 1-4 and the preview on 5-12 and stacks below 64rem.
+// Every state shares the top bar, nothing fixed covers content, and nothing scrolls sideways.
 const VIEWPORTS = [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
 ] as const;
-
-// Each state's first block: the URL field, the token prompt card, the feed workspace summary.
-const STATE_TOP = {
-  create: '.form-shell[data-state="create"] .dominant-field',
-  token: '.token-dialog .token-gate',
-  result: '.feed-workspace .feed-summary',
-} as const;
+const GUTTER = 24;
+const LANDING_TOP = { wide: 96, phone: 40 };
+const WORKBENCH_TOP = { wide: 40, phone: 32 };
 
 const json = (body: unknown, status = 200) => ({
   status,
   contentType: 'application/json',
   body: JSON.stringify(body),
 });
+
+const LONG_TITLE =
+  'An unusually long preview headline that keeps going well past the width of any reasonable column so it must wrap instead of clipping';
+
+const PREVIEW_ITEMS = [
+  {
+    title: LONG_TITLE,
+    url: 'https://example.com/articles/2026/04/an-unusually-long-preview-headline-slug',
+    content_text: 'Battery, display and update policy side by side for this season’s most popular models.',
+  },
+  ...Array.from({ length: 39 }, (_, index) => ({
+    title: `Sample preview item ${index + 1}`,
+    url: `https://example.com/articles/sample-${index + 1}`,
+  })),
+];
 
 async function mockApi(page: Page) {
   await page.route(/\/api\/v1$/, (route) =>
@@ -67,17 +79,6 @@ async function mockApi(page: Page) {
     route.fulfill(json({ items: PREVIEW_ITEMS }))
   );
 }
-
-const LONG_TITLE =
-  'An unusually long preview headline that keeps going well past the width of any reasonable column so it must be clamped to one line';
-
-const PREVIEW_ITEMS = [
-  { title: LONG_TITLE, url: 'https://example.com/articles/2026/04/an-unusually-long-preview-headline-slug' },
-  ...Array.from({ length: 39 }, (_, index) => ({
-    title: `Sample preview item ${index + 1}`,
-    url: `https://example.com/articles/sample-${index + 1}`,
-  })),
-];
 
 async function mockCustomize(page: Page, quality?: { warnings: string[] }) {
   await page.route(/\/api\/v1$/, (route) =>
@@ -130,102 +131,54 @@ async function mockCustomize(page: Page, quality?: { warnings: string[] }) {
   );
 }
 
-async function boxOf(page: Page, selector: string) {
-  const locator = page.locator(selector).first();
-  await expect(locator).toBeVisible();
-  return locator.evaluate((element) => {
-    const { left, width } = element.getBoundingClientRect();
-    return { left, width };
-  });
-}
-
-// The Copy / Copied! action sits in the input's reserved end padding, never over the URL text.
-async function expectCopyActionClear(page: Page) {
-  await page.getByRole('button', { name: COPY.copyFeedUrl }).click();
-  await expect(page.locator('.feed-summary .dominant-field__action')).toHaveText(COPY.copied);
-  const { actionLeft, textRight, actionFits } = await page
-    .locator('.feed-summary .dominant-field')
-    .evaluate((field) => {
-      const input = field.querySelector('input')!;
-      const action = field.querySelector<HTMLElement>('.dominant-field__action')!;
-      const inputBox = input.getBoundingClientRect();
-      const paddingEnd = Number(getComputedStyle(input).paddingInlineEnd.replace('px', ''));
-      return {
-        actionLeft: action.getBoundingClientRect().left,
-        textRight: inputBox.right - paddingEnd,
-        actionFits: action.scrollWidth <= action.clientWidth,
-      };
-    });
-  expect(actionLeft).toBeGreaterThanOrEqual(textRight);
-  expect(actionFits).toBe(true);
-}
-
-async function expectCompactRow(page: Page) {
-  const row = page.locator('.feed-workspace__preview .ui-item').first();
-  const title = row.getByRole('heading', { name: LONG_TITLE });
-  await expect(title).toBeVisible();
-  await expect(title.locator('a')).toHaveAttribute('title', LONG_TITLE);
-  const metrics = await row.evaluate((element) => {
-    const heading = element.querySelector<HTMLElement>('.ui-item__title')!;
-    const style = getComputedStyle(heading);
-    // The link (when present) is the clamped box; otherwise the heading clamps its own text.
-    const clamped = heading.querySelector<HTMLElement>('a') ?? heading;
-    return {
-      rowHeight: element.getBoundingClientRect().height,
-      headingHeight: heading.getBoundingClientRect().height,
-      lineHeight: Number(style.lineHeight.replace('px', '')),
-      clipped: clamped.scrollWidth > clamped.clientWidth,
-      overflow: getComputedStyle(clamped).textOverflow,
-    };
-  });
-  expect(metrics.rowHeight).toBeLessThanOrEqual(64);
-  expect(metrics.headingHeight).toBeLessThanOrEqual(metrics.lineHeight + 1);
-  expect(metrics.clipped).toBe(true);
-  expect(metrics.overflow).toBe('ellipsis');
-}
-
 async function createFeed(page: Page) {
   await page.goto('/');
-  await page.getByLabel(COPY.urlLabel).fill('https://example.com/articles');
+  await page.getByLabel(COPY.urlLabel, { exact: true }).fill('https://example.com/articles');
   await page.getByRole('button', { name: COPY.createFeed }).click();
-  await page.locator('#access-token').fill('token-123');
-  await page.getByRole('button', { name: COPY.saveAndContinue }).click();
+  // A saved token goes straight to creating; otherwise the token prompt asks first.
+  const token = page.locator('#access-token');
+  await expect(token.or(page.getByText(COPY.feedReady))).toBeVisible();
+  if (await token.isVisible()) {
+    await token.fill('token-123');
+    await page.getByRole('button', { name: COPY.saveAndContinue }).click();
+  }
   await expect(page.getByText(COPY.feedReady)).toBeVisible();
 }
 
-// Wide workspace: the grid ends inside the viewport, the preview scrolls inside itself, the side pane is
-// its own scroller, and both pane edges sit on the top bar's content edges.
-async function expectWorkspaceFillsViewport(page: Page) {
-  const metrics = await page.evaluate(() => {
-    const grid = document.querySelector('.feed-workspace')!.getBoundingClientRect();
-    const side = document.querySelector<HTMLElement>('.feed-workspace__side')!;
-    const preview = document.querySelector<HTMLElement>('.feed-workspace__preview')!;
-    const inner = document.querySelector<HTMLElement>('.top-bar__inner')!;
-    return {
-      gridBottom: grid.bottom,
-      innerHeight: window.innerHeight,
-      sideOverflow: getComputedStyle(side).overflowY,
-      previewScrolls: preview.scrollHeight > preview.clientHeight,
-      previewOverflow: getComputedStyle(preview).overflowY,
-      sideLeft: side.getBoundingClientRect().left,
-      previewRight: preview.getBoundingClientRect().right,
-      barLeft: inner.firstElementChild!.getBoundingClientRect().left,
-      barRight: inner.lastElementChild!.getBoundingClientRect().right,
-    };
-  });
-  expect(metrics.gridBottom).toBeLessThanOrEqual(metrics.innerHeight);
-  expect(metrics.sideOverflow).toBe('auto');
-  expect(metrics.previewOverflow).toBe('auto');
-  expect(metrics.previewScrolls).toBe(true);
-  expect(Math.abs(metrics.sideLeft - metrics.barLeft)).toBeLessThanOrEqual(1);
-  expect(Math.abs(metrics.previewRight - metrics.barRight)).toBeLessThanOrEqual(1);
+const customizeToggle = (page: Page) => page.getByRole('button', { name: new RegExp(`^${COPY.customize}`) });
+
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
 }
 
-async function topOf(page: Page, selector: string): Promise<number> {
+async function boxOf(page: Page, selector: string): Promise<Box> {
   const locator = page.locator(selector).first();
   await expect(locator).toBeVisible();
-  return locator.evaluate((element) => element.getBoundingClientRect().top);
+  return locator.evaluate((element) => {
+    const { left, right, top, bottom, width } = element.getBoundingClientRect();
+    return { left, right, top, bottom, width };
+  });
 }
+
+/**
+Column geometry of the page grid, derived from the grid container's own box: 12 columns and 11 gutters.
+*/
+async function gridOf(page: Page, selector: string) {
+  const box = await boxOf(page, selector);
+  const column = (box.width - 11 * GUTTER) / 12;
+  const span = (from: number, count: number) => ({
+    left: box.left + (from - 1) * (column + GUTTER),
+    width: count * column + (count - 1) * GUTTER,
+  });
+  return { box, span };
+}
+
+const near = (actual: number, expected: number, tolerance = 1.5) =>
+  expect(Math.abs(actual - expected), `${actual} vs ${expected}`).toBeLessThanOrEqual(tolerance);
 
 async function expectFrameInvariants(page: Page) {
   const { fixedOverlaps, scrollWidth, innerWidth } = await page.evaluate(() => {
@@ -257,111 +210,237 @@ async function screenshot(page: Page, state: string, width: number | string, isF
   });
 }
 
+// The first block of a state starts a fixed distance under the top bar: the landing offset for landing, creating,
+// error and the token prompt; the workbench offset for the result and Customize.
+async function expectTopEdge(page: Page, selector: string, offset: number) {
+  const bar = await boxOf(page, '.top-bar');
+  const block = await boxOf(page, selector);
+  near(block.top - bar.bottom, offset);
+}
+
+// Landing, creating and error: heading, field and cards share columns 3-10 (the full grid below 48rem).
+async function expectLandingColumn(page: Page, isWide: boolean) {
+  const { span, box } = await gridOf(page, '.create-view');
+  const expected = isWide ? span(3, 8) : { left: box.left, width: box.width };
+  for (const selector of ['.create-view__title', '.dominant-field']) {
+    const element = await boxOf(page, selector);
+    near(element.left, expected.left);
+    near(element.width, expected.width);
+  }
+}
+
+// Wide workbench: side pane on columns 1-4, preview on 5-12, panes on the top bar's content edges.
+async function expectWorkbenchColumns(page: Page) {
+  const { span, box } = await gridOf(page, '.workbench');
+  const side = await boxOf(page, '.pane-header');
+  const preview = await boxOf(page, '.preview-head');
+  near(side.left, span(1, 4).left);
+  near(side.width, span(1, 4).width);
+  near(preview.left, span(5, 8).left);
+  near(preview.width, span(5, 8).width);
+  near(preview.right, box.right);
+}
+
+// Wide workbench: the shell ends inside the viewport (footer in view), the panes scroll on their own.
+async function expectWorkbenchFillsViewport(page: Page) {
+  const metrics = await page.evaluate(() => {
+    const side = document.querySelector<HTMLElement>('.workbench__side')!;
+    const preview = document.querySelector<HTMLElement>('.workbench__preview')!;
+    return {
+      footerBottom: document.querySelector('.app-footer')!.getBoundingClientRect().bottom,
+      innerHeight: window.innerHeight,
+      pageScrolls: document.scrollingElement!.scrollHeight > window.innerHeight,
+      sideOverflow: getComputedStyle(side).overflowY,
+      previewOverflow: getComputedStyle(preview).overflowY,
+      previewScrolls: preview.scrollHeight > preview.clientHeight,
+    };
+  });
+  expect(metrics.footerBottom).toBeLessThanOrEqual(metrics.innerHeight + 1);
+  expect(metrics.pageScrolls).toBe(false);
+  expect(metrics.sideOverflow).toBe('auto');
+  expect(metrics.previewOverflow).toBe('auto');
+  expect(metrics.previewScrolls).toBe(true);
+}
+
+// Preview rows wrap their title instead of clipping it, and show the excerpt the feed serves.
+async function expectReadableRows(page: Page) {
+  const row = page.locator('.workbench__preview .ui-item').first();
+  const title = row.getByRole('heading', { name: LONG_TITLE });
+  await expect(title).toBeVisible();
+  await expect(row.locator('.ui-item__excerpt')).toBeVisible();
+  const clipped = await title.evaluate((heading) => heading.scrollWidth > heading.clientWidth);
+  expect(clipped).toBe(false);
+}
+
 for (const viewport of VIEWPORTS) {
-  test.describe(`shared frame at ${viewport.width}x${viewport.height}`, () => {
+  const isWide = viewport.width >= 1024;
+  const landingTop = isWide ? LANDING_TOP.wide : LANDING_TOP.phone;
+  const workbenchTop = isWide ? WORKBENCH_TOP.wide : WORKBENCH_TOP.phone;
+
+  test.describe(`page grid at ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
 
-    test('create, token prompt and result share one top edge without fixed chrome', async ({ page }) => {
+    test('landing sits on columns 3-10, keeps its heading, and the footer rests on the bottom edge', async ({
+      page,
+    }) => {
       await mockApi(page);
       await page.goto('/');
 
-      const createTop = await topOf(page, STATE_TOP.create);
-      const createBox = await boxOf(page, STATE_TOP.create);
-      await expect(page.getByLabel(COPY.urlLabel)).toBeFocused();
+      await expect(page.getByRole('heading', { level: 1, name: COPY.landingTitle })).toBeVisible();
+      await expect(page.getByLabel(COPY.urlLabel, { exact: true })).toBeFocused();
+      await expectTopEdge(page, '.create-view__title', landingTop);
+      await expectLandingColumn(page, isWide);
       await expectFrameInvariants(page);
-      await screenshot(page, 'create', viewport.width);
+      // Short page: the footer is pinned to the bottom of the viewport, with no page scroll.
+      const footer = await boxOf(page, '.app-footer');
+      near(footer.bottom, viewport.height);
+      await screenshot(page, 'landing', viewport.width);
+    });
 
-      await page.getByLabel(COPY.urlLabel).fill('https://example.com/articles');
+    test('the token prompt shares the landing top edge and the heading stays behind it', async ({ page }) => {
+      await mockApi(page);
+      await page.goto('/');
+      const heading = await boxOf(page, '.create-view__title');
+
+      await page.getByLabel(COPY.urlLabel, { exact: true }).fill('https://example.com/articles');
       await page.getByRole('button', { name: COPY.createFeed }).click();
 
-      const tokenTop = await topOf(page, STATE_TOP.token);
+      const dialog = await boxOf(page, '.token-dialog .token-gate');
       await expect(page.locator('#access-token')).toBeFocused();
-      expect(await page.locator('dialog').evaluate((dialog) => getComputedStyle(dialog).position)).toBe(
+      expect(await page.locator('dialog').evaluate((element) => getComputedStyle(element).position)).toBe(
         'absolute'
       );
-      expect(Math.abs(tokenTop - createTop)).toBeLessThanOrEqual(1);
+      near(dialog.top, heading.top);
       await expectFrameInvariants(page);
       await screenshot(page, 'token', viewport.width);
-
-      await page.locator('#access-token').fill('token-123');
-      await page.getByRole('button', { name: COPY.saveAndContinue }).click();
-
-      const resultTop = await topOf(page, STATE_TOP.result);
-      await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toBeFocused();
-      expect(Math.abs(resultTop - createTop)).toBeLessThanOrEqual(1);
-      if (viewport.width < 1024) {
-        const resultBox = await boxOf(page, STATE_TOP.result);
-        expect(Math.abs(resultBox.left - createBox.left)).toBeLessThanOrEqual(1);
-      }
-      // Without Customize the workspace lists every item the feed serves, uncapped, and no controls.
-      await expect(page.locator('.feed-workspace__preview .ui-item')).toHaveCount(PREVIEW_ITEMS.length);
-      await expect(page.getByLabel(COPY.customizeHideTitleLabel)).toHaveCount(0);
-      await expectCompactRow(page);
-      await expectCopyActionClear(page);
-      await expectFrameInvariants(page);
-      if (viewport.width >= 1024) await expectWorkspaceFillsViewport(page);
-      await screenshot(page, 'workspace-nocustomize', viewport.width, false);
     });
 
-    test('the feed workspace previews through customize beside its controls', async ({ page }) => {
+    test('creating and error keep the heading and the field in place, start-aligned in the column', async ({
+      page,
+    }) => {
       await mockApi(page);
-      await mockCustomize(page);
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(/\/api\/v1\/feeds$/, async (route) => {
+        await gate;
+        await route.fulfill(json({ success: false, error: { kind: 'server', message: 'Boom' } }, 500));
+      });
+      await page.addInitScript(() => localStorage.setItem('html2rss_access_token', 'token-123'));
+      await page.goto('/');
+      const heading = await boxOf(page, '.create-view__title');
+      const field = await boxOf(page, '.dominant-field');
+
+      await page.getByLabel(COPY.urlLabel, { exact: true }).fill('https://example.com/articles');
+      await page.getByRole('button', { name: COPY.createFeed }).click();
+      await expect(page.getByRole('status').filter({ hasText: COPY.creating })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: COPY.landingTitle })).toBeVisible();
+      await expect(page.getByRole('button', { name: COPY.clearUrl })).toHaveCount(0);
+      near((await boxOf(page, '.create-view__title')).top, heading.top);
+      near((await boxOf(page, '.dominant-field')).top, field.top);
+      await expectLandingColumn(page, isWide);
+      const progress = await boxOf(page, '.notice');
+      near(progress.left, field.left);
+      near(progress.width, field.width);
+      await expectFrameInvariants(page);
+      await screenshot(page, 'creating', viewport.width);
+
+      release();
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: COPY.landingTitle })).toBeVisible();
+      near((await boxOf(page, '.create-view__title')).top, heading.top);
+      near((await boxOf(page, '.dominant-field')).top, field.top);
+      await expect(page.getByRole('button', { name: COPY.clearUrl })).toBeVisible();
+      await expectLandingColumn(page, isWide);
+      await expectFrameInvariants(page);
+      await screenshot(page, 'error', viewport.width);
+    });
+
+    test('the result is a workbench: side pane on columns 1-4, preview on 5-12, stacked below 64rem', async ({
+      page,
+    }) => {
+      await mockApi(page);
       await createFeed(page);
 
+      await expect(page.getByRole('heading', { level: 1, name: 'Example Feed' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: COPY.landingTitle })).toHaveCount(0);
       await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toBeFocused();
-      await expect(page.locator('.feed-workspace__preview .ui-item')).toHaveCount(PREVIEW_ITEMS.length);
-      await expect(page.getByText(COPY.previewItemCount(PREVIEW_ITEMS.length, 140))).toBeVisible();
-      await expectCompactRow(page);
+      await expectTopEdge(page, '.pane-header', workbenchTop);
+      // Without Customize the preview lists every item the feed serves, uncapped, and no controls.
+      await expect(page.locator('.workbench__preview .ui-item')).toHaveCount(PREVIEW_ITEMS.length);
+      await expect(page.getByText(COPY.previewItemCount(PREVIEW_ITEMS.length))).toBeVisible();
+      await expect(customizeToggle(page)).toHaveCount(0);
+      await expectReadableRows(page);
       await expectFrameInvariants(page);
 
-      if (viewport.width >= 1024) {
-        await expectWorkspaceFillsViewport(page);
-        await screenshot(page, 'workspace', viewport.width, false);
-        return;
-      }
+      // The primary action fills the side pane and says Copied once used.
+      const side = await boxOf(page, '.workbench__side .pane-header');
+      const copy = await boxOf(page, '.feed-summary .btn--primary');
+      near(copy.width, side.width);
+      await page.getByRole('button', { name: COPY.copyFeedUrl }).click();
+      await expect(page.getByRole('button', { name: COPY.copied })).toBeVisible();
 
-      // Stacked: the page scrolls, the actions are a sticky bar, and the last item ends above it.
-      await screenshot(page, 'workspace', viewport.width, false);
-      await page.evaluate(() => window.scrollTo(0, document.scrollingElement!.scrollHeight));
-      const { lastItemBottom, barTop, barBottom } = await page.evaluate(() => {
-        const items = document.querySelectorAll('.feed-workspace__preview .ui-item');
-        const bar = document.querySelector('.feed-workspace__actions')!.getBoundingClientRect();
-        return {
-          lastItemBottom: items[items.length - 1]!.getBoundingClientRect().bottom,
-          barTop: bar.top,
-          barBottom: bar.bottom,
-        };
-      });
-      expect(lastItemBottom).toBeLessThanOrEqual(barTop + 1);
-      expect(barBottom).toBeLessThanOrEqual(viewport.height + 1);
-      await screenshot(page, 'workspace', `${viewport.width}-bottom`, false);
+      if (isWide) {
+        await expectWorkbenchColumns(page);
+        await expectWorkbenchFillsViewport(page);
+      } else {
+        const preview = await boxOf(page, '.preview-head');
+        const header = await boxOf(page, '.pane-header');
+        expect(preview.top).toBeGreaterThan(header.bottom);
+        near(preview.left, header.left);
+      }
+      await screenshot(page, 'result', viewport.width, !isWide);
     });
 
-    test('quality warnings sit atop the preview and Update turns into Update anyway', async ({ page }) => {
+    test('the Customize row opens the Customize state beside a preview that counts what the filter hides', async ({
+      page,
+    }) => {
       await mockApi(page);
       await mockCustomize(page, { warnings: ['items_without_url'] });
       await createFeed(page);
 
-      await expect(page.locator('.feed-workspace__preview .customize-diagnostics')).toBeVisible();
-      await page.getByLabel(COPY.customizeHideTitleLabel).fill('Sponsored');
+      await expect(page.getByText(COPY.previewItemCount(PREVIEW_ITEMS.length, 140))).toBeVisible();
+      await expect(page.getByLabel(COPY.customizeHideTitleLabel)).toHaveCount(0);
+      await expect(page.locator('.workbench__preview .customize-diagnostics')).toBeVisible();
+      await screenshot(page, 'result-customizable', viewport.width, !isWide);
+
+      await customizeToggle(page).click();
+      await expect(page.getByLabel(COPY.customizeHideTitleLabel)).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Example Feed' })).toBeVisible();
+      await expect(page.getByRole('button', { name: COPY.copyFeedUrl })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: COPY.updateAnyway })).toBeVisible();
+      await expectTopEdge(page, '.pane-header', workbenchTop);
+
+      const hide = page.getByLabel(COPY.customizeHideTitleLabel);
+      await hide.fill('Sponsored');
+      await hide.press('Enter');
+      await expect(page.locator('.chip')).toHaveCount(1);
       await expect(page.getByText(COPY.unsavedChanges)).toBeVisible();
       await expect(page.getByRole('button', { name: COPY.updateAnyway })).toBeEnabled();
       await expectFrameInvariants(page);
-      if (viewport.width < 1024) return;
-      await expectWorkspaceFillsViewport(page);
-      await screenshot(page, 'workspace-issues', viewport.width, false);
+
+      if (isWide) {
+        await expectWorkbenchColumns(page);
+        await expectWorkbenchFillsViewport(page);
+        // The action bar rests at the bottom of the side pane, inside the viewport.
+        const bar = await boxOf(page, '.workbench__actions');
+        const sidePane = await boxOf(page, '.workbench__side');
+        expect(bar.bottom).toBeLessThanOrEqual(sidePane.bottom + 1);
+        expect(bar.bottom).toBeLessThanOrEqual(viewport.height);
+      }
+      await screenshot(page, 'customize', viewport.width, !isWide);
+
+      await page.getByRole('button', { name: COPY.discardChanges }).click();
+      await expect(page.getByLabel(COPY.customizeHideTitleLabel)).toHaveCount(0);
+      await expect(customizeToggle(page)).toBeFocused();
     });
 
-    test('the customize column groups its controls and fits a wide screen with the groups folded', async ({
-      page,
-    }) => {
+    test('Customize groups its controls: filter, choose items, reading the page', async ({ page }) => {
       await mockApi(page);
       await mockCustomize(page);
       await createFeed(page);
-      const shot = async (name: string) => {
-        const directory = process.env.SCREENSHOT_DIR;
-        if (directory) await page.screenshot({ path: path.join(directory, `${name}.png`) });
-      };
+      await customizeToggle(page).click();
 
       const hide = page.getByLabel(COPY.customizeHideTitleLabel);
       await hide.fill('Sponsored');
@@ -373,30 +452,63 @@ for (const viewport of VIEWPORTS) {
       await expect(page.locator('details.customize-group[open]')).toHaveCount(0);
       await expectFrameInvariants(page);
 
-      if (viewport.width < 1024) {
-        await shot(`s4-workspace-${viewport.width}`);
-        return;
-      }
-
-      // Label and control share a row in the wide column.
-      const labelBox = await boxOf(page, `label[for="customize-hide-title"]`);
-      const inputBox = await boxOf(page, '.chip-field');
-      expect(labelBox.left + labelBox.width).toBeLessThanOrEqual(inputBox.left);
-      const sideFits = await page.evaluate(() => {
-        const side = document.querySelector<HTMLElement>('.feed-workspace__side')!;
-        return side.scrollHeight <= side.clientHeight;
-      });
-      expect(sideFits).toBe(true);
-      await expectWorkspaceFillsViewport(page);
-      await shot(`s4-workspace-${viewport.width}`);
+      // Labels sit above their controls in the narrow pane.
+      const label = await boxOf(page, 'label[for="customize-hide-title"]');
+      const field = await boxOf(page, '.chip-field');
+      expect(label.bottom).toBeLessThanOrEqual(field.top + 1);
 
       await page.getByText(COPY.customizePickTitle, { exact: true }).click();
       await page.getByLabel(COPY.customizePickSwitch).check();
       await expect(page.locator('#customize-items')).toBeVisible();
-      await page.getByText(COPY.customizeReadingTitle, { exact: true }).click();
+      await page.getByRole('button', { name: COPY.customizeChangeLocale, exact: true }).click();
       await expect(page.getByRole('combobox', { name: COPY.customizeLanguageLabel })).toBeVisible();
       await expectFrameInvariants(page);
-      await shot(`s4-workspace-groups-open-${viewport.width}`);
+      await screenshot(page, 'customize-groups-open', viewport.width, !isWide);
+    });
+
+    test('create to result runs in a view transition when the browser has one, and works without', async ({
+      page,
+    }) => {
+      await mockApi(page);
+      await page.addInitScript(() => {
+        const calls: string[] = [];
+        Object.assign(window, { __viewTransitions: calls });
+        const original = document.startViewTransition?.bind(document);
+        if (original) {
+          document.startViewTransition = ((update: () => Promise<void>) => {
+            calls.push('start');
+            return original(update);
+          }) as typeof document.startViewTransition;
+        }
+      });
+      await createFeed(page);
+      const calls = await page.evaluate(
+        () => (window as unknown as { __viewTransitions: string[] }).__viewTransitions
+      );
+      expect(calls.length).toBeGreaterThan(0);
+      // The URL field and the result's source line carry one view-transition name, one at a time.
+      expect(
+        await page
+          .locator('.pane-header__source')
+          .evaluate((element) => getComputedStyle(element).viewTransitionName)
+      ).toBe('source');
+
+      const fallback = await page.context().newPage();
+      await mockApi(fallback);
+      await fallback.addInitScript(() => {
+        Reflect.deleteProperty(Document.prototype, 'startViewTransition');
+      });
+      await createFeed(fallback);
+      await expect(fallback.getByRole('heading', { level: 1, name: 'Example Feed' })).toBeVisible();
+    });
+
+    test('reduced motion still swaps create for the result', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await mockApi(page);
+      await createFeed(page);
+
+      await expect(page.getByRole('heading', { level: 1, name: 'Example Feed' })).toBeVisible();
+      await expect(page.locator('.workbench__preview .ui-item').first()).toBeVisible();
     });
 
     test('top-bar task links are reachable', async ({ page }) => {
@@ -409,7 +521,7 @@ for (const viewport of VIEWPORTS) {
       const directory = nav.getByRole('link', { name: /Browse Feed Directory/ });
       await expect(page.getByRole('navigation', { name: COPY.projectLinks })).toBeAttached();
 
-      if (viewport.width >= 1024) {
+      if (isWide) {
         await expect(toggle).toBeHidden();
         await expect(bookmarklet).toBeVisible();
         await expect(directory).toBeVisible();
@@ -455,7 +567,7 @@ for (const viewport of VIEWPORTS) {
       const nav = page.getByRole('navigation', { name: COPY.utilities });
       const toggle = nav.getByRole('button', { name: COPY.menu });
       const openHelp = async (name: string) => {
-        if (viewport.width < 1024) await toggle.click();
+        if (!isWide) await toggle.click();
         const link = nav.getByRole('link', { name });
         await link.click();
         await page.waitForTimeout(300);
@@ -470,11 +582,11 @@ for (const viewport of VIEWPORTS) {
 
       // Error frame: an invalid URL.
       await page.goto('/');
-      await page.getByLabel(COPY.urlLabel).fill('not a url');
-      await page.getByLabel(COPY.urlLabel).press('Enter');
+      await page.getByLabel(COPY.urlLabel, { exact: true }).fill('not a url');
+      await page.getByLabel(COPY.urlLabel, { exact: true }).press('Enter');
       await openHelp(COPY.iosShortcutTitle);
 
-      // Result frame: the feed workspace.
+      // Result frame: the workbench.
       await createFeed(page);
       await openHelp(COPY.bookmarkletTitle);
     });

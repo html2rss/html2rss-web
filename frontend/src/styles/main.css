@@ -534,6 +534,11 @@
   view-transition-name: preview;
 }
 
+/* Flex children would shrink to fit the pane instead of overflowing it, and the pane scrolls. */
+.workbench__preview > * {
+  flex-shrink: 0;
+}
+
 .preview-head {
   display: flex;
   align-items: baseline;
