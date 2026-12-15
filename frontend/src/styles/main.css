@@ -279,12 +279,14 @@
   text-decoration: none;
 }
 
-.feature-row:hover,
-.feature-row[data-active] {
+.feature-row:hover {
   background: var(--surface-elevated);
   text-decoration: none;
 }
 
+/* The combobox keeps focus in the URL field, so the keyboard's current option draws the focus ring itself;
+   hover only tints, so the two never look alike. */
+.feature-row[data-active],
 .feature-row:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -681,6 +683,7 @@
 }
 
 .create-another {
+  gap: var(--space-2);
   align-self: flex-start;
   margin-block-start: auto;
 }
@@ -690,7 +693,14 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-height: 0;
+}
+
+.customize-pane__body {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-5);
+  padding-block-end: var(--space-5);
 }
 
 .customize-fields {
@@ -835,9 +845,6 @@ details[open] > .customize-group__summary::after {
 .workbench__actions {
   --control-height: 2.75rem;
 
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -1159,14 +1166,28 @@ details[open] > .customize-group__summary::after {
   .workbench__side,
   .workbench__preview {
     min-height: 0;
-    padding: var(--space-1);
-    margin: calc(-1 * var(--space-1));
+    padding: var(--space-2);
+    margin: calc(-1 * var(--space-2));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .customize-pane__body {
+    flex: 1;
+    min-height: 0;
+    padding: var(--space-2);
+    margin: calc(-1 * var(--space-2));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
   .workbench__side {
     grid-column: 1 / span 4;
+  }
+
+  /* Customize: the controls scroll; the action bar stays at the pane bottom, outside the scroller. */
+  .workbench__side:has(> .customize-pane) {
+    overflow: hidden;
   }
 
   .workbench__preview {

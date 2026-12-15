@@ -515,9 +515,11 @@ export function CustomizeWorkspace({
 
   const customizePane = (
     <div class="customize-pane">
-      <PaneHeader eyebrow={COPY.customize} title={feed?.name ?? COPY.customizeTitle} source={url} />
-      {!feed && <p class="field-help customize-note">{COPY.customizeHint}</p>}
-      {controls}
+      <div class="customize-pane__body">
+        <PaneHeader eyebrow={COPY.customize} title={feed?.name ?? COPY.customizeTitle} source={url} />
+        {!feed && <p class="field-help customize-note">{COPY.customizeHint}</p>}
+        {controls}
+      </div>
       <div class="workbench__actions">
         {saveError && (
           <Notice tone="error" title={COPY.customizeSaveFailed}>

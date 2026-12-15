@@ -181,7 +181,7 @@ interface TextFieldProperties {
 
 export function TextField({ id, label, value, hint, isMono = false, onInput }: TextFieldProperties) {
   return (
-    <FieldRow id={id} label={label} hint={hint}>
+    <FieldRow id={id} label={label} hint={hint} isHintReserved>
       <input
         id={id}
         class={isMono ? 'input input--mono' : 'input'}
@@ -307,7 +307,7 @@ export function ChipField({ id, label, value, hint, onChange }: ChipFieldPropert
   };
 
   return (
-    <FieldRow id={id} label={label} hint={hint}>
+    <FieldRow id={id} label={label} hint={hint} isHintReserved>
       <div class="chip-field" onClick={() => input.current?.focus()}>
         {words.length > 0 && (
           <ul class="chip-field__chips" role="list">
