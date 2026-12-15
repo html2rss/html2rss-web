@@ -211,7 +211,7 @@ Rules:
 - `BUILD_TAG` and `GIT_SHA` are required in production so startup logs can identify the deployed build.
 - `HEALTH_CHECK_TOKEN` is the credential for private `/api/v1/health`. A blank value and `CHANGE_ME_HEALTH_CHECK_TOKEN` are rejected.
 - In production with auto source enabled, boot fails when any configured account token is a placeholder (`CHANGE_ME…`); set a real token or remove the account.
-- `HTML2RSS_FEEDS_DIR` is the local feeds directory (`<dir>/configs/**/*.yml`, written by `html2rss-web registry add`). `app/web/config/local_feeds.rb` is its only reader and re-reads on change. See README "Custom feeds".
+- `HTML2RSS_FEEDS_DIR` is the local feeds directory (`<dir>/configs/**/*.yml`, written by `html2rss-web registry add`). `app/web/config/local_feeds.rb` is its only reader and re-reads on change. See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/).
 - Add or change flags in code, tests, and this table together.
 
 ---
