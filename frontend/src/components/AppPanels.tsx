@@ -382,7 +382,7 @@ function ActionFeedback({
             (isShowRetryButton || onCustomize) && (
               <>
                 {isShowRetryButton && (
-                  <button type="button" class="btn btn--primary" onClick={onRetryCreate}>
+                  <button type="button" class="btn btn--ghost" onClick={onRetryCreate}>
                     {COPY.tryAgain}
                   </button>
                 )}
