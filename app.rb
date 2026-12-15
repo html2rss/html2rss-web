@@ -6,6 +6,7 @@ require_relative 'roda/roda_plugins/basic_auth'
 
 require 'html2rss'
 require_relative 'app/ssrf_filter_strategy'
+require_relative 'app/eol_notice'
 
 module Html2rss
   module Web
@@ -103,7 +104,7 @@ module Html2rss
           # Merge global stylesheets into the config
           config = LocalConfig.merge_global_stylesheets(config)
 
-          feed = Html2rss.feed(config)
+          feed = EolNotice.add_to(Html2rss.feed(config))
 
           HttpCache.expires(response, feed.channel.ttl.to_i * 60, cache_control: 'public')
 
@@ -126,7 +127,7 @@ module Html2rss
             config[:strategy] ||= Html2rss::RequestService.default_strategy_name
           end
 
-          feed = Html2rss.feed(config)
+          feed = EolNotice.add_to(Html2rss.feed(config))
 
           HttpCache.expires(response, feed.channel.ttl.to_i * 60, cache_control: 'public')
 

@@ -22,6 +22,16 @@ body {
   margin: 0 auto;
 }
 
+/* End-of-life notice */
+
+.eol-notice {
+  display: block;
+  margin: 1rem 0;
+  padding: 0.75rem 3.5rem 0.75rem 1rem; /* clear the fixed .aside-icon */
+  border-left: 4px solid var(--highlight);
+  background-color: var(--background-alt);
+}
+
 /* General Styles */
 
 h1,
