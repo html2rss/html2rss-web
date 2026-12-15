@@ -10,6 +10,30 @@ RSpec.describe Html2rss::Web::Feeds::GeneratorInput do
       .and_return({ headers: { 'User-Agent' => 'html2rss-web' }, stylesheets: [], ignored: true })
   end
 
+  describe '.with_caller' do
+    it 'sets request.botasaurus.caller beside existing request options', :aggregate_failures do
+      config = { strategy: :auto, request: { botasaurus: { headless: true }, max_requests: 3 } }
+
+      expect(described_class.with_caller(config, 'create')).to eq(
+        strategy: :auto, request: { botasaurus: { headless: true, caller: 'create' }, max_requests: 3 }
+      )
+      expect(config.dig(:request, :botasaurus)).not_to have_key(:caller)
+    end
+
+    it 'adds the request section when the config has none' do
+      expect(described_class.with_caller({ strategy: :auto }, 'refresh'))
+        .to eq(strategy: :auto, request: { botasaurus: { caller: 'refresh' } })
+    end
+
+    it 'passes core validation under every strategy' do
+      %i[auto default botasaurus].each do |strategy|
+        config = described_class.with_caller({ strategy:, channel: { url: }, auto_source: {} }, 'create')
+
+        expect(Html2rss::Config::Validator.new.call(config)).to be_success
+      end
+    end
+  end
+
   describe '.for_token' do
     it 'keeps auto_source without selectors', :aggregate_failures do
       config = described_class.for_token(url:, strategy: 'default')

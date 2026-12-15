@@ -22,7 +22,8 @@ module Html2rss
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
           def scrape_result(resolved_source)
-            feed_result = Html2rss.feed_result(resolved_source.generator_input)
+            feed_result = Html2rss.feed_result(GeneratorInput.with_caller(resolved_source.generator_input,
+                                                                          resolved_source.purpose))
             payload = payload_for(resolved_source, feed_result:)
             return render_result(:ok, resolved_source, payload:) unless feed_result.empty?
 

@@ -10,7 +10,13 @@ module Html2rss
       module Contracts
         ##
         # Request-edge contract for feed rendering.
-        Request = Data.define(:target_kind, :feed_name, :token, :params) do
+        #
+        # +purpose+ says why the feed is fetched: +'refresh'+ (default) serves or refreshes an existing feed,
+        # +'create'+ is a person waiting on interactive creation. It becomes the Botasaurus +caller+ label.
+        Request = Data.define(:target_kind, :feed_name, :token, :params, :purpose) do
+          # @param purpose [String] Botasaurus +caller+ label, +'refresh'+ by default
+          def initialize(purpose: 'refresh', **) = super
+
           class << self
             # Builds a normalized feed request from Rack request and route parameters.
             #
@@ -47,8 +53,12 @@ module Html2rss
           :strategy,
           :feed_name,
           :directory_defaults,
-          :request_params
+          :request_params,
+          :purpose
         ) do
+          # @param purpose [String] Botasaurus +caller+ label, +'refresh'+ by default
+          def initialize(purpose: 'refresh', **) = super
+
           # @return [String] feed-result cache key
           def cache_key = "feed_result:#{cache_identity}"
         end
