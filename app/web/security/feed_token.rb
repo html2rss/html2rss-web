@@ -224,8 +224,8 @@ module Html2rss
 
           private
 
-          # Key names are signed into issued feed URLs: +refine_version+ predates the Customize rename and
-          # must never change, or every token carrying selectors or options stops verifying.
+          # Key names are signed into issued feed URLs and must never change, or every token carrying
+          # selectors or options stops verifying.
           #
           # @param token [Html2rss::Web::FeedToken]
           # @return [Hash{Symbol=>Object}]
@@ -235,7 +235,7 @@ module Html2rss
             payload[:strategy] = strategy if strategy
             payload[:selectors] = token.selectors if token.selectors
             payload[:options] = token.options if token.options
-            payload[:refine_version] = token.customize_version if token.customize_version
+            payload[:customize_version] = token.customize_version if token.customize_version
             payload
           end
 

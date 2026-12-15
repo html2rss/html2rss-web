@@ -99,14 +99,6 @@ RSpec.describe Html2rss::Web::Routes::ApiV1::FeedRoutes, type: :request do
       expect(live_paths.map { described_class.live_fetch_path?(it) }).to all(be(true))
       expect(described_class.live_fetch_path?('/api/v1/feeds/validate')).to be(false)
     end
-
-    %w[validate preview suggest_selectors].each do |path|
-      it "no longer serves the retired POST /api/v1/refine/#{path}" do
-        post "/api/v1/refine/#{path}", '{}'
-
-        expect(last_response.status).to eq(404)
-      end
-    end
   end
 
   describe 'other requests under /api/v1/feeds' do

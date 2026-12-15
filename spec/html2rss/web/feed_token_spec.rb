@@ -501,7 +501,7 @@ RSpec.describe Html2rss::Web::FeedToken do
       token = Html2rss::Web::FeedToken::Signer.create(username: 'alice', url: 'https://example.com/feed',
                                                       secret_key: secret, selectors:, options:)
       payload = { username: 'alice', url: 'https://example.com/feed', expires_at: token.expires_at,
-                  selectors:, options:, refine_version: 1 }
+                  selectors:, options:, customize_version: 1 }
 
       expect(token.signature).to eq(OpenSSL::HMAC.hexdigest('SHA256', secret, JSON.generate(payload)))
     end

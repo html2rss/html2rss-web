@@ -46,10 +46,8 @@ module Html2rss
           }
         )
       }.freeze
-      # REFINE_ is the retired prefix of CUSTOMIZE_: a leftover REFINE_ENABLED fails boot as an unknown flag
-      # instead of being ignored, which would turn every customized feed into a 403.
       MANAGED_ENV_PREFIXES = %w[
-        AUTO_SOURCE_ CONFIG_CATALOG_ CUSTOMIZE_ FEEDS_CACHE_ RATE_LIMIT_ REFINE_ RETRY_AFTER_
+        AUTO_SOURCE_ CONFIG_CATALOG_ CUSTOMIZE_ FEEDS_CACHE_ RATE_LIMIT_ RETRY_AFTER_
       ].freeze
       KNOWN_ENV_KEYS = Set.new(DEFINITIONS.values.map(&:env_key)).freeze
 

@@ -17,7 +17,7 @@ RSpec.describe 'Customized golden feed tokens' do
   fixtures = JSON.parse(File.read(File.expand_path('../../fixtures/customize_tokens.json', __dir__)))
 
   before do
-    allow(Html2rss::Web::RuntimeEnv).to receive(:secret_key).and_return('golden-refine-fixture-secret')
+    allow(Html2rss::Web::RuntimeEnv).to receive(:secret_key).and_return('golden-customize-fixture-secret')
     allow(Html2rss::Web::Flags).to receive_messages(auto_source_enabled?: true, customize_enabled?: true)
     allow(Html2rss::Web::AccountManager).to receive(:get_account_by_username)
       .with('alice').and_return({ username: 'alice', token: 'x', allowed_urls: ['*'] })
