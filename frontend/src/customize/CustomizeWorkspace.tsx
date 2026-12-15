@@ -120,6 +120,11 @@ Quality checks atop the preview. Two or more rows fold behind one summary line; 
 A problem core suggests a fix for says what the fix changes and offers Apply; otherwise Show brings its control into
 view.
 */
+function warningClass(code: string, isInfo?: boolean): string {
+  if (code === 'native_feed_present') return 'customize-warning customize-warning--native';
+  return isInfo ? 'customize-warning customize-warning--info' : 'customize-warning';
+}
+
 function Diagnostics({ preview, draft, onApply, onShow }: DiagnosticsProperties) {
   const [isOpen, setIsOpen] = useState(false);
   const rows = preview.warnings.map((code) => {
@@ -161,11 +166,16 @@ function Diagnostics({ preview, draft, onApply, onShow }: DiagnosticsProperties)
       ) : undefined}
       <ul id={listId} class="customize-diagnostics__list" role="list" hidden={isFolding && !isOpen}>
         {rows.map(({ code, text, control, isInfo, summary, applied }) => (
-          <li key={code} class={isInfo ? 'customize-warning customize-warning--info' : 'customize-warning'}>
+          <li key={code} class={warningClass(code, isInfo)}>
             <span class="customize-warning__text">{text}</span>
             {code === 'native_feed_present' && preview.nativeFeedUrl && (
-              <a class="utility-link" href={preview.nativeFeedUrl} target="_blank" rel="noreferrer">
-                {COPY.customizeNativeFeedLink}
+              <a
+                class="customize-warning__native-link"
+                href={preview.nativeFeedUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {COPY.customizeNativeFeedLink} <span aria-hidden="true">→</span>
               </a>
             )}
             {applied ? (

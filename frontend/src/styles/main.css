@@ -1146,6 +1146,23 @@ details[open] > .customize-group__summary::after {
   background: var(--surface-elevated);
 }
 
+.customize-warning--native {
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--border-reader-strong);
+  background: var(--surface-reader-strong);
+  color: var(--text-strong);
+}
+
+.customize-warning__native-link {
+  color: var(--accent);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.customize-warning__native-link:hover {
+  text-decoration: underline;
+}
+
 .customize-gain {
   display: block;
   color: var(--text-soft);

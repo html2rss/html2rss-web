@@ -988,6 +988,7 @@ describe('App', () => {
       COPY.logout,
     ]);
     expect(labelsIn(COPY.projectLinks, ':scope > a')).toEqual([
+      COPY.documentation,
       COPY.dockerInstall,
       COPY.openapiSpec,
       COPY.sourceCode,
@@ -1512,6 +1513,7 @@ describe('App', () => {
       COPY.iosShortcutTitle,
     ]);
     expect(labelsIn(COPY.projectLinks, ':scope > a')).toEqual([
+      COPY.documentation,
       COPY.dockerInstall,
       COPY.openapiSpec,
       COPY.sourceCode,

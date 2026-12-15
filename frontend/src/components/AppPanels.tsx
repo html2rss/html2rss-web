@@ -582,7 +582,7 @@ export function TaskLinks({
 }
 
 /**
-In-flow page footer with project links (install, API contract, source).
+In-flow page footer with project links (docs, install, API contract, source).
 */
 export function ProjectLinks({ openapiUrl }: { openapiUrl?: string }) {
   const normalizedOpenapiUrl = normalizeLocalOriginUrl(openapiUrl);
@@ -590,6 +590,14 @@ export function ProjectLinks({ openapiUrl }: { openapiUrl?: string }) {
   return (
     <footer class="app-footer">
       <nav class="app-footer__links layout-page" aria-label={COPY.projectLinks}>
+        <a
+          href="https://html2rss.github.io/web-application/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="utility-link"
+        >
+          {COPY.documentation}
+        </a>
         <a
           href="https://hub.docker.com/r/html2rss/web"
           target="_blank"

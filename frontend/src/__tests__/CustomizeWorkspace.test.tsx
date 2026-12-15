@@ -482,7 +482,7 @@ describe('CustomizeWorkspace', () => {
     expect(screen.queryByText(COPY.customizeOffline)).not.toBeInTheDocument();
   });
 
-  it('marks the native feed as information, not a problem', async () => {
+  it("recommends the site's own feed as a highlighted notice, not a problem", async () => {
     stub({
       preview: {
         ...autoPreview,
@@ -492,7 +492,7 @@ describe('CustomizeWorkspace', () => {
     renderWorkspace();
 
     const notice = await screen.findByText(COPY.customizeWarnNativeFeed);
-    expect(notice.closest('li')).toHaveClass('customize-warning--info');
+    expect(notice.closest('li')).toHaveClass('customize-warning--native');
     expect(screen.getByRole('link', { name: COPY.customizeNativeFeedLink })).toHaveAttribute(
       'href',
       'https://example.com/feed.xml'

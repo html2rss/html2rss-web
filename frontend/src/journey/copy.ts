@@ -74,6 +74,7 @@ export const COPY = {
   logout: 'Logout',
   openapiSpec: 'OpenAPI spec',
   sourceCode: 'Source code',
+  documentation: 'Documentation',
   urlRequired: 'URL is required.',
   invalidUrlFormat: 'Invalid URL format.',
   unableToSaveToken: 'Unable to save access token.',
@@ -167,7 +168,8 @@ export const COPY = {
   customizeWarnListDescriptions: 'Some descriptions are lists of links.',
   customizeWarnEnhanceNoOp: 'Filling in missing details added nothing here.',
   customizeWarnEnhanceThin: 'Filled-in descriptions are only categories or images.',
-  customizeWarnNativeFeed: 'This site publishes its own feed. It may serve you better.',
+  customizeWarnNativeFeed:
+    'This site already publishes a feed. Subscribing to it directly is usually more reliable.',
   customizeWarnUnknown: 'The preview found a quality problem.',
   customizeFixEnhanceNoOp:
     'Apply turns off "Fill in missing details". Feed readers may show each item once more as new.',
@@ -188,7 +190,7 @@ export const COPY = {
   unsavedChanges: 'Unsaved changes',
   feedUrlUpdated: 'Feed URL updated. The previous link still works.',
   previewChecksUnavailable: "Showing the feed's current items; quality checks are unavailable.",
-  customizeNativeFeedLink: "Open the site's feed",
+  customizeNativeFeedLink: "Use the site's feed",
   customizeGainsAdded: (parts: string) => `Added ${parts}.`,
   customizeGainTitles: (count: number) => `${count} titles`,
   customizeGainDescriptions: (count: number) => `${count} descriptions`,
