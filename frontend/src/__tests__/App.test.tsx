@@ -428,15 +428,13 @@ describe('App', () => {
     expect(screen.queryByText(COPY.feedDirectoryLearnMore)).not.toBeInTheDocument();
     expect(document.querySelector('.notice')).toBeNull();
     expect(screen.getByRole('list', { name: COPY.feedDirectory })).toBeInTheDocument();
-    const directoryLinks = screen.getAllByRole('link', { name: COPY.browseFeedDirectory(1) });
-    expect(directoryLinks).toHaveLength(2);
-    for (const link of directoryLinks) {
-      expect(link).toHaveAttribute(
-        'href',
-        'https://html2rss.github.io/feed-directory/#!url=http%3A%2F%2Flocalhost%3A3000%2F'
-      );
-      expect(link).toHaveClass('utility-link');
-    }
+    const directoryLink = screen.getByRole('link', { name: COPY.browseFeedDirectory(1) });
+    expect(directoryLink).toHaveAttribute(
+      'href',
+      'https://html2rss.github.io/feed-directory/#!url=http%3A%2F%2Flocalhost%3A3000%2F'
+    );
+    expect(directoryLink).toHaveClass('utility-link');
+    expect(starters).not.toContainElement(directoryLink);
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByLabelText(COPY.urlLabel));
     });
