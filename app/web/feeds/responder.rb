@@ -5,24 +5,55 @@ module Html2rss
     module Feeds
       # Resolves, renders, and emits feed responses for both token and legacy routes.
       module Responder
+        FEED_PAGE_PATH = '/#/feed/'
+        private_constant :FEED_PAGE_PATH
+
         class << self
+          # Browser navigations get a 303 to the public feed page; every other request gets the feed bytes.
+          # A request with a query string is served as a feed, because the page's hash route drops the query.
+          #
           # @param request [Rack::Request]
           # @param target_kind [Symbol]
           # @param identifier [String]
-          # @return [String] serialized feed body.
+          # @return [String] serialized feed body, or an empty body for the redirect.
           def call(request:, target_kind:, identifier:)
-            feed_request = Contracts::Request.from_rack_request(request, target_kind:, identifier:)
-            resolved_source = SourceResolver.call(feed_request)
-            result = Service.call(resolved_source)
-            body = Renderer.render(result, response: request.response, request: request)
-            emit_result(resolved_source, result)
-            body
+            Renderer.vary_on_navigation(request.response)
+            return redirect_to_feed_page(request) if browser_navigation?(request)
+
+            render_feed(request, target_kind, identifier)
           rescue StandardError => error
             emit_failure(target_kind:, identifier:, error:)
             raise
           end
 
           private
+
+          # @param request [Rack::Request]
+          # @param target_kind [Symbol]
+          # @param identifier [String]
+          # @return [String]
+          def render_feed(request, target_kind, identifier)
+            feed_request = Contracts::Request.from_rack_request(request, target_kind:, identifier:)
+            resolved_source = SourceResolver.call(feed_request)
+            result = Service.call(resolved_source)
+            Renderer.render(result, response: request.response, request:).tap { emit_result(resolved_source, result) }
+          end
+
+          # @param request [Rack::Request]
+          # @return [Boolean]
+          def browser_navigation?(request)
+            request.get_header('HTTP_SEC_FETCH_DEST') == 'document' &&
+              request.get_header('HTTP_SEC_FETCH_MODE') == 'navigate' && request.query_string.to_s.empty?
+          end
+
+          # @param request [Rack::Request]
+          # @return [String] empty body
+          def redirect_to_feed_page(request)
+            path = FormatNegotiation.strip_known_extension(request.path).delete_prefix('/')
+            request.response.status = 303
+            request.response['Location'] = "#{FEED_PAGE_PATH}#{path}"
+            ''
+          end
 
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]

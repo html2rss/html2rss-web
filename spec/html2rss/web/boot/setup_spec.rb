@@ -123,7 +123,7 @@ RSpec.describe Html2rss::Web::Boot::Setup do
       before do
         allow(Html2rss::Web::LocalConfig).to receive_messages(
           config_path: Html2rss::Web::LocalConfig::LEGACY_CONFIG_FILE,
-          feeds: { one: {}, two: {} }, global: {}
+          feeds: { one: {}, two: {} }, global: {}, load_yaml: {}
         )
         allow(Html2rss::Web::EnvironmentValidator).to receive_messages(validate_environment!: nil,
                                                                        validate_production_security!: nil)
@@ -136,6 +136,28 @@ RSpec.describe Html2rss::Web::Boot::Setup do
         expect(warnings.map { it[:event_name] }).to eq(%w[config.legacy_file config.feeds_key])
         expect(warnings.first[:message]).to include('Rename config/feeds.yml to config/config.yml')
         expect(warnings.last[:message]).to include('2 feed(s)', 'registry import-feeds-yml')
+      end
+    end
+
+    context 'with an XSL stylesheet entry in the config' do
+      include_context 'with captured boot log'
+
+      before do
+        allow(Html2rss::Web::LocalConfig).to receive_messages(
+          feeds: {}, global: {},
+          load_yaml: { stylesheets: [{ href: '/rss.xsl', type: 'text/xsl' }, { href: '/a.css' }] }
+        )
+        allow(Html2rss::Web::EnvironmentValidator).to receive_messages(validate_environment!: nil,
+                                                                       validate_production_security!: nil)
+      end
+
+      it 'warns once, naming the entry to delete', :aggregate_failures do
+        ClimateControl.modify(boot_env) { described_class.call! }
+
+        warnings = lines.select { it[:event_name] == 'config.xsl_stylesheet' }
+        expect(warnings.size).to eq(1)
+        expect(warnings.first[:message]).to include('/rss.xsl', 'Delete them from stylesheets:')
+        expect(warnings.first[:message]).not_to include('/a.css')
       end
     end
 

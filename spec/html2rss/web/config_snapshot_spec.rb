@@ -105,6 +105,25 @@ RSpec.describe Html2rss::Web::ConfigSnapshot do
     end
   end
 
+  describe 'XSL stylesheet entries' do
+    let(:xsl_by_type) { { href: '/other', type: 'text/xsl' } }
+    let(:xsl_by_href) { { href: '/rss.xsl', media: 'all' } }
+
+    it 'drops them from the global config and keeps other stylesheets', :aggregate_failures do
+      snapshot = described_class.load({ stylesheets: [xsl_by_type, { href: 'a.css' }, xsl_by_href] })
+
+      expect(snapshot.global[:stylesheets]).to eq([{ href: 'a.css' }])
+      expect(described_class.xsl_stylesheet?(xsl_by_type)).to be(true)
+      expect(described_class.xsl_stylesheet?(xsl_by_href)).to be(true)
+      expect(described_class.xsl_stylesheet?({ href: 'a.css' })).to be(false)
+      expect(described_class.xsl_stylesheet?('rss.xsl')).to be(false)
+    end
+
+    it 'leaves a config without stylesheets alone' do
+      expect(described_class.load({}).global).not_to have_key(:stylesheets)
+    end
+  end
+
   describe '.deep_dup' do
     it 'duplicates nested hashes, arrays and strings', :aggregate_failures do
       original = { 'k' => ['v', { n: 'x' }] }

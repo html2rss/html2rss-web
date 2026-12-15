@@ -18,6 +18,8 @@ module Html2rss
           decision = ErrorClassifier.classify(error)
           response.status = decision.status
           apply_retry_after(response, decision.status)
+          # Roda resets the response before the error handler, so feed errors re-state the navigation Vary.
+          Feeds::Renderer.vary_on_navigation(response) if request.env[RequestTarget::ENV_KEY] == RequestTarget::FEED
           ErrorReporter.report(request:, error:, decision:)
 
           api_request?(request) ? render_api_error(response, decision) : render_plain_error(response, decision)

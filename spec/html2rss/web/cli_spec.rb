@@ -110,7 +110,7 @@ RSpec.describe Html2rss::Web::CLI do
         headers:
           User-Agent: custom
         stylesheets:
-          - href: /rss.xsl
+          - href: /custom.css
         feeds:
           oldkey:
             channel:

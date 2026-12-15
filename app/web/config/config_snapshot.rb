@@ -36,6 +36,15 @@ module Html2rss
           )
         end
 
+        # Whether a global +stylesheets+ entry is an XSL stylesheet, which core no longer accepts and the app no
+        # longer serves. The one owner of that rule: {load} drops these entries and boot warns about them.
+        #
+        # @param entry [Object]
+        # @return [Boolean]
+        def xsl_stylesheet?(entry)
+          entry.is_a?(Hash) && (entry[:type].to_s == 'text/xsl' || entry[:href].to_s.end_with?('.xsl'))
+        end
+
         # Deep-duplicates nested config structures to avoid mutating shared data.
         #
         # @param value [Object]
@@ -83,6 +92,7 @@ module Html2rss
         # @return [Hash{Symbol=>Object}]
         def normalized_global_hash(global_hash, accounts)
           normalized = deep_dup(global_hash)
+          normalized[:stylesheets] = normalized[:stylesheets].reject { xsl_stylesheet?(it) } if normalized[:stylesheets]
           return normalized unless normalized.key?(:auth)
 
           normalized[:auth] = normalized_auth_hash(normalized.fetch(:auth), accounts)
