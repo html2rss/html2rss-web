@@ -2,7 +2,7 @@
 
 This document is the visual source of truth for `html2rss-web`.
 
-If you change the UI, read this first. If a design decision is not reflected here, update this file in the same change. The goal is to prevent slow visual drift between the app shell, result flow, and RSS/XSL presentation.
+If you change the UI, read this first. If a design decision is not reflected here, update this file in the same change. The goal is to prevent slow visual drift between the app shell and result flow.
 
 ## Core Rule
 
@@ -10,11 +10,10 @@ There is one shared design language and one shared primitive layer.
 
 - Shared primitives live in [public/shared-ui.css](../public/shared-ui.css).
 - App-specific composition lives in [frontend/src/styles/main.css](../frontend/src/styles/main.css).
-- Feed-specific composition lives in [public/feed.css](../public/feed.css) (loaded by [public/rss.xsl](../public/rss.xsl)).
 - Journey **chrome** copy lives in [frontend/src/journey/copy.ts](../frontend/src/journey/copy.ts): titles, buttons, local validation, loading labels, and aria (one string per chrome job).
 - Classified API/feed **outcomes** show `Decision#message` from the wire (`error.message` / `warning.message`). Do not remap those codes through COPY.
 
-Do not duplicate tokens, element resets, base canvas rules, card shells, inputs, item list grammar, grid and stack primitives, or brand-lockup styling in `main.css` or `feed.css`. If app and feed both need it, it belongs in `shared-ui.css`.
+Do not duplicate tokens, element resets, base canvas rules, card shells, inputs, item list grammar, grid and stack primitives, or brand-lockup styling in `main.css`. If more than one surface needs it, it belongs in `shared-ui.css`.
 
 ## Visual Thesis
 
@@ -32,7 +31,7 @@ The experience should feel like one product across:
 - `/` create
 - the token gate
 - the result page
-- `/example.rss` and all XSL-rendered feeds
+- the public feed page (`#/feed/<feed path>`)
 
 If a page looks like it came from a different product, the change is wrong even if the CSS is technically valid.
 
@@ -121,17 +120,6 @@ This file owns:
 
 This file must not redefine shared primitives (`.btn`, `.input`, `.ui-card`, `.ui-eyebrow`, `.ui-item*`, `.layout-stack`, `.brand-lockup`).
 
-### 3. Feed Composition Layer
-
-Owned by [public/feed.css](../public/feed.css).
-
-This file owns only feed-page specifics:
-
-- bare feed hero icon (no container chrome) and primary reader action emphasis
-- empty/error presentation
-
-Item title / meta / excerpt must reuse the shared `.ui-item__*` classes in **meta → linked title → optional excerpt** order. The app preview list reuses the card list rows (`ui-item-list--card`); the feed page keeps the full reading row. Section rhythm uses shared `layout-section-divided` on the item list and bottom metadata utility — do not add feed-only section separators.
-
 ### Feed item legal-minimal surface
 
 The feed item list is index-only — not a republication surface:
@@ -140,7 +128,7 @@ The feed item list is index-only — not a republication surface:
 - excerpt only when the item has a real title and a non-duplicative description
 - title-less items use a short description label (72 chars max) with no excerpt
 - excerpt cap: 96 chars when shown
-- no images, bylines, tags, or inline HTML reproduction in the XSL view
+- no images, bylines, tags, or inline HTML reproduction in the feed page
 
 ### Brand and accent tokens
 
@@ -155,19 +143,6 @@ The UI is dark only, so one accent set applies. Originals live in `public/brand/
 | `--text-inverse`     | `#050505`                           | label on the primary button                          | 8.52:1 on `--accent`                                                                    |
 | `--focus-ring`       | 2px `--canvas` gap + 2px `--accent` | every focus indicator                                | 8.37:1 against the canvas (3:1 required); the gap keeps it visible on the orange button |
 | `--color-rgb-reader` | `255 136 0`                         | reader/highlight tints (12% and 24% alpha)           | decorative                                                                              |
-
-### Self-hosted feed surface (XSL)
-
-The XSL feed view is a human-browser presentation layer only:
-
-- local assets only (`/shared-ui.css`, `/feed.css`, `/feed-page.js`, `/feed.svg`, `/brand/wordmark-on-dark.svg`) — zero third-party network requests
-- CSP-safe XSL output: no inline `<style>` blocks or `style=` attributes (`style-src` / `script-src` are `'self'`)
-- format and copy actions are demoted secondary controls; primary reader action keeps the orange treatment
-- no analytics hooks, cookie banners, consent UI, or privacy-policy copy
-- item lists use the same uncarded `.ui-item-list` / `.ui-item` grammar grammar as the app preview
-- hero IA: `ui-eyebrow` context → `ui-headline-row` (title left, bare RSS badge right) → description → stamp (`ui-eyebrow` + `time`) → `ui-actions` (buttons only)
-- feed metadata (`Source`, `Generated by`) is a bottom utility block after the item list; item count lives in the section eyebrow; omit the block when both are absent
-- brand lockup links to `/` as the instance discovery on-ramp
 
 ## Approved Primitive API
 
@@ -262,7 +237,6 @@ If you think you need another surface token, the burden of proof is high.
 
 - Manrope (variable) for all text; IBM Plex Mono (weights 400 and 500 only) for mechanical strings. Both are self-hosted through `@fontsource-variable/manrope` and `@fontsource/ibm-plex-mono`, imported in `frontend/src/main.tsx`. No CDN.
 - `--font-family-ui` and `--font-family-display` both resolve to Manrope; `--font-family-mono` is IBM Plex Mono. Each keeps system fallbacks.
-- The server-rendered feed page (`public/rss.xsl`) loads only `shared-ui.css`, so it renders the system fallbacks until it can serve the bundled font files.
 - `ui-eyebrow` is the only pattern for small uppercase metadata labels.
 
 - Type scale: 40 / 28 / 20 / 16 / 14 / 12 px (`--font-size-display`, `-title`, `-2`, `-1`, `-0`, `-00`). On phones display is 28 and the result title 24. The landing h1 is display, pane titles are title, body is 16, metadata 14 or 12. Weight and size carry hierarchy; there are no other sizes.
@@ -304,7 +278,7 @@ Do not create alternate display systems per page.
 - **Chip input** (`ChipField`): hide-title / hide-link words render as removable chips (× named "Remove <word>"). Enter or comma adds the typed word, Backspace on an empty input removes the last chip, and a pasted comma list adds each word. Chips are a view over the draft's comma string, so the signed `filters.exclude` shape is unchanged.
 - **Combobox** (`ComboField`): language and time zone are WAI-ARIA editable comboboxes with a filtered listbox (type to filter, ArrowUp/Down, Enter picks, Escape closes then reverts, `aria-activedescendant`). "Auto" (empty) comes first; the reader's own zone is pinned second. Typed text reaches the draft on a pick or Enter, or on blur only when it exactly matches an option; other blurred text stays with a "not applied" note. Core owns validation: a rejected channel value stays the preview's error.
 - **Diagnostics strip** (`.customize-diagnostics`): one line atop the preview, e.g. "3 issues · 1 note". Two or more rows fold behind that line as an `aria-expanded` disclosure; a single row renders inline. Each row offers **Fix** only when one change clears it (enhance warnings → enhance off), and only while own selectors are on; otherwise **Show**, which unfolds the owning group, focuses the control and pulses it. Hidden items are counted in the preview head, not here.
-- Preview rows are `.ui-item__row` in a `.ui-item-list--card`: wrapped title (a link opening a new tab), an optional two-line excerpt and a mono date. The feed page (`rss.xsl`) keeps the unclamped `.ui-item` row.
+- Preview rows are `.ui-item__row` in a `.ui-item-list--card`: wrapped title (a link opening a new tab), an optional two-line excerpt and a mono date.
 
 ## Decided against
 
@@ -319,10 +293,9 @@ Do not create alternate display systems per page.
 
 `make lint-css-primitives` (wired into `make lint-js`) fails when:
 
-- `frontend/src/styles/main.css` or `public/feed.css` redefine shared primitive selectors (including indented rules)
-- `public/rss.xsl` contains inline `<style>` elements or `style=` attributes
+- `frontend/src/styles/main.css` redefines shared primitive selectors (including indented rules)
 - `--state-frame-*` tokens reappear
-- raw off-scale `letter-spacing` or `font-size` literals appear in app/feed composition CSS (use tokens; override shared controls via host CSS vars such as `--control-input-lg-*`)
+- raw off-scale `letter-spacing` or `font-size` literals appear in app composition CSS (use tokens; override shared controls via host CSS vars such as `--control-input-lg-*`)
 
 Stylelint continues to enforce selector naming on CSS files.
 
@@ -331,12 +304,11 @@ Stylelint continues to enforce selector naming on CSS files.
 When changing UI, an agent must verify:
 
 1. Does the change reuse `shared-ui.css` where appropriate?
-2. Did I avoid duplicating a shared primitive in `main.css` or `feed.css`?
-3. Does the app still match the RSS/XSL rendering in overall tone and framing?
-4. Did I avoid inventing a page-local variant for something that should be a modifier or attribute?
-5. If I added a token, modifier, or primitive, did I justify it in this file?
-6. Did journey chrome go through `frontend/src/journey/copy.ts`? Classified outcome bodies are wire text (`error.message` / `warning.message`), not a COPY remap.
-7. Did create / token / result keep one primary task and matching focus?
+2. Did I avoid duplicating a shared primitive in `main.css`?
+3. Did I avoid inventing a page-local variant for something that should be a modifier or attribute?
+4. If I added a token, modifier, or primitive, did I justify it in this file?
+5. Did journey chrome go through `frontend/src/journey/copy.ts`? Classified outcome bodies are wire text (`error.message` / `warning.message`), not a COPY remap.
+6. Did create / token / result keep one primary task and matching focus?
 
 ## Drift Triggers
 
@@ -361,7 +333,7 @@ When changing the design system:
 - update the shared primitive first if the rule is cross-surface
 - update this manifest if the rule changes
 - keep the primitive API smaller, not larger, when possible
-- validate both app UI and RSS/XSL output
+- validate the app UI, including the public feed page
 
 The right direction is brutal clarity:
 

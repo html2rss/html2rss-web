@@ -32,7 +32,6 @@ RUN apk add --no-cache \
   git \
   harfbuzz \
   libxml2-dev \
-  libxslt-dev \
   nss \
   openssl-dev \
   python3 \
@@ -98,7 +97,6 @@ RUN apk add --no-cache \
   'openssl=~3' \
   'openssl-dev=~3' \
   'libxml2-dev>=2' \
-  'libxslt-dev>=1' \
   && gem install bundler:$(tail -1 Gemfile.lock | tr -d ' ') \
   && bundle config set --local without 'development test' \
   && bundle install --retry=5 --jobs=$(nproc) \

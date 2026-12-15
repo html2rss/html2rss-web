@@ -69,7 +69,7 @@ Development routing defaults:
 
 - `http://127.0.0.1:4000` is API-only in development (`/api/v1` metadata and API endpoints).
 - `http://127.0.0.1:4001` is the canonical frontend SPA entrypoint in development.
-- Vite keeps proxying `/api` and `/rss.xsl` to `:4000` so frontend code can use same-origin-style paths.
+- Vite keeps proxying `/api` and feed documents to `:4000` so frontend code can use same-origin-style paths.
 
 ---
 
