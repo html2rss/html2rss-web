@@ -242,10 +242,13 @@ async function expectWorkbenchColumns(page: Page) {
   near(preview.right, box.right);
 }
 
-// Wide workbench: the shell ends inside the viewport (footer in view), the panes scroll on their own.
+// Wide workbench: the shell ends inside the viewport (footer in view), the panes scroll on their own. In
+// Customize the side pane's controls scroll and its action bar stays outside the scroller.
 async function expectWorkbenchFillsViewport(page: Page) {
   const metrics = await page.evaluate(() => {
-    const side = document.querySelector<HTMLElement>('.workbench__side')!;
+    const side =
+      document.querySelector<HTMLElement>('.customize-pane__body') ??
+      document.querySelector<HTMLElement>('.workbench__side')!;
     const preview = document.querySelector<HTMLElement>('.workbench__preview')!;
     return {
       footerBottom: document.querySelector('.app-footer')!.getBoundingClientRect().bottom,
