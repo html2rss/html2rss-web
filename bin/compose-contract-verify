@@ -6,7 +6,7 @@
 #   - Botasaurus stays unpublished (quickstart) or loopback-only when published (production)
 #   - Auto-source stays enabled by default
 #
-# Production pass stubs HTML2RSS_SECRET_KEY / HTML2RSS_ACCESS_TOKEN so `:?` interpolates.
+# Production pass stubs HTML2RSS_SECRET_KEY / HTML2RSS_ACCESS_TOKEN / HEALTH_CHECK_TOKEN so `:?` interpolates.
 
 require 'json'
 require 'open3'
@@ -19,7 +19,8 @@ LOOPBACK = '127.0.0.1'
 ALL_INTERFACE_HOST_IPS = [nil, '', '0.0.0.0'].freeze
 PRODUCTION_STUB_ENV = {
   'HTML2RSS_SECRET_KEY' => 'ci-compose-contract-secret-key-32b',
-  'HTML2RSS_ACCESS_TOKEN' => 'ci-compose-contract-access'
+  'HTML2RSS_ACCESS_TOKEN' => 'ci-compose-contract-access',
+  'HEALTH_CHECK_TOKEN' => 'ci-compose-contract-health-token'
 }.freeze
 
 def fail!(message)
@@ -122,6 +123,7 @@ def assert_production_env!(environment)
   assert_equal!(environment['BOTASAURUS_SCRAPER_URL'], SCRAPER_URL, 'production BOTASAURUS_SCRAPER_URL')
   assert_truthy_string!(environment['HTML2RSS_SECRET_KEY'], 'production HTML2RSS_SECRET_KEY')
   assert_truthy_string!(environment['HTML2RSS_ACCESS_TOKEN'], 'production HTML2RSS_ACCESS_TOKEN')
+  assert_truthy_string!(environment['HEALTH_CHECK_TOKEN'], 'production HEALTH_CHECK_TOKEN')
 end
 
 def verify_quickstart!

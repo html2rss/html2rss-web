@@ -949,6 +949,7 @@ describe('CustomizeWorkspace', () => {
   });
 
   it("shows core's summary for a fix to a warning web has no copy for", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const summary = 'Core words for a new fix.';
     stub({
       preview: {
@@ -961,6 +962,7 @@ describe('CustomizeWorkspace', () => {
     });
     renderWorkspace();
     openPick();
+    await pastTypingPause();
     expect(await screen.findByText(summary)).toBeVisible();
     expect(
       screen.getByRole('button', { name: COPY.customizeWarnApplyLabel(COPY.customizeWarnUnknown) })
