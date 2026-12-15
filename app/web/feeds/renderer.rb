@@ -41,6 +41,12 @@ module Html2rss
             call_error(message: message)
           end
 
+          # Feed bytes depend on whether the request is a browser navigation, so every feed response says so.
+          #
+          # @param response [Rack::Response]
+          # @return [void]
+          def vary_on_navigation(response) = vary(response, 'Sec-Fetch-Dest', 'Sec-Fetch-Mode')
+
           private
 
           # @param response [Rack::Response]

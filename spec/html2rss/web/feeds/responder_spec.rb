@@ -143,7 +143,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
       write_response
 
       expect(response['Cache-Control']).to include('no-store')
-      expect(response['Vary']).to eq('Accept')
+      expect(response['Vary']).to eq('Sec-Fetch-Dest, Sec-Fetch-Mode, Accept')
     end
 
     it 'emits hard error from RenderResult fields including diagnostics', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
