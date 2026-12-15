@@ -94,7 +94,9 @@ module Html2rss
             def ensure_extractable!(result)
               return if result.status == :ok
 
-              raise ErrorClassifier::DecidedError.new(result.decision, diagnostics: result.diagnostics)
+              raise ErrorClassifier::DecidedError.new(result.decision, diagnostics: result.diagnostics,
+                                                                       source_error_class: result.error_class,
+                                                                       source_error_message: result.error_message)
             end
 
             # @param feed_data [Html2rss::Web::Api::V1::FeedMetadata::Metadata]
@@ -108,12 +110,25 @@ module Html2rss
             # @param params [Html2rss::Web::Api::V1::FeedMetadata::CreateParams, nil]
             # @return [Hash{Symbol=>Object}]
             def create_failure_details(error, params)
+              error_class, error_message = failure_origin(error)
               {
-                error_class: error.class.name,
-                error_message: error.message,
+                error_class:,
+                error_message:,
                 error_code: ErrorClassifier.classify(error).code,
                 **ErrorClassifier::Diagnostics.from_error(error).to_h
               }.tap { |details| details[:url] = params.url if params }
+            end
+
+            # Names the failure a {ErrorClassifier::DecidedError} was decided for, so the log shows the real cause.
+            #
+            # @param error [StandardError]
+            # @return [Array(String, String)] error class and message
+            def failure_origin(error)
+              if error.is_a?(ErrorClassifier::DecidedError) && error.source_error_class
+                return [error.source_error_class, error.source_error_message]
+              end
+
+              [error.class.name, error.message]
             end
 
             # @param status [Symbol]

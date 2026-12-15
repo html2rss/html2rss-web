@@ -27,6 +27,11 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
     allow(Html2rss::Web::Observability).to receive(:emit)
   end
 
+  def failed_result(decision:, diagnostics: Html2rss::Web::ErrorClassifier::Diagnostics::EMPTY, **source)
+    instance_double(Html2rss::Web::Feeds::Contracts::RenderResult, status: :error, decision:, diagnostics:,
+                                                                   error_class: nil, error_message: nil, **source)
+  end
+
   describe '.call' do
     it 'authenticates the incoming request' do
       described_class.call(request)
@@ -72,6 +77,19 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       )
     end
 
+    it 'logs the underlying failure when extraction errors', :aggregate_failures do
+      failed = failed_result(decision: Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR,
+                             error_class: 'ArgumentError', error_message: 'wrong number of arguments')
+      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(failed)
+
+      expect { described_class.call(request) }.to raise_error(Html2rss::Web::ErrorClassifier::DecidedError)
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(
+        hash_including(outcome: 'failure',
+                       details: hash_including(error_code: 'INTERNAL_SERVER_ERROR', error_class: 'ArgumentError',
+                                               error_message: 'wrong number of arguments'))
+      )
+    end
+
     it 'includes the url in failure details once params are built', :aggregate_failures do
       allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(false)
 
@@ -114,8 +132,7 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
         strategy_attempts: [], request_id: 'rid', strategy_used: nil, render_ms: nil, error_category: nil,
         timeout_phase: nil, surface_category: nil
       )
-      failed = instance_double(Html2rss::Web::Feeds::Contracts::RenderResult, status: :error, decision:, diagnostics:)
-      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(failed)
+      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(failed_result(decision:, diagnostics:))
 
       expect { described_class.call(request) }
         .to raise_error(Html2rss::Web::ErrorClassifier::DecidedError) { |e| expect(e.diagnostics).to eq(diagnostics) }
