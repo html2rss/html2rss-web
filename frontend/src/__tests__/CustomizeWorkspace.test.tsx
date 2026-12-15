@@ -121,7 +121,7 @@ function renderWorkspace(overrides: Partial<Parameters<typeof CustomizeWorkspace
       {...overrides}
     />
   );
-  if (overrides.feed && isOpened) fireEvent.click(customizeToggle());
+  if (isOpened && overrides.feed) fireEvent.click(customizeToggle());
   return { onSave, onCancel, onAuthFailure, view };
 }
 

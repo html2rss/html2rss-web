@@ -31,13 +31,15 @@ describe('withViewTransition', () => {
   it('runs the update inside startViewTransition, after the old view is captured', async () => {
     const order: string[] = [];
     let callback: (() => Promise<void>) | undefined;
-    stubStartViewTransition((cb) => {
+    stubStartViewTransition((updateView) => {
       order.push('start');
-      callback = cb;
+      callback = updateView;
       return { ready: Promise.resolve(), finished: Promise.resolve() };
     });
 
-    withViewTransition(() => order.push('update'));
+    withViewTransition(() => {
+      order.push('update');
+    });
 
     expect(order).toEqual(['start']);
     await callback?.();

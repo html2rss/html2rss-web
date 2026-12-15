@@ -852,18 +852,19 @@ describe('App', () => {
     expect(screen.queryByText(COPY.previewChecking)).not.toBeInTheDocument();
   });
 
+  const hook = (state: object) =>
+    mockUseFeedCreation.mockReturnValue({
+      isCreating: false,
+      result: undefined,
+      error: undefined,
+      createFeed: mockCreateFeed,
+      clearError: mockClearCreationError,
+      clearResult: mockClearResult,
+      ...state,
+    });
+
   it('keeps the one h1 through creating and error, and replaces it on the result', async () => {
     const landingTitle = () => screen.queryByRole('heading', { level: 1, name: COPY.landingTitle });
-    const hook = (state: object) =>
-      mockUseFeedCreation.mockReturnValue({
-        isCreating: false,
-        result: undefined,
-        error: undefined,
-        createFeed: mockCreateFeed,
-        clearError: mockClearCreationError,
-        clearResult: mockClearResult,
-        ...state,
-      });
 
     const landing = render(<App />);
     expect(landingTitle()).toBeInTheDocument();

@@ -27,6 +27,8 @@ const mockUseFeedCreation = useFeedCreation as any;
 
 const PAGE = 'https://example.com/articles';
 
+const customizeToggle = () => screen.getByRole('button', { name: new RegExp(`^${COPY.customize}`) });
+
 const createdFeed = (token: string) => ({
   id: 'feed-1',
   name: 'Example Feed',
@@ -167,8 +169,6 @@ describe('App Customize entry points', () => {
     hookResult = createdFeed('generated-token');
     history.replaceState({}, '', 'http://localhost:3000/#/result/generated-token');
   }
-
-  const customizeToggle = () => screen.getByRole('button', { name: new RegExp(`^${COPY.customize}`) });
 
   async function renderEmptyExtraction() {
     history.replaceState({}, '', 'http://localhost:3000/#/create');
