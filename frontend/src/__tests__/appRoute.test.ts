@@ -25,6 +25,17 @@ describe('appRoute', () => {
     );
   });
 
+  it('rejects feed paths that would leave this origin or its feed paths', () => {
+    for (const hash of [
+      '#/feed//evil.example/x',
+      String.raw`#/feed/\evil.example`,
+      '#/feed/a/../b',
+      '#/feed/a//b',
+    ]) {
+      expect(readAppRoute({ pathname: '/', search: '', hash }).kind).not.toBe('feed');
+    }
+  });
+
   describe('Web Share Target prefill', () => {
     it('prefers url over text', () => {
       expect(read('?url=https%3A%2F%2Fa.example&text=https%3A%2F%2Fb.example')).toEqual({

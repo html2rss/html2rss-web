@@ -38,6 +38,18 @@ const ROUTE_PATHS = {
   feedPrefix: '/feed/',
 } as const;
 
+/**
+A feed path the page may fetch as `/<path>` and `/<path>.json`: plain segments only. A leading slash or backslash
+would make that a protocol-relative URL to another origin, and dot segments climb out of the feed paths.
+*/
+const UNSAFE_SEGMENTS = new Set(['', '.', '..']);
+
+function isSameOriginFeedPath(path: string): boolean {
+  return (
+    path !== '' && !path.includes('\\') && path.split('/').every((segment) => !UNSAFE_SEGMENTS.has(segment))
+  );
+}
+
 export function readAppRoute(locationLike: RouteLocationLike = getCurrentLocation()): AppRoute {
   const hashRoute = parseHashRoute(locationLike.hash);
   const pathname = normalizePathname(hashRoute.pathname);
@@ -58,7 +70,7 @@ export function readAppRoute(locationLike: RouteLocationLike = getCurrentLocatio
 
   if (pathname.startsWith(ROUTE_PATHS.feedPrefix)) {
     const path = pathname.slice(ROUTE_PATHS.feedPrefix.length);
-    if (path) return { kind: 'feed', path };
+    if (isSameOriginFeedPath(path)) return { kind: 'feed', path };
   }
 
   return prefillUrl ? { kind: 'create', prefillUrl } : { kind: 'create' };
