@@ -64,7 +64,7 @@
   gap: var(--space-5);
 }
 
-/* Below 1024px the task links fold into the ☰ disclosure; the open menu drops below the bar. */
+/* Below 64rem the task links fold into the menu disclosure; the open menu drops below the bar. */
 @media (width < 64rem) {
   .top-bar .top-bar__toggle {
     display: inline-grid;

@@ -177,8 +177,8 @@ async function gridOf(page: Page, selector: string) {
   return { box, span };
 }
 
-const near = (actual: number, expected: number, tolerance = 1.5) =>
-  expect(Math.abs(actual - expected), `${actual} vs ${expected}`).toBeLessThanOrEqual(tolerance);
+const near = (actual: number, expected: number) =>
+  expect(Math.abs(actual - expected), `${actual} vs ${expected}`).toBeLessThanOrEqual(1.5);
 
 async function expectFrameInvariants(page: Page) {
   const { fixedOverlaps, scrollWidth, innerWidth } = await page.evaluate(() => {
@@ -193,6 +193,7 @@ async function expectFrameInvariants(page: Page) {
     return {
       fixedOverlaps: overlaps,
       scrollWidth: document.scrollingElement!.scrollWidth,
+      // eslint-disable-next-line unicorn/prefer-global-this -- evaluated in the page, where window is the global
       innerWidth: window.innerWidth,
     };
   });
@@ -248,8 +249,8 @@ async function expectWorkbenchFillsViewport(page: Page) {
     const preview = document.querySelector<HTMLElement>('.workbench__preview')!;
     return {
       footerBottom: document.querySelector('.app-footer')!.getBoundingClientRect().bottom,
-      innerHeight: window.innerHeight,
-      pageScrolls: document.scrollingElement!.scrollHeight > window.innerHeight,
+      innerHeight: innerHeight,
+      pageScrolls: document.scrollingElement!.scrollHeight > innerHeight,
       sideOverflow: getComputedStyle(side).overflowY,
       previewOverflow: getComputedStyle(preview).overflowY,
       previewScrolls: preview.scrollHeight > preview.clientHeight,
@@ -319,10 +320,7 @@ for (const viewport of VIEWPORTS) {
       page,
     }) => {
       await mockApi(page);
-      let release: () => void = () => undefined;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { promise: gate, resolve: release } = Promise.withResolvers<void>();
       await page.route(/\/api\/v1\/feeds$/, async (route) => {
         await gate;
         await route.fulfill(json({ success: false, error: { kind: 'server', message: 'Boom' } }, 500));
@@ -337,8 +335,10 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByRole('status').filter({ hasText: COPY.creating })).toBeVisible();
       await expect(page.getByRole('heading', { level: 1, name: COPY.landingTitle })).toBeVisible();
       await expect(page.getByRole('button', { name: COPY.clearUrl })).toHaveCount(0);
-      near((await boxOf(page, '.create-view__title')).top, heading.top);
-      near((await boxOf(page, '.dominant-field')).top, field.top);
+      const headingNow = await boxOf(page, '.create-view__title');
+      near(headingNow.top, heading.top);
+      const fieldNow = await boxOf(page, '.dominant-field');
+      near(fieldNow.top, field.top);
       await expectLandingColumn(page, isWide);
       const progress = await boxOf(page, '.notice');
       near(progress.left, field.left);
@@ -349,8 +349,10 @@ for (const viewport of VIEWPORTS) {
       release();
       await expect(page.getByRole('alert')).toBeVisible();
       await expect(page.getByRole('heading', { level: 1, name: COPY.landingTitle })).toBeVisible();
-      near((await boxOf(page, '.create-view__title')).top, heading.top);
-      near((await boxOf(page, '.dominant-field')).top, field.top);
+      const headingAgain = await boxOf(page, '.create-view__title');
+      near(headingAgain.top, heading.top);
+      const fieldAgain = await boxOf(page, '.dominant-field');
+      near(fieldAgain.top, field.top);
       await expect(page.getByRole('button', { name: COPY.clearUrl })).toBeVisible();
       await expectLandingColumn(page, isWide);
       await expectFrameInvariants(page);
@@ -472,7 +474,7 @@ for (const viewport of VIEWPORTS) {
       await mockApi(page);
       await page.addInitScript(() => {
         const calls: string[] = [];
-        Object.assign(window, { __viewTransitions: calls });
+        Object.assign(globalThis, { __viewTransitions: calls });
         const original = document.startViewTransition?.bind(document);
         if (original) {
           document.startViewTransition = ((update: () => Promise<void>) => {
@@ -483,7 +485,7 @@ for (const viewport of VIEWPORTS) {
       });
       await createFeed(page);
       const calls = await page.evaluate(
-        () => (window as unknown as { __viewTransitions: string[] }).__viewTransitions
+        () => (globalThis as unknown as { __viewTransitions: string[] }).__viewTransitions
       );
       expect(calls.length).toBeGreaterThan(0);
       // The URL field and the result's source line carry one view-transition name, one at a time.
