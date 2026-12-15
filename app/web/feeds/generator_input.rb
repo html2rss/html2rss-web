@@ -32,6 +32,18 @@ module Html2rss
             selectors ? expanded.merge(selectors:) : expanded.merge(auto_source: expanded.fetch(:auto_source, {}))
           end
 
+          # Labels the fetch purpose for Botasaurus request logs, applied where the scrape runs so the
+          # generator input a token expands to stays purely token-derived. Core accepts
+          # +request.botasaurus+ under every strategy and keeps +caller+ out of its response cache key.
+          #
+          # @param config [Hash{Symbol=>Object}]
+          # @param caller [String] +'create'+ (a person is waiting) or +'refresh'+ (serving an existing feed)
+          # @return [Hash{Symbol=>Object}]
+          def with_caller(config, caller)
+            botasaurus = { **config.dig(:request, :botasaurus), caller: }
+            config.merge(request: { **config[:request], botasaurus: })
+          end
+
           # The one gate for a client- or token-supplied strategy: blank means the gem default, anything
           # else must be registered with core's RequestService.
           #

@@ -103,6 +103,13 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
                                                                                                  sample_limit: 100)
   end
 
+  it 'labels the Botasaurus caller as create', :aggregate_failures do
+    described_class.call(customize_request({ url: }))
+
+    expect(Html2rss).to have_received(:test)
+      .with(hash_including(request: { botasaurus: { caller: 'create' } }), min_items: 1, sample_limit: 100)
+  end
+
   it 'keeps auto_source when no selectors are sent' do
     described_class.call(customize_request({ url: }))
 

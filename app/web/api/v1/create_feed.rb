@@ -84,7 +84,8 @@ module Html2rss
             # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
             def resolved_source_for(feed_token)
               Feeds::SourceResolver.call(
-                Feeds::Contracts::Request.new(target_kind: :token, feed_name: nil, token: feed_token, params: {})
+                Feeds::Contracts::Request.new(target_kind: :token, feed_name: nil, token: feed_token, params: {},
+                                              purpose: 'create')
               )
             end
 

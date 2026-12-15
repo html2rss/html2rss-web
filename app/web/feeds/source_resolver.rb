@@ -44,13 +44,13 @@ module Html2rss
           def build_static_source(feed_request, config)
             generator_input = static_generator_input(config, feed_request.params)
             resolved_source(
-              source_kind: :static,
-              cache_identity: static_cache_identity(feed_request.feed_name, feed_request.params),
-              generator_input:,
-              ttl_seconds: Cache.seconds_from_minutes(generator_input.dig(:channel, :ttl)),
-              feed_name: feed_request.feed_name,
-              directory_defaults: Catalog::ParameterDefaults.extract(config[:parameters]),
-              request_params: feed_request.params
+              feed_request, source_kind: :static,
+                            cache_identity: static_cache_identity(feed_request.feed_name, feed_request.params),
+                            generator_input:,
+                            ttl_seconds: Cache.seconds_from_minutes(generator_input.dig(:channel, :ttl)),
+                            feed_name: feed_request.feed_name,
+                            directory_defaults: Catalog::ParameterDefaults.extract(config[:parameters]),
+                            request_params: feed_request.params
             )
           end
 
@@ -69,23 +69,25 @@ module Html2rss
           def build_token_source(feed_request, feed_token)
             generator_input = token_generator_input(feed_token)
             resolved_source(
-              source_kind: :token,
-              cache_identity: token_cache_identity(feed_request.token),
-              generator_input:,
-              ttl_seconds: TOKEN_TTL_SECONDS,
-              feed_name: nil,
-              directory_defaults: {},
-              request_params: {}
+              feed_request, source_kind: :token,
+                            cache_identity: token_cache_identity(feed_request.token),
+                            generator_input:,
+                            ttl_seconds: TOKEN_TTL_SECONDS,
+                            feed_name: nil,
+                            directory_defaults: {},
+                            request_params: {}
             )
           end
 
+          # @param feed_request [Html2rss::Web::Feeds::Contracts::Request]
           # @param kwargs [Hash{Symbol=>Object}]
           # @return [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          def resolved_source(**kwargs)
+          def resolved_source(feed_request, **kwargs)
             generator_input = kwargs.fetch(:generator_input)
             Contracts::ResolvedSource.new(
               url: generator_input.dig(:channel, :url),
               strategy: generator_input[:strategy],
+              purpose: feed_request.purpose,
               **kwargs
             )
           end

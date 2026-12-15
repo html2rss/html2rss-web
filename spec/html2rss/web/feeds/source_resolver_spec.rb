@@ -321,6 +321,16 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
         )
       end
 
+      it 'carries the request purpose without signing a caller into the token or its expansion', :aggregate_failures do
+        token = Html2rss::Web::FeedToken.generate('alice', url, strategy: 'botasaurus', selectors:, options:)
+        create = described_class.call(request_for(:token, name: nil, token:).with(purpose: 'create'))
+        refresh = described_class.call(request_for(:token, name: nil, token:))
+
+        expect([create.purpose, refresh.purpose]).to eq(%w[create refresh])
+        expect(Zlib::Inflate.inflate(Base64.urlsafe_decode64(token))).not_to include('caller')
+        expect(create.generator_input).not_to have_key(:request)
+      end
+
       it 'forbids selectors or options alone while customize is disabled, but not plain tokens', :aggregate_failures do
         allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(false)
 

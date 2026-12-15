@@ -66,8 +66,10 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Suggestions do
     described_class.call(customize_request({ url:, items_selector: ' article ' }))
     described_class.call(customize_request({ url:, items_selector: ' ' }))
 
-    expect(Html2rss).to have_received(:capture).with(url, strategy: :auto, items_selector: 'article')
-    expect(Html2rss).to have_received(:capture).with(url, strategy: :auto, items_selector: nil)
+    expect(Html2rss).to have_received(:capture).with(url, strategy: :auto, items_selector: 'article',
+                                                          request: { botasaurus: { caller: 'create' } })
+    expect(Html2rss).to have_received(:capture).with(url, strategy: :auto, items_selector: nil,
+                                                          request: { botasaurus: { caller: 'create' } })
   end
 
   it 'accepts a hint of exactly the maximum length' do

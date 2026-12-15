@@ -103,7 +103,7 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       expect(Html2rss::Web::FeedToken).to have_received(:generate)
         .with('alice', 'https://example.com/news', strategy: nil, selectors: nil, options: nil)
       expect(Html2rss::Web::Feeds::SourceResolver).to have_received(:call).with(
-        have_attributes(target_kind: :token, feed_name: nil, token: 'feed-token', params: {})
+        have_attributes(target_kind: :token, feed_name: nil, token: 'feed-token', params: {}, purpose: 'create')
       )
       expect(Html2rss::Web::Feeds::Service).to have_received(:call).with(:resolved)
     end

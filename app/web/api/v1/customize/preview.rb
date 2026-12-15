@@ -56,7 +56,9 @@ module Html2rss
                 selectors = SelectorsDocument.parse(body['selectors'])
                 options = CustomizeOptionsDocument.parse(body.slice(*CustomizeOptionsDocument::KEYS), selectors:)
                 strategy = Strategies.published_name(body['strategy'])
-                Feeds::GeneratorInput.for_token(url:, strategy:, selectors:, options:)
+                Feeds::GeneratorInput.with_caller(
+                  Feeds::GeneratorInput.for_token(url:, strategy:, selectors:, options:), 'create'
+                )
               end
 
               # @param result [Html2rss::Curation::Test::Result]
