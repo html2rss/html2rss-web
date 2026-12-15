@@ -66,8 +66,8 @@ If a page looks like it came from a different product, the change is wrong even 
 - Background must use the same dark canvas and top-light treatment defined in `shared-ui.css`.
 - Shared cards must use the same border, radius, and surface treatment via `.ui-card` (plus modifiers). No page-local framed-surface forks.
 - Shared feed/preview items must use `.ui-item-list` / `.ui-item` / `.ui-item__*` grammar.
-- Serif display typography is reserved for major titles (`.ui-display-title`) and the wordmark.
-- Sans UI typography is the default for controls, supporting copy, and metadata.
+- Manrope is the one typeface for all text, including display titles (`.ui-display-title`) and the wordmark; hierarchy comes from size and weight, not a second family.
+- IBM Plex Mono is reserved for URLs, tokens, source domains, and machine-like values.
 - Mono is reserved for URLs, tokens, and machine-like values.
 - Eyebrow text uses `.ui-eyebrow` (including `.ui-eyebrow--ghost` for visually hidden labels). Do not invent a parallel `.field-label` system.
 - Spacing must come from the token scale only. Letter-spacing uses `--eyebrow-letter-spacing`, `--letter-spacing-meta`, `--letter-spacing-display`, and `--letter-spacing-title`.
@@ -258,9 +258,9 @@ If you think you need another surface token, the burden of proof is high.
 
 ## Typography Rules
 
-- `--font-family-display` is for primary titles and the wordmark only.
-- `--font-family-ui` is the default everywhere else.
-- `--font-family-mono` is for feed URLs, tokens, and similarly mechanical strings.
+- Manrope (variable) for all text; IBM Plex Mono (weights 400 and 500 only) for mechanical strings. Both are self-hosted through `@fontsource-variable/manrope` and `@fontsource/ibm-plex-mono`, imported in `frontend/src/main.tsx`. No CDN.
+- `--font-family-ui` and `--font-family-display` both resolve to Manrope; `--font-family-mono` is IBM Plex Mono. Each keeps system fallbacks.
+- The server-rendered feed page (`public/rss.xsl`) loads only `shared-ui.css`, so it renders the system fallbacks until it can serve the bundled font files.
 - `ui-eyebrow` is the only pattern for small uppercase metadata labels.
 
 - `.ui-display-title` sizes from `--font-size-display` (≈1.5–1.9rem); `.ui-eyebrow` stays on `--font-size-00`.
