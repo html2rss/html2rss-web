@@ -31,6 +31,7 @@ import {
   CUSTOMIZE_FIELDS,
   withField,
   withItems,
+  withPatch,
   type CustomizeDraft,
   type CustomizeFeedOptions,
 } from './customizeDraft';
@@ -105,21 +106,26 @@ function FailureNotice({
 
 interface DiagnosticsProperties {
   preview: CustomizePreview;
-  /**
-  Whether a warning's own fix may apply; enhance fixes need the person's selectors on.
-  */
-  canFix: boolean;
-  onFix: (fix: (draft: CustomizeDraft) => CustomizeDraft) => void;
+  draft: CustomizeDraft;
+  onApply: (draft: CustomizeDraft) => void;
   onShow: (control: CustomizeControl) => void;
 }
 
 /**
 Quality checks atop the preview. Two or more rows fold behind one summary line; a single row shows inline.
-Each problem offers Fix when one change clears it, else Show, which brings its control into view.
+A problem core suggests a fix for shows its summary and offers Apply; otherwise Show brings its control into view.
 */
-function Diagnostics({ preview, canFix, onFix, onShow }: DiagnosticsProperties) {
+function Diagnostics({ preview, draft, onApply, onShow }: DiagnosticsProperties) {
   const [isOpen, setIsOpen] = useState(false);
-  const rows = preview.warnings.map((code) => ({ code, ...describeWarning(code) }));
+  const rows = preview.warnings.map((code) => {
+    const suggestion = preview.suggestions[code]?.[0];
+    return {
+      code,
+      ...describeWarning(code),
+      summary: suggestion?.summary,
+      applied: suggestion && withPatch(draft, suggestion.patch),
+    };
+  });
   const hidden = preview.excludedCount ?? 0;
   if (hidden === 0 && rows.length === 0) return;
   const notes = rows.filter((row) => row.isInfo).length;
@@ -154,7 +160,7 @@ function Diagnostics({ preview, canFix, onFix, onShow }: DiagnosticsProperties) 
       )}
       {rows.length > 0 && (
         <ul id={listId} class="customize-diagnostics__list" role="list" hidden={isFolding && !isOpen}>
-          {rows.map(({ code, text, control, isInfo, fix }) => (
+          {rows.map(({ code, text, control, isInfo, summary, applied }) => (
             <li key={code} class={isInfo ? 'customize-warning customize-warning--info' : 'customize-warning'}>
               <span class="customize-warning__text">{text}</span>
               {code === 'native_feed_present' && preview.nativeFeedUrl && (
@@ -162,14 +168,14 @@ function Diagnostics({ preview, canFix, onFix, onShow }: DiagnosticsProperties) 
                   {COPY.customizeNativeFeedLink}
                 </a>
               )}
-              {fix && canFix ? (
+              {applied ? (
                 <button
                   type="button"
                   class="btn btn--quiet btn--linkish"
-                  aria-label={COPY.customizeWarnFixLabel(text)}
-                  onClick={() => onFix(fix)}
+                  aria-label={COPY.customizeWarnApplyLabel(text)}
+                  onClick={() => onApply(applied)}
                 >
-                  {COPY.customizeWarnFix}
+                  {COPY.customizeWarnApply}
                 </button>
               ) : (
                 control && (
@@ -183,6 +189,7 @@ function Diagnostics({ preview, canFix, onFix, onShow }: DiagnosticsProperties) 
                   </button>
                 )
               )}
+              {summary && <span class="customize-warning__summary">{summary}</span>}
             </li>
           ))}
         </ul>
@@ -541,12 +548,7 @@ export function CustomizeWorkspace({
       </div>
       {shown && !shown.failureKind && (
         <>
-          <Diagnostics
-            preview={shown}
-            canFix={customize.isUsingSelectors}
-            onFix={(fix) => setDraft(fix(draft))}
-            onShow={show}
-          />
+          <Diagnostics preview={shown} draft={draft} onApply={setDraft} onShow={show} />
           <ItemList items={shown.items} total={shown.itemCount} />
         </>
       )}

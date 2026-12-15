@@ -210,11 +210,18 @@ if ENV['OPENAPI']
     failure = object.call({ 'kind' => string, 'code' => string, 'message' => string }).merge(
       'description' => 'Why a run that reached the page extracted nothing: core kind, classified code, message.'
     )
+    suggestion = object.call({ 'patch' => { 'type' => 'object', 'additionalProperties' => true,
+                                            'description' => 'Config fragment to deep-merge into the options.' },
+                               'summary' => string })
     quality_report = object.call({ 'warnings' => list.call(string),
                                    'metrics' => metrics,
                                    'native_feed' => { 'type' => 'string', 'format' => 'uri',
                                                       'description' => 'The page\'s own feed, when core found one.' },
-                                   'defer_reason' => string.merge('description' => 'Why to prefer native_feed.') },
+                                   'defer_reason' => string.merge('description' => 'Why to prefer native_feed.'),
+                                   'suggestions' => {
+                                     'type' => 'object', 'additionalProperties' => list.call(suggestion),
+                                     'description' => 'Fixes by warning code, from core; absent when none applies.'
+                                   } },
                                  required: %w[warnings metrics])
     candidate_buckets = %w[items title link published].to_h { |bucket| [bucket, list.call(selector_entry)] }
     customize_contracts = {

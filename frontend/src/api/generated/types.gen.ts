@@ -546,6 +546,20 @@ export type PreviewFeedResponses = {
                  * The page's own feed, when core found one.
                  */
                 native_feed?: string;
+                /**
+                 * Fixes by warning code, from core; absent when none applies.
+                 */
+                suggestions?: {
+                    [key: string]: Array<{
+                        /**
+                         * Config fragment to deep-merge into the options.
+                         */
+                        patch: {
+                            [key: string]: unknown;
+                        };
+                        summary: string;
+                    }>;
+                };
                 warnings: Array<string>;
             } | null;
             /**

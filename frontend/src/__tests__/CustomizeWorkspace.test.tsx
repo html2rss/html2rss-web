@@ -896,22 +896,39 @@ describe('CustomizeWorkspace', () => {
     await waitFor(() => expect(screen.getByLabelText(COPY.customizeHideTitleLabel)).toHaveFocus());
   });
 
-  it('fixes a no-op enhance by turning it off, which previews again without enhance', async () => {
-    const previews = stub({ preview: { ...autoPreview, quality_report: { warnings: ['enhance_no_op'] } } });
+  it("applies core's suggested patch to the draft, which previews again without enhance", async () => {
+    const summary = 'Turn off enhance: it adds nothing the item selectors miss.';
+    const previews = stub({
+      preview: {
+        ...autoPreview,
+        quality_report: {
+          warnings: ['enhance_no_op'],
+          suggestions: { enhance_no_op: [{ patch: { selectors: { items: { enhance: false } } }, summary }] },
+        },
+      },
+    });
     renderWorkspace();
-    // On the automatic feed there is no enhance to turn off, so the row offers Show.
-    await screen.findByText(COPY.customizeWarnEnhanceNoOp);
-    expect(
-      screen.queryByRole('button', { name: COPY.customizeWarnFixLabel(COPY.customizeWarnEnhanceNoOp) })
-    ).toBeNull();
     openPick();
     await waitFor(() => expect(previews.at(-1)).toHaveProperty('selectors.items.enhance', true));
+    expect(await screen.findByText(summary)).toBeVisible();
 
     fireEvent.click(
-      await screen.findByRole('button', { name: COPY.customizeWarnFixLabel(COPY.customizeWarnEnhanceNoOp) })
+      await screen.findByRole('button', { name: COPY.customizeWarnApplyLabel(COPY.customizeWarnEnhanceNoOp) })
     );
     expect(screen.getByLabelText(new RegExp(COPY.customizeEnhanceLabel))).not.toBeChecked();
     await waitFor(() => expect(previews.at(-1)).toHaveProperty('selectors.items.enhance', false));
+  });
+
+  it('offers Show, not Apply, for a warning core sends no fix for', async () => {
+    stub({ preview: { ...autoPreview, quality_report: { warnings: ['enhance_no_op'] } } });
+    renderWorkspace();
+    await screen.findByText(COPY.customizeWarnEnhanceNoOp);
+    expect(
+      screen.queryByRole('button', { name: COPY.customizeWarnApplyLabel(COPY.customizeWarnEnhanceNoOp) })
+    ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: COPY.customizeWarnShowLabel(COPY.customizeWarnEnhanceNoOp) })
+    ).toBeVisible();
   });
 
   it('summarizes each folded group in one line', async () => {

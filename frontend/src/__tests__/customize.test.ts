@@ -16,6 +16,7 @@ import {
   isUsingSelectors,
   withField,
   withItems,
+  withPatch,
   type CustomizeDraft,
 } from '../customize/customizeDraft';
 import type { CustomizePreview } from '../customize/customizeService';
@@ -37,6 +38,15 @@ describe('customizeDraft', () => {
     expect(isUsingSelectors(closed)).toBe(false);
     expect(isUsingSelectors(blank)).toBe(false);
     expect(isUsingSelectors(picked())).toBe(true);
+  });
+
+  it("deep-merges a core suggestion's patch into the draft, and refuses keys it has no control for", () => {
+    const patched = withPatch(picked(), { selectors: { items: { enhance: false } } });
+    expect(patched).toEqual(picked({ enhance: false }));
+    expect(optionsFromDraft(patched ?? picked()).selectors?.items.enhance).toBe(false);
+    expect(withPatch(picked(), { selectors: { items: { enhance: false, selector: 'li' } } })).toBeUndefined();
+    expect(withPatch(picked(), { selectors: { items: { enhance: 'no' } } })).toBeUndefined();
+    expect(withPatch(picked(), { channel: { ttl: 5 } })).toBeUndefined();
   });
 
   it('maps every toggle to the wire options', () => {
@@ -96,7 +106,7 @@ describe('customizeDraft', () => {
 });
 
 function preview(patch: Partial<CustomizePreview> = {}): CustomizePreview {
-  return { itemCount: 4, items: [], warnings: [], lowWordCount: 0, ...patch };
+  return { itemCount: 4, items: [], warnings: [], lowWordCount: 0, suggestions: {}, ...patch };
 }
 
 describe('customizeModel', () => {
