@@ -20,6 +20,7 @@ const ITEMS = Array.from({ length: 9 }, (_, index) => ({
   title: `Item ${index + 1}`,
   url: `https://example.com/item-${index + 1}`,
   date_published: `Jan ${index + 1}, 2024`,
+  summary: index === 0 ? 'First item summary.' : undefined,
 }));
 
 function serveJsonFeed(respond: () => Response = () => HttpResponse.json({ items: ITEMS })) {
@@ -49,7 +50,8 @@ describe('FeedWorkspace', () => {
     expect(screen.getByText(COPY.feedReady)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Test Feed' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveFocus();
-    expect(screen.getByRole('link', { name: COPY.openFeed })).toHaveClass('btn--ghost');
+    expect(screen.getByRole('link', { name: COPY.openFeed })).not.toHaveClass('btn');
+    expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveClass('btn--primary');
     expect(screen.getByRole('link', { name: COPY.openJsonFeed })).toHaveAttribute(
       'href',
       'https://example.com/feed.json'
@@ -68,6 +70,7 @@ describe('FeedWorkspace', () => {
     expect(await screen.findByText('Item 9')).toBeInTheDocument();
     expect(screen.getByText('Item 1')).toBeInTheDocument();
     expect(screen.getByText(COPY.previewItemCount(9))).toBeInTheDocument();
+    expect(screen.getByText('First item summary.')).toBeInTheDocument();
     expect(calls.json).toBe(1);
   });
 

@@ -53,6 +53,29 @@ describe('useFeedCreation', () => {
     expect(result.current.isCreating).toBe(false);
   });
 
+  it('commits the new feed inside a view transition when the browser has one', async () => {
+    fetchMock.mockResolvedValueOnce(createResponse());
+    const start = vi.fn((update: () => Promise<void>) => {
+      void update();
+      return { ready: Promise.resolve(), finished: Promise.resolve() };
+    });
+    Object.defineProperty(document, 'startViewTransition', { value: start, configurable: true });
+    const onCreated = vi.fn();
+
+    try {
+      const { result } = renderHook(() => useFeedCreation());
+      await act(async () => {
+        await result.current.createFeed('https://example.com/articles', 'token-123', undefined, onCreated);
+      });
+
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ feed_token: 'feed-token-1' }));
+      await waitFor(() => expect(result.current.result).toMatchObject({ feed_token: 'feed-token-1' }));
+    } finally {
+      Reflect.deleteProperty(document, 'startViewTransition');
+    }
+  });
+
   it('hands the new feed to onCreated before committing it', async () => {
     fetchMock.mockResolvedValueOnce(createResponse());
     const onCreated = vi.fn();

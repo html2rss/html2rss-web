@@ -40,6 +40,10 @@ export interface FeedPreviewItem {
   title: string;
   publishedLabel: string;
   url?: string;
+  /**
+  The feed's own summary, when the JSON Feed serves one.
+  */
+  excerpt?: string;
 }
 
 export interface FeedPreviewWarning {

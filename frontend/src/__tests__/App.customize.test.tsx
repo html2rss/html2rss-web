@@ -27,6 +27,8 @@ const mockUseFeedCreation = useFeedCreation as any;
 
 const PAGE = 'https://example.com/articles';
 
+const customizeToggle = () => screen.getByRole('button', { name: new RegExp(`^${COPY.customize}`) });
+
 const createdFeed = (token: string) => ({
   id: 'feed-1',
   name: 'Example Feed',
@@ -177,16 +179,41 @@ describe('App Customize entry points', () => {
     await screen.findByText(COPY.createFailedTitle);
   }
 
-  it('lands on the feed workspace with controls, no Customize entry and no Back', async () => {
+  it('lands on the result with a collapsed Customize row, and no controls, empty-extraction entry or Back', async () => {
     setup();
     openResult();
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: 'Example Feed' })).toBeInTheDocument();
-    expect(screen.getByLabelText(COPY.customizeHideTitleLabel)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Example Feed' })).toBeInTheDocument();
+    expect(customizeToggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(customizeToggle()).toHaveTextContent(COPY.customizeAutomaticItems);
+    expect(screen.queryByLabelText(COPY.customizeHideTitleLabel)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: COPY.customizeEntryEmpty })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: COPY.back })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveFocus());
+  });
+
+  it('opens the Customize state from the disclosure row and Discard returns to the result', async () => {
+    setup();
+    openResult();
+    render(<App />);
+    await screen.findByText('First post');
+
+    fireEvent.click(customizeToggle());
+
+    expect(await screen.findByLabelText(COPY.customizeHideTitleLabel)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Example Feed' })).toBeInTheDocument();
+    expect(screen.getByText(COPY.customize, { selector: '.pane-header__eyebrow' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.copyFeedUrl })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.updateFeedUrl })).toBeDisabled();
+
+    fireEvent.input(screen.getByLabelText(COPY.customizeHideTitleLabel), { target: { value: 'Anzeige' } });
+    fireEvent.click(screen.getByRole('button', { name: COPY.discardChanges }));
+
+    expect(screen.queryByLabelText(COPY.customizeHideTitleLabel)).not.toBeInTheDocument();
+    await waitFor(() => expect(customizeToggle()).toHaveFocus());
+    fireEvent.click(customizeToggle());
+    expect(await screen.findByLabelText(COPY.customizeHideTitleLabel)).toHaveValue('');
   });
 
   it.each([
@@ -237,7 +264,7 @@ describe('App Customize entry points', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveFocus());
     // No earlier feed existed, so there is no previous link to mention.
     expect(screen.queryByText(COPY.feedUrlUpdated)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: COPY.updateFeedUrl })).toBeDisabled();
+    expect(customizeToggle()).toBeInTheDocument();
   });
 
   it('returns focus to the empty-extraction Customize control on Back', async () => {
@@ -279,6 +306,7 @@ describe('App Customize entry points', () => {
     render(<App />);
 
     await screen.findByText('First post');
+    fireEvent.click(customizeToggle());
     const update = screen.getByRole('button', { name: COPY.updateFeedUrl });
     expect(update).toBeDisabled();
     expect(screen.queryByText(COPY.unsavedChanges)).not.toBeInTheDocument();
@@ -304,7 +332,10 @@ describe('App Customize entry points', () => {
       'http://localhost:3000/api/v1/feeds/customized-token'
     );
     await waitFor(() => expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveFocus());
-    expect(screen.getByLabelText(COPY.customizeHideTitleLabel)).toHaveValue('Anzeige');
+    // The update closes Customize; reopening shows the draft that was saved.
+    expect(screen.queryByLabelText(COPY.customizeHideTitleLabel)).not.toBeInTheDocument();
+    fireEvent.click(customizeToggle());
+    expect(await screen.findByLabelText(COPY.customizeHideTitleLabel)).toHaveValue('Anzeige');
     expect(screen.queryByText(COPY.unsavedChanges)).not.toBeInTheDocument();
     await vi.advanceTimersByTimeAsync(1000);
     expect(calls.preview).toBe(previewsBeforeUpdate);
@@ -319,6 +350,7 @@ describe('App Customize entry points', () => {
     render(<App />);
 
     await screen.findByText('First post');
+    fireEvent.click(customizeToggle());
     fireEvent.input(screen.getByLabelText(COPY.customizeHideTitleLabel), { target: { value: 'Anzeige' } });
     await vi.advanceTimersByTimeAsync(1000);
     const update = screen.getByRole('button', { name: COPY.updateFeedUrl });

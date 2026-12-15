@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FeedRecord } from '../api/contracts';
 import {
-  CreateAnotherLink,
+  CUSTOMIZE_TOGGLE_ID,
   FeedSummary,
   ItemList,
   JsonFeedItems,
-  WORKSPACE_TITLE_ID,
-  WorkspaceFrame,
+  PaneHeader,
+  Workbench,
 } from '../components/FeedWorkspace';
 import { Notice } from '../components/Notice';
 import { useFeedPreview } from '../feed/useFeedPreview';
+import { withViewTransition } from '../utils/viewTransition';
 import { COPY } from '../journey/copy';
 import {
   CONTROL_IDS,
@@ -40,6 +41,7 @@ import {
   ChipField,
   ComboField,
   NativeSelectField,
+  SegmentedField,
   SelectField,
   TextField,
 } from './CustomizeFields';
@@ -51,6 +53,8 @@ const PAGE_OPTIONS = Array.from({ length: MAX_PAGES }, (_, index) => ({
   value: String(index + 1),
   label: String(index + 1),
 }));
+// Stands for "the page has no feed yet" in the token that opened Customize.
+const NO_FEED = 'no-feed';
 const FETCH_OPTIONS = [
   { value: '', label: COPY.customizeFetchDefault },
   { value: 'botasaurus', label: COPY.customizeFetchBrowser },
@@ -116,6 +120,11 @@ Quality checks atop the preview. Two or more rows fold behind one summary line; 
 A problem core suggests a fix for says what the fix changes and offers Apply; otherwise Show brings its control into
 view.
 */
+function warningClass(code: string, isInfo?: boolean): string {
+  if (code === 'native_feed_present') return 'customize-warning customize-warning--native';
+  return isInfo ? 'customize-warning customize-warning--info' : 'customize-warning';
+}
+
 function Diagnostics({ preview, draft, onApply, onShow }: DiagnosticsProperties) {
   const [isOpen, setIsOpen] = useState(false);
   const rows = preview.warnings.map((code) => {
@@ -129,15 +138,13 @@ function Diagnostics({ preview, draft, onApply, onShow }: DiagnosticsProperties)
       applied: suggestion && withPatch(draft, suggestion.patch),
     };
   });
-  const hidden = preview.excludedCount ?? 0;
-  if (hidden === 0 && rows.length === 0) return;
+  if (rows.length === 0) return;
   const notes = rows.filter((row) => row.isInfo).length;
   const problems = rows.length - notes;
   const isFolding = rows.length >= 2;
   const summary = [
     problems > 0 && COPY.customizeIssueCount(problems),
     notes > 0 && COPY.customizeNoteCount(notes),
-    hidden > 0 && COPY.customizeHiddenCount(hidden),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -156,54 +163,54 @@ function Diagnostics({ preview, draft, onApply, onShow }: DiagnosticsProperties)
           {problems > 0 && <span aria-hidden="true">⚠ </span>}
           {summary}
         </button>
-      ) : (
-        hidden > 0 && (
-          <p class="customize-diagnostics__line field-help">{COPY.customizeHiddenCount(hidden)}</p>
-        )
-      )}
-      {rows.length > 0 && (
-        <ul id={listId} class="customize-diagnostics__list" role="list" hidden={isFolding && !isOpen}>
-          {rows.map(({ code, text, control, isInfo, summary, applied }) => (
-            <li key={code} class={isInfo ? 'customize-warning customize-warning--info' : 'customize-warning'}>
-              <span class="customize-warning__text">{text}</span>
-              {code === 'native_feed_present' && preview.nativeFeedUrl && (
-                <a class="utility-link" href={preview.nativeFeedUrl} target="_blank" rel="noreferrer">
-                  {COPY.customizeNativeFeedLink}
-                </a>
-              )}
-              {applied ? (
+      ) : undefined}
+      <ul id={listId} class="customize-diagnostics__list" role="list" hidden={isFolding && !isOpen}>
+        {rows.map(({ code, text, control, isInfo, summary, applied }) => (
+          <li key={code} class={warningClass(code, isInfo)}>
+            <span class="customize-warning__text">{text}</span>
+            {code === 'native_feed_present' && preview.nativeFeedUrl && (
+              <a
+                class="customize-warning__native-link"
+                href={preview.nativeFeedUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {COPY.customizeNativeFeedLink} <span aria-hidden="true">→</span>
+              </a>
+            )}
+            {applied ? (
+              <button
+                type="button"
+                class="btn btn--quiet btn--linkish"
+                aria-label={COPY.customizeWarnApplyLabel(text)}
+                onClick={() => onApply(applied)}
+              >
+                {COPY.customizeWarnApply}
+              </button>
+            ) : (
+              control && (
                 <button
                   type="button"
                   class="btn btn--quiet btn--linkish"
-                  aria-label={COPY.customizeWarnApplyLabel(text)}
-                  onClick={() => onApply(applied)}
+                  aria-label={COPY.customizeWarnShowLabel(text)}
+                  onClick={() => onShow(control)}
                 >
-                  {COPY.customizeWarnApply}
+                  {COPY.customizeWarnShow}
                 </button>
-              ) : (
-                control && (
-                  <button
-                    type="button"
-                    class="btn btn--quiet btn--linkish"
-                    aria-label={COPY.customizeWarnShowLabel(text)}
-                    onClick={() => onShow(control)}
-                  >
-                    {COPY.customizeWarnShow}
-                  </button>
-                )
-              )}
-              {summary && <span class="customize-warning__summary">{summary}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
+              )
+            )}
+            {summary && <span class="customize-warning__summary">{summary}</span>}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
 /**
-The feed workspace: the created feed with its URL, the controls that customize it, and the preview beside them.
-Edits re-preview live; the feed URL changes only on an explicit update.
+The feed workbench: the created feed and its URL beside the preview, with the controls that customize it one
+step away. Customize opens in the side pane (the same instance, so the draft survives), edits re-preview live,
+and the feed URL changes only on an explicit update.
 */
 export function CustomizeWorkspace({
   url,
@@ -220,7 +227,14 @@ export function CustomizeWorkspace({
   const { draft, setDraft, setPick, suggestion, candidates, issues, preview, saveOptions } = customize;
   // The options the shown feed URL was created with; the landing feed is the empty draft.
   const [savedKey, setSavedKey] = useState(customize.key);
+  const [savedDraft, setSavedDraft] = useState(draft);
   const [isUpdated, setIsUpdated] = useState(false);
+  // Customize is open for the feed it was opened on, so a new feed token (Update, first save) closes it in the
+  // same render that swaps the feed, inside one view transition.
+  const feedKey = feed?.feed_token ?? NO_FEED;
+  const [openFor, setOpenFor] = useState<string | undefined>(feed ? undefined : NO_FEED);
+  const isCustomizing = openFor === feedKey;
+  const [isLocaleOpen, setIsLocaleOpen] = useState(false);
   const isDirty = customize.key !== savedKey;
   const grouped = groupIssues(issues);
   const problems = (place: keyof typeof grouped) => (grouped[place] ?? []).map((issue) => issue.message);
@@ -242,12 +256,22 @@ export function CustomizeWorkspace({
   // A Show waiting for its control to mount (Choose items renders its fields once suggestions settle).
   const [pendingShow, setPendingShow] = useState<CustomizeControl>();
   const pulseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const wasCustomizing = useRef(isCustomizing);
   const languages = useMemo(() => languageOptions(navigator.language), []);
   const timeZones = useMemo(() => timeZoneOptions(new Intl.DateTimeFormat().resolvedOptions().timeZone), []);
   // The option stands from the start; suggestions report the hidden count, which goes stale once they are kept.
   const sponsoredHidden = draft.keepSponsored ? 0 : (candidates?.sponsoredDropped ?? 0);
   const gains = shown && draft.enhance && customize.isUsingSelectors ? describeGains(shown) : '';
   const dateGain = shown && draft.enhance && customize.isUsingSelectors ? describeDateGain(shown) : '';
+  const hasChannelIssues = Object.keys(customize.channelIssues).length > 0;
+  const summary = [
+    customize.isUsingSelectors ? COPY.customizePickCustom(draft.items.trim()) : COPY.customizeAutomaticItems,
+    draft.fetchMethod ? COPY.customizeFetchBrowserSummary : COPY.customizeFetchDefaultSummary,
+    draft.language || COPY.customizeAutoLanguage,
+    draft.timeZone || undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const openPick = (isOpen: boolean) => {
     setIsPickOpen(isOpen);
@@ -278,11 +302,43 @@ export function CustomizeWorkspace({
     pulseTimer.current = setTimeout(() => delete row.dataset.pulse, PULSE_MS);
   }, [pendingShow, isPickOpen, suggestion.status]);
 
+  // Opening from the result moves focus into the controls; Discard returns it to the entry row. Update and a
+  // first save land on the new feed, where Copy takes focus.
+  const wasDiscarded = useRef(false);
+  useEffect(() => {
+    const wasOpen = wasCustomizing.current;
+    wasCustomizing.current = isCustomizing;
+    if (isCustomizing === wasOpen) return;
+    const target = isCustomizing ? CONTROL_IDS.hide : wasDiscarded.current && CUSTOMIZE_TOGGLE_ID;
+    wasDiscarded.current = false;
+    if (!target) return;
+    const focusHandle = requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`#${target}`)?.focus()
+    );
+    return () => cancelAnimationFrame(focusHandle);
+  }, [isCustomizing]);
+
+  const openCustomize = () => {
+    setIsUpdated(false);
+    withViewTransition(() => setOpenFor(feedKey));
+  };
+
+  const discard = () => {
+    wasDiscarded.current = true;
+    withViewTransition(() => {
+      setDraft(savedDraft);
+      setOpenFor(undefined);
+    });
+  };
+
   const save = async () => {
     if (!saveOptions || isSaving || (feed && !isDirty)) return;
     const savedOptions = saveOptions;
+    // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the draft the save started from, not the one after the await
+    const savedFromDraft = draft;
     if (!(await onSave(savedOptions))) return;
     setSavedKey(JSON.stringify(savedOptions));
+    setSavedDraft(savedFromDraft);
     // Only replacing a feed this render showed leaves a previous link behind; a first save has none.
     setIsUpdated(feed !== undefined);
   };
@@ -292,224 +348,246 @@ export function CustomizeWorkspace({
   else if (feed) submitLabel = isRisky ? COPY.updateAnyway : COPY.updateFeedUrl;
   else submitLabel = isRisky ? COPY.customizeCreateAnyway : COPY.createFeed;
 
-  const side = (
-    <>
-      {feed ? (
-        <FeedSummary
-          feed={feed}
-          isStale={isDirty}
-          notice={isUpdated && !isDirty ? COPY.feedUrlUpdated : undefined}
+  const controls = (
+    <form
+      id="customize-form"
+      class="customize-fields"
+      aria-label={COPY.customizeControls}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <fieldset class="customize-group">
+        <legend class="customize-group__title">{COPY.customizeFilterTitle}</legend>
+        <ChipField
+          id={CONTROL_IDS.hide}
+          label={COPY.customizeHideTitleLabel}
+          value={draft.hideTitle}
+          hint={COPY.customizeHideHint}
+          onChange={(hideTitle) => setDraft({ ...draft, hideTitle })}
         />
-      ) : (
-        <header class="layout-stack layout-stack--tight">
-          <h1 id={WORKSPACE_TITLE_ID} class="feed-summary__title">
-            {COPY.customizeTitle}
-          </h1>
-          <p class="field-help customize-note">{COPY.customizeHint}</p>
-        </header>
-      )}
-      <form
-        id="customize-form"
-        class="customize-fields field-stack"
-        aria-label={COPY.customizeControls}
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
+        <ChipField
+          id="customize-hide-link"
+          label={COPY.customizeHideLinkLabel}
+          value={draft.hideLink}
+          hint={COPY.customizeHideHint}
+          onChange={(hideLink) => setDraft({ ...draft, hideLink })}
+        />
+        {!customize.isUsingSelectors && (
+          <CheckField
+            id="customize-keep-sponsored"
+            label={COPY.customizeKeepSponsoredLabel(sponsoredHidden)}
+            isChecked={draft.keepSponsored}
+            onChange={(keepSponsored) => setDraft({ ...draft, keepSponsored })}
+          />
+        )}
+      </fieldset>
+
+      <details
+        class="customize-group"
+        open={isPickOpen}
+        onToggle={(event) => {
+          const isOpen = event.currentTarget.open;
+          if (isOpen !== isPickOpen) openPick(isOpen);
         }}
       >
-        <section class="customize-group" aria-labelledby="customize-filter-title">
-          <h2 id="customize-filter-title" class="customize-group__title">
-            {COPY.customizeFilterTitle}
-          </h2>
-          <ChipField
-            id={CONTROL_IDS.hide}
-            label={COPY.customizeHideTitleLabel}
-            value={draft.hideTitle}
-            hint={COPY.customizeHideHint}
-            onChange={(hideTitle) => setDraft({ ...draft, hideTitle })}
-          />
-          <ChipField
-            id="customize-hide-link"
-            label={COPY.customizeHideLinkLabel}
-            value={draft.hideLink}
-            hint={COPY.customizeHideHint}
-            onChange={(hideLink) => setDraft({ ...draft, hideLink })}
-          />
-          {!customize.isUsingSelectors && (
-            <CheckField
-              id="customize-keep-sponsored"
-              label={COPY.customizeKeepSponsoredLabel(sponsoredHidden)}
-              isChecked={draft.keepSponsored}
-              onChange={(keepSponsored) => setDraft({ ...draft, keepSponsored })}
-            />
+        <summary class="customize-group__summary">
+          <span class="customize-group__title">{COPY.customizePickTitle}</span>
+          <span class="customize-group__state">
+            {customize.isUsingSelectors ? COPY.customizePickCustom(draft.items.trim()) : COPY.customizeNone}
+          </span>
+        </summary>
+        <div class="customize-group__body">
+          <p class="field-help customize-note">{COPY.customizePickHint}</p>
+          {suggestion.status === 'loading' && (
+            <Notice state="loading" title={COPY.customizeSuggesting} ariaLive="polite">
+              <p>{COPY.customizeSuggestingBody}</p>
+            </Notice>
           )}
-        </section>
-
-        <details
-          class="customize-group"
-          open={isPickOpen}
-          onToggle={(event) => {
-            const isOpen = event.currentTarget.open;
-            if (isOpen !== isPickOpen) openPick(isOpen);
-          }}
-        >
-          <summary class="customize-group__summary">
-            <span class="customize-group__title">{COPY.customizePickTitle}</span>
-            <span class="customize-group__state">
-              {customize.isUsingSelectors ? COPY.customizePickCustom(draft.items.trim()) : COPY.customizeNone}
-            </span>
-          </summary>
-          <div class="customize-group__body">
-            <p class="field-help customize-note">{COPY.customizePickHint}</p>
-            {suggestion.status === 'loading' && (
-              <Notice state="loading" title={COPY.customizeSuggesting} ariaLive="polite">
-                <p>{COPY.customizeSuggestingBody}</p>
-              </Notice>
-            )}
-            {hasNoCandidates && <p class="field-help customize-note">{COPY.customizeNoSuggestions}</p>}
-            <CheckField
-              id={CONTROL_IDS.pick}
-              label={COPY.customizePickSwitch}
-              isChecked={draft.pick}
-              onChange={setPick}
-            />
-            {draft.pick && suggestion.status !== 'loading' && (
-              <>
-                <SelectField
-                  id={CONTROL_IDS.items}
-                  label={COPY.customizeItemsLabel}
-                  value={draft.items}
-                  candidates={candidates?.items ?? []}
-                  problems={problems('items')}
-                  onChange={(value, candidate) => setDraft(withItems(draft, value, candidate?.enhance))}
-                />
-                <TextField
-                  id="customize-items-exclude"
-                  label={COPY.customizeItemsExcludeLabel}
-                  value={draft.itemsExclude}
-                  isMono
-                  onInput={(itemsExclude) => setDraft({ ...draft, itemsExclude })}
-                />
-                <CheckField
-                  id={CONTROL_IDS.enhance}
-                  label={COPY.customizeEnhanceLabel}
-                  hint={
-                    <>
-                      {COPY.customizeEnhanceHint}
-                      {gains && <span class="customize-gain">{gains}</span>}
-                      {dateGain && <span class="customize-gain">{dateGain}</span>}
-                    </>
-                  }
-                  isChecked={draft.enhance}
-                  onChange={(enhance) => setDraft({ ...draft, enhance })}
-                />
-                {CUSTOMIZE_FIELDS.map((field) => (
-                  <SelectField
-                    key={field}
-                    id={`customize-${field}`}
-                    label={FIELD_LABELS[field]}
-                    value={draft.fields[field]}
-                    candidates={candidates?.fields[field] ?? []}
-                    optional
-                    problems={problems(field)}
-                    onChange={(value) => setDraft(withField(draft, field, value))}
-                  />
-                ))}
-                <NativeSelectField
-                  id="customize-pages"
-                  label={COPY.customizePagesLabel}
-                  value={String(draft.pages)}
-                  options={PAGE_OPTIONS}
-                  onChange={(pages) => setDraft({ ...draft, pages: Number(pages) })}
-                />
-                {problems('other').map((problem) => (
-                  <span key={problem} class="field-error">
-                    {problem}
-                  </span>
-                ))}
-              </>
-            )}
-          </div>
-        </details>
-
-        <details class="customize-group">
-          <summary class="customize-group__summary">
-            <span class="customize-group__title">{COPY.customizeReadingTitle}</span>
-            <span class="customize-group__state">
-              {[
-                draft.fetchMethod ? COPY.customizeFetchBrowserSummary : COPY.customizeFetchDefaultSummary,
-                draft.language || COPY.customizeAutoLanguage,
-                draft.timeZone || COPY.customizeAutoTimeZone,
-              ].join(' · ')}
-            </span>
-          </summary>
-          <div class="customize-group__body">
-            {customize.browserAvailable && (
-              <NativeSelectField
-                id="customize-fetch"
-                label={COPY.customizeFetchLabel}
-                value={draft.fetchMethod}
-                options={FETCH_OPTIONS}
-                onChange={(fetchMethod) => setDraft({ ...draft, fetchMethod })}
+          {hasNoCandidates && <p class="field-help customize-note">{COPY.customizeNoSuggestions}</p>}
+          <CheckField
+            id={CONTROL_IDS.pick}
+            label={COPY.customizePickSwitch}
+            isChecked={draft.pick}
+            onChange={setPick}
+          />
+          {draft.pick && suggestion.status !== 'loading' && (
+            <>
+              <SelectField
+                id={CONTROL_IDS.items}
+                label={COPY.customizeItemsLabel}
+                value={draft.items}
+                candidates={candidates?.items ?? []}
+                problems={problems('items')}
+                onChange={(value, candidate) => setDraft(withItems(draft, value, candidate?.enhance))}
               />
-            )}
-            <ComboField
-              id="customize-language"
-              label={COPY.customizeLanguageLabel}
-              value={draft.language}
-              hint={COPY.customizeLanguageHint}
-              options={languages}
-              canonical={canonicalLanguage}
-              errors={customize.channelIssues.language}
-              onChange={(language) => setDraft({ ...draft, language })}
-            />
-            <ComboField
-              id="customize-time-zone"
-              label={COPY.customizeTimeZoneLabel}
-              value={draft.timeZone}
-              hint={COPY.customizeTimeZoneHint}
-              options={timeZones}
-              canonical={canonicalTimeZone}
-              errors={customize.channelIssues.timeZone}
-              onChange={(timeZone) => setDraft({ ...draft, timeZone })}
-            />
-          </div>
-        </details>
-      </form>
-    </>
+              <TextField
+                id="customize-items-exclude"
+                label={COPY.customizeItemsExcludeLabel}
+                value={draft.itemsExclude}
+                isMono
+                onInput={(itemsExclude) => setDraft({ ...draft, itemsExclude })}
+              />
+              <CheckField
+                id={CONTROL_IDS.enhance}
+                label={COPY.customizeEnhanceLabel}
+                hint={
+                  <>
+                    {COPY.customizeEnhanceHint}
+                    {gains && <span class="customize-gain">{gains}</span>}
+                    {dateGain && <span class="customize-gain">{dateGain}</span>}
+                  </>
+                }
+                isChecked={draft.enhance}
+                onChange={(enhance) => setDraft({ ...draft, enhance })}
+              />
+              {CUSTOMIZE_FIELDS.map((field) => (
+                <SelectField
+                  key={field}
+                  id={`customize-${field}`}
+                  label={FIELD_LABELS[field]}
+                  value={draft.fields[field]}
+                  candidates={candidates?.fields[field] ?? []}
+                  optional
+                  problems={problems(field)}
+                  onChange={(value) => setDraft(withField(draft, field, value))}
+                />
+              ))}
+              <NativeSelectField
+                id="customize-pages"
+                label={COPY.customizePagesLabel}
+                value={String(draft.pages)}
+                options={PAGE_OPTIONS}
+                onChange={(pages) => setDraft({ ...draft, pages: Number(pages) })}
+              />
+              {problems('other').map((problem) => (
+                <span key={problem} class="field-error">
+                  {problem}
+                </span>
+              ))}
+            </>
+          )}
+        </div>
+      </details>
+
+      <fieldset class="customize-group">
+        <legend class="customize-group__title">{COPY.customizeReadingTitle}</legend>
+        {customize.browserAvailable && (
+          <SegmentedField
+            id="customize-fetch"
+            label={COPY.customizeFetchLabel}
+            value={draft.fetchMethod}
+            options={FETCH_OPTIONS}
+            onChange={(fetchMethod) => setDraft({ ...draft, fetchMethod })}
+          />
+        )}
+        <p class="customize-group__state">
+          {[draft.language || COPY.customizeAutoLanguage, draft.timeZone || COPY.customizeAutoTimeZone].join(
+            ' · '
+          )}
+          {' · '}
+          <button
+            type="button"
+            class="btn btn--quiet btn--linkish"
+            aria-expanded={isLocaleOpen || hasChannelIssues}
+            aria-controls="customize-locale"
+            onClick={() => setIsLocaleOpen(!isLocaleOpen)}
+          >
+            {COPY.customizeChangeLocale}
+          </button>
+        </p>
+        <div id="customize-locale" class="customize-group__body" hidden={!isLocaleOpen && !hasChannelIssues}>
+          <ComboField
+            id="customize-language"
+            label={COPY.customizeLanguageLabel}
+            value={draft.language}
+            hint={COPY.customizeLanguageHint}
+            options={languages}
+            canonical={canonicalLanguage}
+            errors={customize.channelIssues.language}
+            onChange={(language) => setDraft({ ...draft, language })}
+          />
+          <ComboField
+            id="customize-time-zone"
+            label={COPY.customizeTimeZoneLabel}
+            value={draft.timeZone}
+            hint={COPY.customizeTimeZoneHint}
+            options={timeZones}
+            canonical={canonicalTimeZone}
+            errors={customize.channelIssues.timeZone}
+            onChange={(timeZone) => setDraft({ ...draft, timeZone })}
+          />
+        </div>
+      </fieldset>
+    </form>
   );
 
-  const actions = (
-    <>
-      {saveError && (
-        <Notice tone="error" title={COPY.customizeSaveFailed}>
-          <p>{saveError}</p>
-        </Notice>
-      )}
-      <div class="ui-actions">
-        <button
-          type="submit"
-          form="customize-form"
-          class={isRisky ? 'btn btn--ghost' : 'btn btn--primary'}
-          disabled={!customize.canSave || isSaving || (feed !== undefined && !isDirty)}
-        >
-          {submitLabel}
-        </button>
-        {feed && isDirty && <span class="field-help feed-workspace__unsaved">{COPY.unsavedChanges}</span>}
-        {feed ? (
-          <CreateAnotherLink onCreateAnother={onCreateAnother} />
-        ) : (
-          <button type="button" class="btn btn--quiet btn--linkish" onClick={onCancel} disabled={isSaving}>
-            {COPY.back}
-          </button>
-        )}
+  const customizePane = (
+    <div class="customize-pane">
+      <div class="customize-pane__body">
+        <PaneHeader eyebrow={COPY.customize} title={feed?.name ?? COPY.customizeTitle} source={url} />
+        {!feed && <p class="field-help customize-note">{COPY.customizeHint}</p>}
+        {controls}
       </div>
-    </>
+      <div class="workbench__actions">
+        {saveError && (
+          <Notice tone="error" title={COPY.customizeSaveFailed}>
+            <p>{saveError}</p>
+          </Notice>
+        )}
+        <div class="workbench__action-row">
+          <button
+            type="submit"
+            form="customize-form"
+            class={isRisky ? 'btn btn--ghost' : 'btn btn--primary'}
+            disabled={!customize.canSave || isSaving || (feed !== undefined && !isDirty)}
+          >
+            {submitLabel}
+          </button>
+          <button
+            type="button"
+            class="btn btn--quiet btn--linkish"
+            onClick={feed ? discard : onCancel}
+            disabled={isSaving}
+          >
+            {feed ? COPY.discardChanges : COPY.back}
+          </button>
+          {feed && isDirty && <span class="field-help">{COPY.unsavedChanges}</span>}
+        </div>
+      </div>
+    </div>
   );
+
+  const side =
+    isCustomizing || !feed ? (
+      customizePane
+    ) : (
+      <FeedSummary
+        feed={feed}
+        notice={isUpdated && !isDirty ? COPY.feedUrlUpdated : undefined}
+        customizeSummary={summary}
+        onCustomize={openCustomize}
+        onCreateAnother={onCreateAnother}
+      />
+    );
+
+  const hidden = shown?.excludedCount ?? 0;
+  let count: string | undefined;
+  if (shown && !shown.failureKind) {
+    count = [
+      COPY.previewItemCount(shown.items.length, shown.itemCount + hidden),
+      hidden > 0 && COPY.previewHidden(hidden),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  } else if (canFallBack && fallback.preview.status === 'ready') {
+    count = COPY.previewItemCount(fallback.preview.items.length);
+  }
 
   const previewPane = (
     <>
-      <div role="status" aria-live="polite" class="layout-stack layout-stack--tight">
+      <div role="status" aria-live="polite" class="preview-notices">
         {suggestion.status === 'failed' && !shared && (
           <FailureNotice
             title={COPY.customizeSuggestFailed}
@@ -552,7 +630,7 @@ export function CustomizeWorkspace({
       {shown && !shown.failureKind && (
         <>
           <Diagnostics preview={shown} draft={draft} onApply={setDraft} onShow={show} />
-          <ItemList items={shown.items} total={shown.itemCount} />
+          <ItemList items={shown.items} />
         </>
       )}
       {canFallBack && (
@@ -564,5 +642,5 @@ export function CustomizeWorkspace({
     </>
   );
 
-  return <WorkspaceFrame side={side} actions={actions} preview={previewPane} />;
+  return <Workbench side={side} count={count} preview={previewPane} />;
 }

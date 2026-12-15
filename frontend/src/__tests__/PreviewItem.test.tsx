@@ -3,26 +3,35 @@ import { describe, expect, it } from 'vitest';
 import { COPY } from '../journey/copy';
 import { PreviewItem, formatPublished } from '../components/PreviewItem';
 
-describe('PreviewItem compact row', () => {
-  it('keeps the full title as the accessible name and title attribute while clamping it visually', () => {
-    const title = 'A very long preview headline that the row clamps to a single line with an ellipsis';
-    render(<PreviewItem title={title} url="https://example.com/news/2024/long-headline?ref=feed" />);
+describe('PreviewItem row', () => {
+  it('links the title, shows the excerpt and the date, and never clamps the title', () => {
+    const title = 'A very long preview headline that wraps instead of being clamped to a single line';
+    render(
+      <PreviewItem
+        title={title}
+        url="https://example.com/news/2024/long-headline?ref=feed"
+        excerpt="Battery, display and update policy side by side."
+        publishedLabel="2024-03-05"
+      />
+    );
 
-    expect(screen.getByRole('heading', { name: title })).not.toHaveClass('ui-item__clamp');
+    expect(screen.getByRole('heading', { name: title })).toHaveClass('ui-item__title');
     const link = screen.getByRole('link', { name: title });
-    expect(link).toHaveAttribute('title', title);
-    expect(link).toHaveClass('ui-item__clamp');
     expect(link).toHaveAttribute('href', 'https://example.com/news/2024/long-headline?ref=feed');
-    expect(screen.getByText('example.com/news/2024/long-headline')).toHaveClass('ui-item__source-url');
+    expect(link).not.toHaveAttribute('title');
+    expect(screen.getByText('Battery, display and update policy side by side.')).toHaveClass(
+      'ui-item__excerpt'
+    );
+    expect(document.querySelector('time')).toHaveClass('ui-item__stamp');
   });
 
-  it('omits the source line when there is neither url nor date', () => {
+  it('renders a plain heading and no excerpt or date line when the item has neither url nor extras', () => {
     render(<PreviewItem title="Untitled" />);
 
-    const heading = screen.getByRole('heading', { name: 'Untitled' });
-    expect(heading).toHaveClass('ui-item__clamp');
-    expect(heading).toHaveAttribute('title', 'Untitled');
-    expect(document.querySelector('.ui-item__source')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Untitled' })).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(document.querySelector('.ui-item__excerpt')).toBeNull();
+    expect(document.querySelector('.ui-item__stamp')).toBeNull();
   });
 });
 

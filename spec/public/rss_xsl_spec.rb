@@ -81,7 +81,7 @@ RSpec.describe 'public/rss.xsl' do
   it 'uses ui-lede for the hero channel description' do
     doc = Nokogiri::HTML(rendered_html)
 
-    expect(doc.at_css('.feed-hero .ui-lede.layout-rail-copy')).not_to be_nil
+    expect(doc.at_css('.feed-hero .ui-lede.layout-measure')).not_to be_nil
     expect(doc.css('.feed-description')).to be_empty
   end
 

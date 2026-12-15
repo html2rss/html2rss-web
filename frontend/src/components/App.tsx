@@ -130,9 +130,11 @@ export function App() {
   let bodyContent: JSX.Element;
   if (sessionLoading) {
     bodyContent = (
-      <Notice title={COPY.loadingInstance} state="loading" ariaLive="polite">
-        <p>{COPY.loadingInstanceBody}</p>
-      </Notice>
+      <div class="layout-grid page-loading">
+        <Notice className="layout-center" title={COPY.loadingInstance} state="loading" ariaLive="polite">
+          <p>{COPY.loadingInstanceBody}</p>
+        </Notice>
+      </div>
     );
   } else if (!customizeAvailable && viewModel.kind === 'result') {
     bodyContent = <FeedWorkspace feed={viewModel.feed} onCreateAnother={onCreateAnother} />;
@@ -204,8 +206,11 @@ export function App() {
     );
   }
 
+  const isWorkbench = !sessionLoading && (viewModel.kind === 'result' || viewModel.kind === 'customize');
+  const hasNotices = Boolean(utilityHelpNotice || metadataError || tokenStateError);
+
   return (
-    <div class="page-shell">
+    <div class="page-shell" data-mode={isWorkbench ? 'workbench' : 'landing'}>
       <TopBar
         onNavigateHome={() => navigate({ kind: 'create' })}
         routeKey={`${route.kind}:${createEntryKey}`}
@@ -221,23 +226,25 @@ export function App() {
         />
       </TopBar>
 
-      <main class="page-main layout-shell-padding">
-        <section class="workspace-shell">
-          <div class="workspace-content">
-            {utilityHelpNotice}
+      <main class="page-main layout-page">
+        {hasNotices && (
+          <div class="page-notices layout-grid">
+            <div class="page-notices__stack layout-center">
+              {utilityHelpNotice}
 
-            {(metadataError || tokenStateError) && (
-              <Notice
-                tone="error"
-                title={metadataError ? COPY.instanceMetadataUnavailable : COPY.accessTokenUnavailable}
-              >
-                <p>{metadataError ?? tokenStateError}</p>
-              </Notice>
-            )}
-
-            {bodyContent}
+              {(metadataError || tokenStateError) && (
+                <Notice
+                  tone="error"
+                  title={metadataError ? COPY.instanceMetadataUnavailable : COPY.accessTokenUnavailable}
+                >
+                  <p>{metadataError ?? tokenStateError}</p>
+                </Notice>
+              )}
+            </div>
           </div>
-        </section>
+        )}
+
+        {bodyContent}
       </main>
 
       <ProjectLinks openapiUrl={metadata?.api.openapi_url} />

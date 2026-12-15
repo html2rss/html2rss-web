@@ -181,7 +181,7 @@ interface TextFieldProperties {
 
 export function TextField({ id, label, value, hint, isMono = false, onInput }: TextFieldProperties) {
   return (
-    <FieldRow id={id} label={label} hint={hint}>
+    <FieldRow id={id} label={label} hint={hint} isHintReserved>
       <input
         id={id}
         class={isMono ? 'input input--mono' : 'input'}
@@ -215,6 +215,29 @@ export function NativeSelectField({ id, label, value, options, onChange }: Nativ
         ))}
       </select>
     </FieldRow>
+  );
+}
+
+/**
+Two or three exclusive choices as one segmented control; native radios keep the keyboard and roles.
+*/
+export function SegmentedField({ id, label, value, options, onChange }: NativeSelectProperties) {
+  return (
+    <div class="segmented" role="radiogroup" aria-label={label}>
+      {options.map((option) => (
+        <label key={option.value} class="segmented__option">
+          <input
+            type="radio"
+            class="segmented__input"
+            name={id}
+            value={option.value}
+            checked={option.value === value}
+            onChange={() => onChange(option.value)}
+          />
+          <span class="segmented__label">{option.label}</span>
+        </label>
+      ))}
+    </div>
   );
 }
 
@@ -284,7 +307,7 @@ export function ChipField({ id, label, value, hint, onChange }: ChipFieldPropert
   };
 
   return (
-    <FieldRow id={id} label={label} hint={hint}>
+    <FieldRow id={id} label={label} hint={hint} isHintReserved>
       <div class="chip-field" onClick={() => input.current?.focus()}>
         {words.length > 0 && (
           <ul class="chip-field__chips" role="list">

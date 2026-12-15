@@ -101,7 +101,10 @@ function stubJsonFeed() {
   return calls;
 }
 
-function renderWorkspace(overrides: Partial<Parameters<typeof CustomizeWorkspace>[0]> = {}) {
+const customizeToggle = () => screen.getByRole('button', { name: new RegExp(`^${COPY.customize}`) });
+
+// A workspace with a feed starts on the result; the tests that edit open Customize from its disclosure row.
+function renderWorkspace(overrides: Partial<Parameters<typeof CustomizeWorkspace>[0]> = {}, isOpened = true) {
   const onSave = vi.fn(async () => true);
   const onCancel = vi.fn();
   const onCreateAnother = vi.fn();
@@ -118,6 +121,7 @@ function renderWorkspace(overrides: Partial<Parameters<typeof CustomizeWorkspace
       {...overrides}
     />
   );
+  if (isOpened && overrides.feed) fireEvent.click(customizeToggle());
   return { onSave, onCancel, onAuthFailure, view };
 }
 
@@ -478,7 +482,7 @@ describe('CustomizeWorkspace', () => {
     expect(screen.queryByText(COPY.customizeOffline)).not.toBeInTheDocument();
   });
 
-  it('marks the native feed as information, not a problem', async () => {
+  it("recommends the site's own feed as a highlighted notice, not a problem", async () => {
     stub({
       preview: {
         ...autoPreview,
@@ -488,7 +492,7 @@ describe('CustomizeWorkspace', () => {
     renderWorkspace();
 
     const notice = await screen.findByText(COPY.customizeWarnNativeFeed);
-    expect(notice.closest('li')).toHaveClass('customize-warning--info');
+    expect(notice.closest('li')).toHaveClass('customize-warning--native');
     expect(screen.getByRole('link', { name: COPY.customizeNativeFeedLink })).toHaveAttribute(
       'href',
       'https://example.com/feed.xml'
@@ -574,8 +578,7 @@ describe('CustomizeWorkspace', () => {
     const { onSave } = renderWorkspace();
 
     await screen.findByText('First post');
-    const fetchMethod = await screen.findByLabelText(COPY.customizeFetchLabel);
-    fireEvent.change(fetchMethod, { target: { value: 'botasaurus' } });
+    fireEvent.click(await screen.findByRole('radio', { name: COPY.customizeFetchBrowser }));
     await waitFor(() => expect(previews).toHaveLength(2));
     expect(previews[1]).toEqual({ url: URL_UNDER_CUSTOMIZE, strategy: 'botasaurus' });
     await waitFor(() => expect(createButton()).toBeEnabled());
@@ -587,7 +590,7 @@ describe('CustomizeWorkspace', () => {
     stub();
     renderWorkspace();
     await screen.findByText('First post');
-    expect(screen.queryByLabelText(COPY.customizeFetchLabel)).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: COPY.customizeFetchLabel })).not.toBeInTheDocument();
   });
 
   it('sends selector-level toggles from "Pick items yourself"', async () => {
@@ -711,7 +714,7 @@ describe('CustomizeWorkspace', () => {
           return HttpResponse.json({ success: true, data: autoPreview });
         })
       );
-      renderWorkspace({ feed: FEED });
+      renderWorkspace({ feed: FEED }, false);
 
       expect(await screen.findByText(COPY.previewChecking)).toBeInTheDocument();
       expect(copyButton()).toBeEnabled();
@@ -725,7 +728,7 @@ describe('CustomizeWorkspace', () => {
       stub();
       const calls = stubJsonFeed();
       server.use(http.post('/api/v1/feeds/preview', badGateway));
-      renderWorkspace({ feed: FEED });
+      renderWorkspace({ feed: FEED }, false);
 
       expect(await screen.findByText(COPY.customizeServerFailed(502))).toBeInTheDocument();
       expect(screen.getByRole('button', { name: COPY.tryAgain })).toBeInTheDocument();
@@ -748,7 +751,7 @@ describe('CustomizeWorkspace', () => {
           return rateLimited('9')();
         })
       );
-      renderWorkspace({ feed: FEED });
+      renderWorkspace({ feed: FEED }, false);
 
       expect(await screen.findByText(COPY.customizeRateLimited(9))).toBeInTheDocument();
       await vi.advanceTimersByTimeAsync(5000);
@@ -796,7 +799,7 @@ describe('CustomizeWorkspace', () => {
     it('marks unsaved edits and updates the feed URL with exactly the previewed options', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const previews = stub();
-      const { onSave } = renderWorkspace({ feed: FEED });
+      const { onSave, view } = renderWorkspace({ feed: FEED });
       await screen.findByText('First post');
       expect(updateButton()).toBeDisabled();
       expect(screen.queryByText(COPY.unsavedChanges)).not.toBeInTheDocument();
@@ -804,7 +807,6 @@ describe('CustomizeWorkspace', () => {
 
       fireEvent.input(screen.getByLabelText(COPY.customizeHideTitleLabel), { target: { value: 'Anzeige' } });
       expect(screen.getByText(COPY.unsavedChanges)).toBeInTheDocument();
-      expect(document.querySelector('.feed-summary')).toHaveAttribute('data-stale');
       await pastTypingPause();
       await waitFor(() => expect(updateButton()).toBeEnabled());
       fireEvent.click(updateButton());
@@ -812,9 +814,22 @@ describe('CustomizeWorkspace', () => {
       await waitFor(() =>
         expect(onSave).toHaveBeenCalledWith(previews.at(-1) && { filters: previews.at(-1)!.filters })
       );
+      await waitFor(() => expect(screen.queryByText(COPY.unsavedChanges)).not.toBeInTheDocument());
+      // The app swaps in the new feed; its token closes Customize and the result says the old link still works.
+      view.rerender(
+        <CustomizeWorkspace
+          url={URL_UNDER_CUSTOMIZE}
+          token="tok"
+          feed={{ ...FEED, feed_token: 'next-token' }}
+          isSaving={false}
+          onSave={onSave}
+          onCancel={vi.fn()}
+          onCreateAnother={vi.fn()}
+          onAuthFailure={vi.fn()}
+        />
+      );
       expect(await screen.findByText(COPY.feedUrlUpdated)).toBeInTheDocument();
-      expect(screen.queryByText(COPY.unsavedChanges)).not.toBeInTheDocument();
-      expect(document.querySelector('.feed-summary')).not.toHaveAttribute('data-stale');
+      expect(screen.queryByLabelText(COPY.customizeHideTitleLabel)).not.toBeInTheDocument();
     });
 
     it('keeps the edit unsaved when the update fails', async () => {
@@ -853,10 +868,21 @@ describe('CustomizeWorkspace', () => {
       expect(screen.queryByRole('button', { name: COPY.updateFeedUrl })).not.toBeInTheDocument();
     });
 
+    it('summarizes the current settings on the collapsed Customize row', () => {
+      stub();
+      renderWorkspace({ feed: FEED }, false);
+
+      expect(customizeToggle()).toHaveAttribute('aria-expanded', 'false');
+      expect(customizeToggle()).toHaveTextContent(
+        `${COPY.customizeAutomaticItems} · ${COPY.customizeFetchDefaultSummary} · ${COPY.customizeAutoLanguage}`
+      );
+      expect(screen.queryByLabelText(COPY.customizeHideTitleLabel)).not.toBeInTheDocument();
+    });
+
     it('offers Create another feed instead of Back', () => {
       stub();
       const onCreateAnother = vi.fn();
-      renderWorkspace({ feed: FEED, onCreateAnother });
+      renderWorkspace({ feed: FEED, onCreateAnother }, false);
 
       fireEvent.click(screen.getByRole('button', { name: COPY.createAnother }));
       expect(onCreateAnother).toHaveBeenCalled();
@@ -875,8 +901,9 @@ describe('CustomizeWorkspace', () => {
     renderWorkspace();
 
     const toggle = await screen.findByRole('button', {
-      name: `${COPY.customizeIssueCount(2)} · ${COPY.customizeNoteCount(1)} · ${COPY.customizeHiddenCount(3)}`,
+      name: `${COPY.customizeIssueCount(2)} · ${COPY.customizeNoteCount(1)}`,
     });
+    expect(screen.getByText(COPY.previewHidden(3), { exact: false })).toBeInTheDocument();
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText(COPY.customizeWarnShortTitles)).not.toBeVisible();
     fireEvent.click(toggle);
@@ -889,7 +916,7 @@ describe('CustomizeWorkspace', () => {
     renderWorkspace();
 
     expect(await screen.findByText(COPY.customizeWarnShortTitles)).toBeVisible();
-    expect(screen.queryByRole('button', { expanded: false })).not.toBeInTheDocument();
+    expect(document.querySelector('.customize-diagnostics__toggle')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', { name: COPY.customizeWarnShowLabel(COPY.customizeWarnShortTitles) })
     );
@@ -960,18 +987,14 @@ describe('CustomizeWorkspace', () => {
     const readingState = () => screen.getByText(COPY.customizeReadingTitle).nextElementSibling;
 
     expect(pickState()).toHaveTextContent(COPY.customizeNone);
-    expect(readingState()).toHaveTextContent(
-      `${COPY.customizeFetchDefaultSummary} · ${COPY.customizeAutoLanguage} · ${COPY.customizeAutoTimeZone}`
-    );
+    expect(readingState()).toHaveTextContent(`${COPY.customizeAutoLanguage} · ${COPY.customizeAutoTimeZone}`);
 
     openPick();
     await waitFor(() => expect(pickState()).toHaveTextContent(COPY.customizePickCustom('article')));
     const language = screen.getByLabelText(COPY.customizeLanguageLabel);
     fireEvent.input(language, { target: { value: 'de-AT' } });
     fireEvent.keyDown(language, { key: 'Enter' });
-    expect(readingState()).toHaveTextContent(
-      `${COPY.customizeFetchDefaultSummary} · de-AT · ${COPY.customizeAutoTimeZone}`
-    );
+    expect(readingState()).toHaveTextContent(`de-AT · ${COPY.customizeAutoTimeZone}`);
   });
   it('keeps a preview rejection page-level, leaving the channel fields valid', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

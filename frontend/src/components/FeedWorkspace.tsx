@@ -3,52 +3,92 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { FeedPreviewItem, FeedRecord } from '../api/contracts';
 import { useFeedPreview, type FeedPreview } from '../feed/useFeedPreview';
 import { COPY } from '../journey/copy';
-import { DominantField } from './DominantField';
+import { CheckIcon, ChevronIcon, SpinnerIcon } from './icons';
 import { PreviewItem } from './PreviewItem';
 
 export const WORKSPACE_TITLE_ID = 'feed-workspace-title';
+export const CUSTOMIZE_TOGGLE_ID = 'customize-toggle';
 
 const absolute = (url: string) => (url.startsWith('http') ? url : `${location.origin}${url}`);
 
-interface WorkspaceFrameProperties {
+interface WorkbenchProperties {
   side: ComponentChildren;
-  actions: ComponentChildren;
+  /**
+  The preview's count line, e.g. "24 items".
+  */
+  count?: string;
   preview: ComponentChildren;
 }
 
 /**
-Two panes under the top bar: the feed and its controls on the side, the items beside them. Each pane
-scrolls on its own; the actions stay pinned under the side pane (a sticky bar when stacked). DOM order is
-side, preview, actions, so stacked reading and Tab order match.
+Two panes on the page grid: the feed and its controls on columns 1-4, the preview on columns 5-12. Below 64rem
+they stack, side first. On wide screens each pane scrolls on its own.
 */
-export function WorkspaceFrame({ side, actions, preview }: WorkspaceFrameProperties) {
+export function Workbench({ side, count, preview }: WorkbenchProperties) {
   return (
-    <section class="feed-workspace" aria-labelledby={WORKSPACE_TITLE_ID}>
-      <div class="feed-workspace__side layout-stack">{side}</div>
-      <section
-        class="feed-workspace__preview layout-stack layout-stack--tight"
-        aria-label={COPY.previewRegion}
-      >
+    <div class="workbench layout-grid">
+      <aside class="workbench__side" aria-labelledby={WORKSPACE_TITLE_ID}>
+        {side}
+      </aside>
+      <section class="workbench__preview" aria-labelledby="preview-title">
+        <div class="preview-head">
+          <h2 id="preview-title" class="preview-head__title">
+            {COPY.previewTitle}
+          </h2>
+          {count && <span class="preview-head__count">{count}</span>}
+        </div>
         {preview}
       </section>
-      <div class="feed-workspace__actions layout-stack layout-stack--tight">{actions}</div>
-    </section>
+    </div>
+  );
+}
+
+/**
+Title block shared by the result and Customize panes. The source line carries the `source` view-transition
+name, so the create URL field morphs into it.
+*/
+export function PaneHeader({
+  eyebrow,
+  title,
+  source,
+}: {
+  eyebrow: ComponentChildren;
+  title: string;
+  source: string;
+}) {
+  return (
+    <header class="pane-header">
+      <p class="ui-eyebrow pane-header__eyebrow">{eyebrow}</p>
+      <h1 id={WORKSPACE_TITLE_ID} class="pane-header__title">
+        {title}
+      </h1>
+      <p class="pane-header__source">{source}</p>
+    </header>
   );
 }
 
 interface FeedSummaryProperties {
   feed: FeedRecord;
-  /**
-  The controls changed since this feed was created; its URL does not include them yet.
-  */
-  isStale?: boolean;
   notice?: string;
+  /**
+  One line on the current Customize settings; present only where Customize is available.
+  */
+  customizeSummary?: string;
+  onCustomize?: () => void;
+  onCreateAnother: () => void;
 }
 
 /**
-The created feed: its URL with Copy, and ways to open it. Copy takes focus whenever a feed lands.
+The created feed: its URL with Copy, ways to open it, the Customize entry, and the way back. Copy takes focus
+whenever a feed lands.
 */
-export function FeedSummary({ feed, isStale = false, notice }: FeedSummaryProperties) {
+export function FeedSummary({
+  feed,
+  notice,
+  customizeSummary,
+  onCustomize,
+  onCreateAnother,
+}: FeedSummaryProperties) {
   const [copied, setCopied] = useState(false);
   const copyResetReference = useRef<ReturnType<typeof globalThis.setTimeout> | undefined>(undefined);
   const copyButtonReference = useRef<HTMLButtonElement>(null);
@@ -79,66 +119,76 @@ export function FeedSummary({ feed, isStale = false, notice }: FeedSummaryProper
   };
 
   return (
-    <div class="feed-summary layout-stack layout-stack--tight" data-stale={isStale || undefined}>
-      <header class="layout-stack layout-stack--tight">
-        <p class="ui-eyebrow">{COPY.feedReady}</p>
-        <h1 id={WORKSPACE_TITLE_ID} class="feed-summary__title">
-          {feed.name}
-        </h1>
-      </header>
-      <DominantField
-        className="feed-summary__url"
-        id="feed-url"
-        label={COPY.feedUrl}
-        value={feedUrl}
-        readOnly
-        actionRef={copyButtonReference}
-        actionLabel={COPY.copyFeedUrl}
-        actionText={copied ? COPY.copied : COPY.copy}
-        actionVariant={copied ? 'soft' : 'default'}
-        onAction={() => void copyToClipboard()}
+    <div class="feed-summary">
+      <PaneHeader
+        eyebrow={
+          <>
+            <CheckIcon /> {COPY.feedReady}
+          </>
+        }
+        title={feed.name}
+        source={feed.url}
       />
-      <p class="field-help feed-summary__status" role="status">
-        {notice}
-      </p>
-      <div class="ui-actions feed-summary__links">
-        <a href={feedUrl} class="btn btn--ghost" target="_blank" rel="noopener noreferrer">
-          {COPY.openFeed}
-        </a>
-        <a
-          href={absolute(feed.json_public_url)}
-          class="btn btn--ghost"
-          target="_blank"
-          rel="noopener noreferrer"
+      <div class="feed-summary__url">
+        <label class="feed-summary__label" htmlFor="feed-url">
+          {COPY.feedUrl}
+        </label>
+        <input id="feed-url" class="input input--mono feed-summary__input" value={feedUrl} readOnly />
+        <button
+          type="button"
+          class="btn btn--primary btn--block"
+          ref={copyButtonReference}
+          onClick={() => void copyToClipboard()}
         >
-          {COPY.openJsonFeed}
-        </a>
-        {subscribeUrl && (
-          <a href={subscribeUrl} class="btn btn--ghost">
-            {COPY.openInFeedReader}
+          {copied ? COPY.copied : COPY.copyFeedUrl}
+        </button>
+        <p class="field-help feed-summary__status" role="status">
+          {notice}
+        </p>
+        <div class="feed-summary__links">
+          <a href={feedUrl} target="_blank" rel="noopener noreferrer">
+            {COPY.openFeed}
           </a>
-        )}
+          <a href={absolute(feed.json_public_url)} target="_blank" rel="noopener noreferrer">
+            {COPY.openJsonFeed}
+          </a>
+          {subscribeUrl && <a href={subscribeUrl}>{COPY.openInFeedReader}</a>}
+        </div>
       </div>
+      {onCustomize && (
+        <button
+          id={CUSTOMIZE_TOGGLE_ID}
+          type="button"
+          class="feed-summary__customize"
+          aria-expanded="false"
+          onClick={onCustomize}
+        >
+          <span class="feed-summary__customize-text">
+            <span class="feed-summary__customize-title">{COPY.customize}</span>
+            <span class="feed-summary__customize-summary">{customizeSummary}</span>
+          </span>
+          <ChevronIcon />
+        </button>
+      )}
+      <CreateAnotherLink onCreateAnother={onCreateAnother} />
     </div>
   );
 }
 
-export function ItemList({ items, total }: { items: readonly FeedPreviewItem[]; total?: number }) {
+export function ItemList({ items }: { items: readonly FeedPreviewItem[] }) {
   return (
-    <>
-      <p class="ui-eyebrow">{COPY.previewItemCount(items.length, total)}</p>
-      <ul class="ui-item-list ui-item-list--compact" role="list">
-        {items.map((item, index) => (
-          <li key={index} class="ui-item">
-            <PreviewItem
-              title={item.title || COPY.customizeUntitled}
-              url={item.url || undefined}
-              publishedLabel={item.publishedLabel}
-            />
-          </li>
-        ))}
-      </ul>
-    </>
+    <ul class="ui-item-list ui-item-list--card" role="list">
+      {items.map((item, index) => (
+        <li key={index} class="ui-item">
+          <PreviewItem
+            title={item.title || COPY.customizeUntitled}
+            url={item.url || undefined}
+            excerpt={item.excerpt}
+            publishedLabel={item.publishedLabel}
+          />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -151,7 +201,7 @@ export function JsonFeedItems({ preview, onRetry }: { preview: FeedPreview; onRe
     <div role="status" aria-live="polite">
       {preview.status === 'loading' && (
         <div class="preview-feedback preview-feedback--loading">
-          <span class="preview-feedback__spinner" aria-hidden="true" />
+          <SpinnerIcon />
           <span>{COPY.previewChecking}</span>
         </div>
       )}
@@ -171,8 +221,8 @@ export function JsonFeedItems({ preview, onRetry }: { preview: FeedPreview; onRe
 
 export function CreateAnotherLink({ onCreateAnother }: { onCreateAnother: () => void }) {
   return (
-    <button type="button" class="btn btn--quiet btn--linkish" onClick={onCreateAnother}>
-      {COPY.createAnother}
+    <button type="button" class="btn btn--quiet btn--linkish create-another" onClick={onCreateAnother}>
+      <span aria-hidden="true">←</span> {COPY.createAnother}
     </button>
   );
 }
@@ -183,13 +233,9 @@ The created feed on an instance without Customize: the feed and every item it se
 export function FeedWorkspace({ feed, onCreateAnother }: { feed: FeedRecord; onCreateAnother: () => void }) {
   const { preview, retry } = useFeedPreview(feed.json_public_url, true);
   return (
-    <WorkspaceFrame
-      side={<FeedSummary feed={feed} />}
-      actions={
-        <div class="ui-actions">
-          <CreateAnotherLink onCreateAnother={onCreateAnother} />
-        </div>
-      }
+    <Workbench
+      side={<FeedSummary feed={feed} onCreateAnother={onCreateAnother} />}
+      count={preview.status === 'ready' ? COPY.previewItemCount(preview.items.length) : undefined}
       preview={<JsonFeedItems preview={preview} onRetry={retry} />}
     />
   );

@@ -14,7 +14,7 @@ There is one shared design language and one shared primitive layer.
 - Journey **chrome** copy lives in [frontend/src/journey/copy.ts](../frontend/src/journey/copy.ts): titles, buttons, local validation, loading labels, and aria (one string per chrome job).
 - Classified API/feed **outcomes** show `Decision#message` from the wire (`error.message` / `warning.message`). Do not remap those codes through COPY.
 
-Do not duplicate tokens, element resets, base canvas rules, card shells, inputs, item list grammar, rails, stack primitives, or brand-lockup styling in `main.css` or `feed.css`. If app and feed both need it, it belongs in `shared-ui.css`.
+Do not duplicate tokens, element resets, base canvas rules, card shells, inputs, item list grammar, grid and stack primitives, or brand-lockup styling in `main.css` or `feed.css`. If app and feed both need it, it belongs in `shared-ui.css`.
 
 ## Visual Thesis
 
@@ -38,28 +38,28 @@ If a page looks like it came from a different product, the change is wrong even 
 
 ## Journey Grammar (enforced)
 
-- **Create:** URL field is the task. Visiting `#/create` or `#!/create` remounts create; hashbang aliases canonicalize to `#/create`. Bare create does not auto-submit. When the typed query finds catalog entries (URL equivalence or text substring), show matching feeds as a subordinate list under the field — never a second primary task or in-app catalog browser. On an empty Create URL, up to three Feed Directory starters may appear as subordinate chrome (lean: `.ui-eyebrow` + list + demoted `utility-link` escape under the list when creation is enabled; Notice when creation is disabled). Escape and the top-bar task links share **Browse Feed Directory (N)** (`catalogEntries.length`); hide starters and the under-list escape while typing, when find has hits, or while creating.
+- **Create:** the h1 "Turn web pages into RSS feeds.", then the URL field, then the Featured feeds card list. The URL field is the task. Visiting `#/create` or `#!/create` remounts create; hashbang aliases canonicalize to `#/create`. Bare create does not auto-submit. When the typed query finds catalog entries (URL equivalence or text substring), the same card list shows them as matches, never a second primary task or an in-app catalog browser. On an empty URL, up to three directory feeds appear as Featured feeds: each row is one link with title, description and the source domain in mono, plus a demoted **Browse Feed Directory (N)** escape under the list. Starters and the escape hide while typing, when find has hits, and while creating.
 - **Token gate:** a native `<dialog>` over the still-mounted, inert URL task (one interactive task). Auth copy is in-field (`tokenError`); ActionFeedback stays on create. Access Token persists until Logout with no storage UI.
-- **Result (feed workspace):** Create lands on one two-pane workspace at `#/result/:token`; there is no separate Customize screen. Primary CTA is **Copy feed URL**. Open feed / JSON / feed-reader are compact secondary actions; URL, Copy and Open are never gated on the preview. With Customize on, the side pane carries the controls and the preview comes from `feeds/preview` (no JSON fetch when it succeeds; on failure or 429 an inline error with retry and the feed's JSON items as fallback). The controls sit in three groups: **Filter** (always open), then the folded **Choose items** and **Reading the page**, whose summaries state the current choice in one line ("Automatic" / "Custom · <selector>"; "Default fetch · Auto language · Auto time zone"). Folding a group is UI state only and never changes the draft; own selectors switch on only through the **Use my own item selectors** checkbox inside Choose items. Suggest runs only when Choose items first opens (or the switch turns on). Quality checks sit in one diagnostics strip atop the preview (see Density Rules). Editing a control dims the feed URL and shows **Unsaved changes** beside **Update feed URL** (**Update anyway** when the preview is severe); Update signs a new URL in place, returns focus to Copy, and says the old link still works. Without Customize the workspace shows the feed's JSON items, uncapped, and no controls. Customizing a page whose automatic feed came out empty uses the same workspace without a feed (Create / Back).
-- **Workspace layout:** at ≥1024px two columns (side 23.75rem, preview fluid) fill the viewport under the top bar; the page does not scroll (the footer sits below the fold) and each pane scrolls itself, with the action area pinned under the side pane. The workspace widens `--layout-page-max-width` on `.page-shell`, so the top bar and the panes share content edges. Below 1024px one column scrolls with the page and the action area is a sticky in-flow bar.
+- **Result (workbench):** Create lands on one two-pane workbench at `#/result/:token`; there is no separate Customize screen. The h1 leaves here: the side pane's h1 is the feed title. Side pane, top to bottom: eyebrow "Feed ready" with a check, title, mono source, **Feed URL** label, readonly field, the full-width primary **Copy feed URL**, text links (Open feed, JSON Feed, Open in feed reader), a divider, a collapsed **Customize** disclosure row (only when Customize is available; it states the current settings in one line), and **Create another feed** at the bottom. URL, Copy and Open are never gated on the preview. Without Customize the preview lists the feed's JSON items, uncapped, and there are no controls.
+- **Customize state:** the same workbench with the side pane swapped: eyebrow "Customize", title, source, then **Filter** (always open), the folded **Choose items**, and **Reading the page** (a Default/Browser segmented control when the instance has a browser fetch, plus a language and time-zone summary with a Change button that reveals the two comboboxes). An action bar ends the pane: **Update feed URL** (**Update anyway** when the preview is severe) and **Discard changes**, with **Unsaved changes** beside them. Folding a group is UI state only and never changes the draft; own selectors switch on only through **Use my own item selectors** inside Choose items, and Suggest runs only when Choose items first opens. The preview comes from `feeds/preview` (no JSON fetch when it succeeds; on failure or 429 an inline error with retry and the feed's JSON items as fallback). Its head reads "N of M items · K hidden by your filter" and hidden items stay in the list, dimmed, with a "Hidden" label. Update signs a new URL in place, closes Customize back to the result, returns focus to Copy, and says the old link still works. Discard closes it and returns focus to the Customize row. Customizing a page whose automatic feed came out empty uses the same pane without a result state (Create / Back).
 - **Unmatched result:** `#/result/:token` is valid only with a matching in-memory result. Missing or mismatched tokens recover onto remounted `#/create` (no API rehydrate, no failure chrome, no durable shareable result page).
-- **Status eyebrow:** one vocabulary (`Feed ready`) on the result header; preview progress lives in the preview section.
-- **Frame:** every state (create, token prompt, result, Customize) renders in one shared frame — an in-flow 48px top bar (brand lockup left; task links right: Browse Feed Directory, Bookmarklet, iOS Shortcut, Logout), top-aligned content, and an in-flow footer with project links (Docker Hub, OpenAPI spec, Source code). Each state's first block starts at the same top edge directly under the bar; the token dialog is pinned to that edge, not viewport-centered. Below 1024px the task links fold into a ☰ disclosure (`aria-expanded` toggle; Escape closes and returns focus to the toggle). The ☰ menu closes on item activation, route change, outside click, and focus leaving it; help-dismiss focus returns to the invoking link, or to the toggle when that link is hidden. Nothing is `position: fixed` over content. `e2e/layout.spec.ts` enforces the shared top edge, no fixed overlap, and no horizontal overflow for create, token prompt, and the feed workspace, plus the workspace's viewport fit and pane edges.
+- **Frame:** every state renders in one shared frame: an in-flow top bar (brand lockup left; task links right: Browse Feed Directory, Bookmarklet, iOS Shortcut, Logout), top-aligned content, and an in-flow footer with project links (Docker Hub, OpenAPI spec, Source code) that sits at the bottom edge of short pages. Below 64rem the task links fold into a menu disclosure (`aria-expanded` toggle; Escape closes and returns focus to the toggle); it closes on item activation, route change, outside click, and focus leaving it, and help-dismiss focus returns to the invoking link, or to the toggle when that link is hidden. Nothing is `position: fixed` over content. The token dialog is pinned to the landing top edge, not viewport-centered. `e2e/layout.spec.ts` enforces the shared top edge, no fixed overlap, no horizontal overflow, the landing column and the workbench panes on their grid columns.
 - **Focus:** create autofocuses the URL field; token autofocuses the token field; result focuses the Copy control.
-- **Utility-help Notice:** Bookmarklet and iOS Shortcut share one Notice skeleton — title plus top-right Close (×), not a footer Dismiss text button. iOS Shortcut help uses a compact `.notice__prefix-field` DominantField Copy for the create-prefill prefix (supporting chrome, not a second primary task), ordered setup steps with emphasized Shortcuts action names (not per-step deep links), and one demoted Open Shortcuts link.
+- **Utility-help Notice:** Bookmarklet and iOS Shortcut share one Notice skeleton — title plus top-right Close (×), not a footer Dismiss text button. iOS Shortcut help uses a `.notice__prefix-field` (readonly field plus ghost Copy) for the create-prefill prefix (supporting chrome, not a second primary task), ordered setup steps with emphasized Shortcuts action names (not per-step deep links), and one demoted Open Shortcuts link.
 
 ### Vocabulary
 
-| Job | Words |
-| --- | --- |
-| Input | **URL** |
-| Output | **Feed URL** |
-| Create | **Create feed** / **Creating feed** |
-| Result | **Feed ready** / **Copy feed URL** |
-| Retry | **Try again** (button only) |
-| Preview | **Checking preview** / **Check again** |
-| Catalog | **Feed Directory** |
-| Token | **Access token** |
+| Job       | Words                                                     |
+| --------- | --------------------------------------------------------- |
+| Input     | **URL**                                                   |
+| Output    | **Feed URL**                                              |
+| Create    | **Create feed** / **Creating feed**                       |
+| Customize | **Customize** / **Update feed URL** / **Discard changes** |
+| Result    | **Feed ready** / **Copy feed URL**                        |
+| Retry     | **Try again** (button only)                               |
+| Preview   | **Checking preview** / **Check again**                    |
+| Catalog   | **Feed Directory**                                        |
+| Token     | **Access token**                                          |
 
 ## Non-Negotiable Surface Rules
 
@@ -67,8 +67,7 @@ If a page looks like it came from a different product, the change is wrong even 
 - Shared cards must use the same border, radius, and surface treatment via `.ui-card` (plus modifiers). No page-local framed-surface forks.
 - Shared feed/preview items must use `.ui-item-list` / `.ui-item` / `.ui-item__*` grammar.
 - Manrope is the one typeface for all text, including display titles (`.ui-display-title`) and the wordmark; hierarchy comes from size and weight, not a second family.
-- IBM Plex Mono is reserved for URLs, tokens, source domains, and machine-like values.
-- Mono is reserved for URLs, tokens, and machine-like values.
+- IBM Plex Mono is reserved for URLs, tokens, domains and dates. Everything else, buttons included, is Manrope in sentence case.
 - Eyebrow text uses `.ui-eyebrow` (including `.ui-eyebrow--ghost` for visually hidden labels). Do not invent a parallel `.field-label` system.
 - Spacing must come from the token scale only. Letter-spacing uses `--eyebrow-letter-spacing`, `--letter-spacing-meta`, `--letter-spacing-display`, and `--letter-spacing-title`.
 
@@ -96,7 +95,7 @@ This file owns:
 - global box sizing and canvas behavior
 - global typography baseline
 - link behavior
-- rails and stack primitives
+- page grid and stack primitives
 - card primitives (`.ui-card*`)
 - item list primitives (`.ui-item*`)
 - eyebrow primitive (`.ui-eyebrow*`)
@@ -112,12 +111,13 @@ Owned by [frontend/src/styles/main.css](../frontend/src/styles/main.css).
 
 This file owns:
 
-- page-shell / workspace composition
-- form and dominant-field composition
+- page-shell / workbench composition
+- create view and dominant-field composition
 - notice state composition
 - token dialog host (transparent) plus inner `.token-gate` with an opaque canvas fill; `::backdrop` uses `--overlay-scrim`
-- result-page composition
-- shared frame: top bar (brand + task links, ☰ disclosure below 1024px) and in-flow project-links footer
+- result and Customize pane composition
+- view-transition names and motion
+- shared frame: top bar (brand + task links, menu disclosure below 64rem) and in-flow project-links footer
 
 This file must not redefine shared primitives (`.btn`, `.input`, `.ui-card`, `.ui-eyebrow`, `.ui-item*`, `.layout-stack`, `.brand-lockup`).
 
@@ -130,7 +130,7 @@ This file owns only feed-page specifics:
 - bare feed hero icon (no container chrome) and primary reader action emphasis
 - empty/error presentation
 
-Item title / meta / excerpt must reuse the shared `.ui-item__*` classes in **meta → linked title → optional excerpt** order. The app preview list (feed workspace) uses the compact row instead (see Density Rules); the feed page keeps the full reading row. Section rhythm uses shared `layout-section-divided` on the item list and bottom metadata utility — do not add feed-only section separators.
+Item title / meta / excerpt must reuse the shared `.ui-item__*` classes in **meta → linked title → optional excerpt** order. The app preview list reuses the card list rows (`ui-item-list--card`); the feed page keeps the full reading row. Section rhythm uses shared `layout-section-divided` on the item list and bottom metadata utility — do not add feed-only section separators.
 
 ### Feed item legal-minimal surface
 
@@ -148,13 +148,13 @@ The UI is dark only, so one accent set applies. Originals live in `public/brand/
 
 `public/manifest.webmanifest` makes the app installable as a display-only web app (no service worker, no offline mode). `background_color` and `theme_color` are both `#080808`, matching the `theme-color` meta in `frontend/index.html`. Icon URLs, `start_url` and `scope` are root-absolute, so serving under a sub-path is unsupported. Installed on Android, html2rss appears in the share sheet (`share_target`, GET to `/`); the SPA prefills from `url`, else the first http(s) URL in `text` or `title`.
 
-| Token | Value | Role | Contrast |
-| --- | --- | --- | --- |
-| `--accent` | `#ff8800` | links, primary button fill, spinner, checkbox accent | 8.37:1 on `--canvas` `#080808`, 7.41:1 on `#17181c` |
-| `--accent-strong` | `#ffa640` | primary button hover | 10.46:1 with `--text-inverse` |
-| `--text-inverse` | `#050505` | label on the primary button | 8.52:1 on `--accent` |
-| `--focus-ring` | 2px `--canvas` gap + 2px `--accent` | every focus indicator | 8.37:1 against the canvas (3:1 required); the gap keeps it visible on the orange button |
-| `--color-rgb-reader` | `255 136 0` | reader/highlight tints (12% and 24% alpha) | decorative |
+| Token                | Value                               | Role                                                 | Contrast                                                                                |
+| -------------------- | ----------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `--accent`           | `#ff8800`                           | links, primary button fill, spinner, checkbox accent | 8.37:1 on `--canvas` `#080808`, 7.41:1 on `#17181c`                                     |
+| `--accent-strong`    | `#ffa640`                           | primary button hover                                 | 10.46:1 with `--text-inverse`                                                           |
+| `--text-inverse`     | `#050505`                           | label on the primary button                          | 8.52:1 on `--accent`                                                                    |
+| `--focus-ring`       | 2px `--canvas` gap + 2px `--accent` | every focus indicator                                | 8.37:1 against the canvas (3:1 required); the gap keeps it visible on the orange button |
+| `--color-rgb-reader` | `255 136 0`                         | reader/highlight tints (12% and 24% alpha)           | decorative                                                                              |
 
 ### Self-hosted feed surface (XSL)
 
@@ -164,8 +164,8 @@ The XSL feed view is a human-browser presentation layer only:
 - CSP-safe XSL output: no inline `<style>` blocks or `style=` attributes (`style-src` / `script-src` are `'self'`)
 - format and copy actions are demoted secondary controls; primary reader action keeps the orange treatment
 - no analytics hooks, cookie banners, consent UI, or privacy-policy copy
-- item lists use the same uncarded `.ui-item-list` / `.ui-item` grammar as the app result preview
-- hero IA: `ui-eyebrow` context → `ui-headline-row` (title left, bare RSS badge right) → description → stamp (`ui-eyebrow` + `time`) → `ui-actions layout-rail-reading` (buttons only)
+- item lists use the same uncarded `.ui-item-list` / `.ui-item` grammar grammar as the app preview
+- hero IA: `ui-eyebrow` context → `ui-headline-row` (title left, bare RSS badge right) → description → stamp (`ui-eyebrow` + `time`) → `ui-actions` (buttons only)
 - feed metadata (`Source`, `Generated by`) is a bottom utility block after the item list; item count lives in the section eyebrow; omit the block when both are absent
 - brand lockup links to `/` as the instance discovery on-ramp
 
@@ -173,9 +173,10 @@ The XSL feed view is a human-browser presentation layer only:
 
 Prefer composing these primitives before inventing new classes:
 
-- `layout-shell`
-- `layout-rail-reading`
-- `layout-rail-copy`
+- `layout-page` (1120px content box with the page gutter)
+- `layout-grid` (12 columns, 24px gutter)
+- `layout-center` (columns 3-10 from 48rem, the full grid below)
+- `layout-measure` (copy measure)
 - `layout-stack`
 - `layout-stack--tight`
 - `layout-section-divided`
@@ -184,25 +185,26 @@ Prefer composing these primitives before inventing new classes:
 - `ui-lede`
 - `ui-card`
 - `ui-card--padded`
-- `ui-card--roomy`
 - `ui-card--notice`
 - `ui-card--framed`
 - `ui-eyebrow`
 - `ui-eyebrow--ghost`
 - `ui-item-list`
+- `ui-item-list--card` (bordered card list, hairline separators)
 - `ui-item`
+- `ui-item__row` (padded row inside a card list)
 - `ui-item__meta`
 - `ui-item__title` (link child when URL present)
 - `ui-item__excerpt`
-- `ui-item-list--compact`, `ui-item__clamp`, `ui-item__source`, `ui-item__source-url` (app preview rows)
+- `ui-item__stamp` (mono date or domain)
 - `ui-actions`
 - `ui-display-title`
-- `layout-shell-padding`
 - `brand-lockup`
 - `input`
 - `input--lg`
 - `input--mono`
 - `btn`
+- `btn--block` (full-width)
 - `btn--primary`
 - `btn--ghost`
 - `btn--quiet`
@@ -263,34 +265,55 @@ If you think you need another surface token, the burden of proof is high.
 - The server-rendered feed page (`public/rss.xsl`) loads only `shared-ui.css`, so it renders the system fallbacks until it can serve the bundled font files.
 - `ui-eyebrow` is the only pattern for small uppercase metadata labels.
 
-- `.ui-display-title` sizes from `--font-size-display` (≈1.5–1.9rem); `.ui-eyebrow` stays on `--font-size-00`.
+- Type scale: 40 / 28 / 20 / 16 / 14 / 12 px (`--font-size-display`, `-title`, `-2`, `-1`, `-0`, `-00`). On phones display is 28 and the result title 24. The landing h1 is display, pane titles are title, body is 16, metadata 14 or 12. Weight and size carry hierarchy; there are no other sizes.
+- `.ui-eyebrow` stays on `--font-size-00`.
 
 Do not create alternate display systems per page.
 
-## Density Rules
+## Spacing
 
-The app is a working tool, not a landing page: controls, titles, and gaps stay compact so the feed workspace fits one 1440×900 screen.
-
-- Control heights come from `--control-height` (2.5rem, every standard input and `.btn`) and `--control-height-lg` (3rem, reserved for the one prominent control: the create URL field). `.input` padding uses `--control-padding-block` / `--control-padding-inline`; `.btn` uses `--btn-padding-inline`. Hosts shrink a `.input--lg` through `--control-input-lg-*` (the result feed URL uses `--control-height`); the dominant-field icon action derives its size from that height. A text action (Copy / Copied!) has one fixed width, `--dominant-field-action-text-width`, and the input reserves that width at its end so the label never covers the URL. The feed page raises `--control-height` to 2.75rem in its hero so reader actions keep a 44px touch target.
-- Section rhythm uses `--section-gap` (`--space-4`) and `--section-gap-tight` (`--space-3`); the frame gap under the top bar is `--space-4`. Retune these semantic tokens, not the raw `--space-N` scale, which also drives radii and the feed page.
-- The create URL field shares `--layout-rail-reading` with the result content, so both start on one left edge at every width; neither shell adds inline padding of its own.
-- Customize column (`.customize-fields`): every control is an inline **field row** (`.field-row`, label ~110px left in sentence case, control right). The column scopes `--control-height: 2rem` and a 6px `--radius-pill` onto the shared `.input`, never redefining it. The hint shows only on focus-within or with an error; a container query stacks the label above the control when the column is under ~360px. The `<label for>` association always stays.
-- **Chip input** (`ChipField`): hide-title / hide-link words render as removable chips (× named "Remove <word>"). Enter or comma adds the typed word, Backspace on an empty input removes the last chip, and a pasted comma list adds each word. Chips are a view over the draft's comma string, so the signed `filters.exclude` shape is unchanged.
-- **Combobox** (`ComboField`): language and time zone are WAI-ARIA editable comboboxes with a filtered listbox (type to filter by label or value, ArrowUp/Down, Enter picks, Escape closes then reverts, `aria-activedescendant`). "Auto" (empty) comes first; the reader's own zone is pinned second. Lists offer only values core accepts. Typed text reaches the draft on a pick or Enter (casing canonicalized through `Intl`, nothing more), or on blur only when it exactly matches an option; other blurred text stays with a "not applied" note. Core owns validation: the preview API reports a rejected channel value as a request error without a field path, so it stays the preview's error. "No matches" is polite live text outside the listbox.
-- **Diagnostics strip** (`.customize-diagnostics`): one line atop the preview, e.g. "⚠ 3 issues · 3 hidden by filters". Two or more rows fold behind that line as an `aria-expanded` disclosure; a single row renders inline. Each problem row offers **Fix** only when one change clears it (enhance warnings → enhance off), and only while own selectors are on; otherwise **Show**, which unfolds the owning group, focuses the control and pulses it (static outline under `prefers-reduced-motion`). On the automatic feed a selector warning's Show lands on the Use my own item selectors switch and never changes the draft. Hidden items stay a count.
-- Compact preview rows are opt-in: `.ui-item-list--compact` on the list, `PreviewItem` puts `.ui-item__clamp` on the title link (or on the heading when there is no link): one line, ellipsis, full text in that element's `title` attribute and as the accessible name; the heading itself never clips, so the link's focus ring stays visible and a muted `.ui-item__source` line (host + path, then the date). Target ≤ 60px per row. The feed page (`rss.xsl`) keeps the unclamped `.ui-item` row.
+- Spacing tokens: 8 / 16 / 24 / 40 / 64 px (`--space-2`, `-4`, `-6`, `-8`, `-9`; 96 as `--space-10` for the landing top). Radii, gaps and padding all come from this scale.
+- Landing rhythm: 96 above the h1 (40 on phones), 24 from h1 to field, 64 from field to Featured feeds (40 on phones). The workbench starts 40 under the bar (32 on phones).
+- Retune the semantic tokens (`--section-gap`, `--workbench-top`), not the raw scale, which also drives radii.
+- Control heights: `--control-height` (2.5rem, every standard input and `.btn`) and `--control-height-lg` (3.5rem, the one prominent control: the URL field and its submit circle). The feed page raises `--control-height` to 2.75rem in its hero for a 44px touch target.
 
 ## Layout Rules
 
-The layout language is narrow on purpose.
+- One page grid: 1120px content, 12 columns, 24px gutter, fluid below 1120px plus gutter. Every state sits in it; the top bar and footer share its content edges.
+- Landing, creating and error span columns 3-10 (`layout-center`; the full grid below 48rem). Result and Customize put the side pane on columns 1-4 and the preview on 5-12 (`.workbench`), stacking side first below 64rem.
+- At 64rem and up the workbench fills the viewport under the bar: the page does not scroll and each pane scrolls itself. Below, the page scrolls.
+- Content is top-aligned under the bar and never vertically centered. Use stack primitives for vertical rhythm (`gap` only) and hide empty field errors (`.field-error:empty { display: none }`).
+- If you add `display: grid`, be able to explain why `layout-grid` and `layout-stack` were insufficient.
 
-- Use rails to control readable width.
-- Use stack primitives for vertical rhythm (`gap` only).
-- Keep shells horizontally centered and calm; content is top-aligned under the top bar, never vertically centered.
-- Prefer composition over custom grid declarations.
-- Hide empty field errors (`.field-error:empty { display: none }`) instead of reserving min-height.
+## States
 
-If you add `display: grid`, be able to explain why an existing stack or rail primitive was insufficient.
+- The landing h1 persists through creating and error and leaves only on the result.
+- Progress and error are `.notice` cards under the field, start-aligned: icon, title, text.
+- One primary per view: the submit accent circle (arrow; a spinner while creating), then **Copy feed URL**, then **Update feed URL**. Everything else is quiet text or a ghost button.
+- The clear (×) button sits inside the field only while it has text and nothing is creating; clearing refocuses the field. There is no Paste button and no Enter hint.
+- Creating locks the field; the token dialog sits over the inert create view.
+
+## Motion
+
+- Create to result and result to Customize swap through the View Transitions API (`withViewTransition`). The URL field and the result's source line share `view-transition-name: source`, so the URL travels into place; the heading fades and the preview slides in.
+- Without the API the swap is instant. With `prefers-reduced-motion` it is a crossfade only. Nothing else animates except the spinner and the focus pulse (static outline under reduced motion).
+
+## Density Rules
+
+- Customize pane (`.customize-fields`): labels sit above controls in the narrow pane; the hint shows only on focus-within or with an error. The `<label for>` association always stays.
+- **Chip input** (`ChipField`): hide-title / hide-link words render as removable chips (× named "Remove <word>"). Enter or comma adds the typed word, Backspace on an empty input removes the last chip, and a pasted comma list adds each word. Chips are a view over the draft's comma string, so the signed `filters.exclude` shape is unchanged.
+- **Combobox** (`ComboField`): language and time zone are WAI-ARIA editable comboboxes with a filtered listbox (type to filter, ArrowUp/Down, Enter picks, Escape closes then reverts, `aria-activedescendant`). "Auto" (empty) comes first; the reader's own zone is pinned second. Typed text reaches the draft on a pick or Enter, or on blur only when it exactly matches an option; other blurred text stays with a "not applied" note. Core owns validation: a rejected channel value stays the preview's error.
+- **Diagnostics strip** (`.customize-diagnostics`): one line atop the preview, e.g. "3 issues · 1 note". Two or more rows fold behind that line as an `aria-expanded` disclosure; a single row renders inline. Each row offers **Fix** only when one change clears it (enhance warnings → enhance off), and only while own selectors are on; otherwise **Show**, which unfolds the owning group, focuses the control and pulses it. Hidden items are counted in the preview head, not here.
+- Preview rows are `.ui-item__row` in a `.ui-item-list--card`: wrapped title (a link opening a new tab), an optional two-line excerpt and a mono date. The feed page (`rss.xsl`) keeps the unclamped `.ui-item` row.
+
+## Decided against
+
+- Auto-submitting sample URL chips: they mint real feeds on the operator's instance, and third-party examples drift.
+- Inline Paste button: the clipboard API is missing on plain-HTTP and LAN installs, and it prompts.
+- Docked URL input on result views: it competes with Copy feed URL.
+- Favicons in directory rows: they leak a private instance's visits to third parties.
+- Per-row Copy/Inspect actions: double targets in a row that is already a link.
+- Enter-key hint: Enter already works.
 
 ## Enforcement
 

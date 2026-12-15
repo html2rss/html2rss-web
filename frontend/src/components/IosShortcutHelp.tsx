@@ -1,9 +1,8 @@
 import { useRef, useState } from 'preact/hooks';
 import { COPY } from '../journey/copy';
-import { DominantField } from './DominantField';
 
 /**
-Body for the iOS Shortcut utility-help Notice: setup steps + DominantField Copy.
+Body for the iOS Shortcut utility-help Notice: setup steps + a read-only prefix with Copy.
 */
 export function IosShortcutHelp({ createPrefillPrefix }: { createPrefillPrefix: string }) {
   const [copied, setCopied] = useState(false);
@@ -35,17 +34,25 @@ export function IosShortcutHelp({ createPrefillPrefix }: { createPrefillPrefix: 
           <span>{COPY.iosShortcutOpenDetail}</span>
         </li>
       </ol>
-      <DominantField
-        className="notice__prefix-field"
-        id="ios-shortcut-create-prefix"
-        label={COPY.prefix}
-        value={createPrefillPrefix}
-        readOnly
-        actionLabel={COPY.copyCreatePrefillPrefix}
-        actionText={copied ? COPY.copied : COPY.copy}
-        actionVariant={copied ? 'soft' : 'default'}
-        onAction={() => void copyToClipboard(createPrefillPrefix)}
-      />
+      <div class="notice__prefix-field">
+        <label class="ui-eyebrow ui-eyebrow--ghost" htmlFor="ios-shortcut-create-prefix">
+          {COPY.prefix}
+        </label>
+        <input
+          id="ios-shortcut-create-prefix"
+          class="input input--mono"
+          value={createPrefillPrefix}
+          readOnly
+        />
+        <button
+          type="button"
+          class="btn btn--ghost"
+          aria-label={COPY.copyCreatePrefillPrefix}
+          onClick={() => void copyToClipboard(createPrefillPrefix)}
+        >
+          {copied ? COPY.copied : COPY.copy}
+        </button>
+      </div>
       <p class="notice__meta">
         <a href="shortcuts://create-shortcut" class="notice__secondary-link">
           {COPY.iosShortcutOpenEditor}
