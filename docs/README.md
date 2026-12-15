@@ -211,7 +211,7 @@ Rules:
 - `BUILD_TAG` and `GIT_SHA` are required in production so startup logs can identify the deployed build.
 - `HEALTH_CHECK_TOKEN` is the credential for private `/api/v1/health`. A blank value and `CHANGE_ME_HEALTH_CHECK_TOKEN` are rejected.
 - In production with auto source enabled, boot fails when any configured account token is a placeholder (`CHANGE_ME…`); set a real token or remove the account.
-- `HTML2RSS_FEEDS_DIR` is the local feeds directory (`<dir>/configs/**/*.yml`, written by `html2rss-web registry add`). `app/web/config/local_feeds.rb` is its only reader and re-reads on change. See README "Custom feeds".
+- `HTML2RSS_FEEDS_DIR` is the local feeds directory (`<dir>/configs/**/*.yml`, written by `html2rss-web registry add`). `app/web/config/local_feeds.rb` is its only reader and re-reads on change. See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/).
 - Add or change flags in code, tests, and this table together.
 
 ---
@@ -269,7 +269,7 @@ When triaging `GATEWAY_TIMEOUT`, capacity-shaped `SERVICE_UNAVAILABLE` (queue/bo
 Start from the newest `feed.create`, `feed.render`, and `request.error` lines. Filter on `request_id`, `route_group`, `details.error_code`, and `outcome`.
 
 1. **Confirm project** — `SENTRY_DSN` (web exceptions) vs `BOTASAURUS_SENTRY_DSN` (scraper). Scraper faults in the web project usually mean DSN mix-up.
-2. **Correlate** — copy `request_id` / `X-Request-Id` across web logs, proxy access logs, and scraper logs.
+2. **Correlate** — copy `request_id` / `X-Request-Id` across web logs and proxy access logs. The scraper uses its own id (core sends it a new one); web returns it as the `X-Html2rss-Request-Id` response header and in error diagnostics.
 3. **Decision tree**
    - `SCRAPER_UNAVAILABLE` → scraper down or unreachable
    - `SCRAPER_UNCONFIGURED` → this instance lacks a fetch dependency (for example `BOTASAURUS_SCRAPER_URL`)
