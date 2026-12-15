@@ -191,18 +191,6 @@ export function describeRequestFailure(failure: CustomizeFailure): string {
 }
 
 /**
-`host/path` without scheme, query or fragment: enough to recognise a page, short enough for one line.
-*/
-export function compactUrl(url: string): string {
-  try {
-    const { host, pathname } = new URL(url);
-    return `${host}${pathname === '/' ? '' : pathname}`;
-  } catch {
-    return url;
-  }
-}
-
-/**
 Core's messages for a rejected preview, by channel control. `other` holds every issue no control owns, prefixed
 with its key path because it is shown away from any field.
 */

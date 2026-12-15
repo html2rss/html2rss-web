@@ -1,80 +1,57 @@
 #app {
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
-/* Shared frame: in-flow top bar, top-aligned content, in-flow footer. Every state (create, token prompt,
-   result, customize) starts at the same top edge; nothing is fixed over content. */
+/* One frame for every state: an in-flow top bar, a main on the page grid, an in-flow footer pinned to the bottom
+   of short pages. Nothing is fixed over content. The workbench fills the viewport on wide screens, so only its
+   panes scroll. */
 .page-shell {
-  --top-bar-height: 3rem;
-  --frame-content-gap: var(--space-4);
+  --top-bar-height: 4rem;
+  --landing-top: var(--space-10);
+  --landing-gap: var(--space-9);
+  --workbench-top: var(--space-8);
 
-  min-height: 100vh;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
 }
 
 .page-main {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  width: 100%;
-  max-width: var(--layout-page-max-width);
-  margin: 0 auto;
+  min-height: 0;
 }
 
-.page-main.layout-shell-padding {
-  padding-block-start: var(--frame-content-gap);
-}
-
-.workspace-shell,
-.form-shell,
-.field-stack,
-.token-gate,
-.token-dialog,
-.field-block {
-  display: grid;
-}
-
-.workspace-shell {
-  width: 100%;
-  max-width: var(--layout-rail-shell);
-  margin: 0 auto;
-  gap: var(--section-gap);
-}
-
-.workspace-content {
-  width: 100%;
+.page-notices__stack {
   display: grid;
   gap: var(--space-4);
-  align-content: start;
+  padding-block-start: var(--space-5);
+}
+
+.page-loading {
+  padding-block-start: var(--landing-top);
 }
 
 .top-bar {
-  --brand-lockup-height: 1.75rem;
-
   position: relative;
   z-index: 2;
   height: var(--top-bar-height);
+  flex-shrink: 0;
   border-bottom: var(--border-default);
 }
 
 .top-bar__inner {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   height: 100%;
-  max-width: var(--layout-page-max-width);
-  margin: 0 auto;
-  padding-inline: clamp(var(--space-3), 3vw, var(--space-4));
-}
-
-.top-bar__nav {
-  justify-self: end;
 }
 
 .top-bar .top-bar__toggle {
   display: none;
-  min-width: 2.5rem;
-  min-height: 2.5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   font-size: var(--font-size-2);
   color: var(--text-strong);
 }
@@ -84,7 +61,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 /* Below 1024px the task links fold into the ☰ disclosure; the open menu drops below the bar. */
@@ -102,7 +79,7 @@
     flex-direction: column;
     align-items: flex-end;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-3) var(--page-gutter);
     border: var(--border-default);
     border-radius: 0 0 var(--radius-md) var(--radius-md);
     background: var(--canvas);
@@ -114,108 +91,50 @@
 }
 
 .app-footer {
+  flex-shrink: 0;
   border-top: var(--border-default);
-  padding: var(--space-4) var(--space-3) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
 }
 
 .app-footer__links {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-3);
-  max-width: var(--layout-page-max-width);
-  margin: 0 auto;
-}
-
-.form-shell--minimal {
-  width: 100%;
-  margin: 0 auto;
-  padding: 0 0 var(--section-gap);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.form-shell--minimal,
-.field-stack,
-.token-gate {
-  gap: var(--section-gap-tight);
-}
-
-.token-dialog {
-  width: min(100%, var(--layout-field-max-width));
-  max-width: var(--layout-field-max-width);
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-/* The modal token prompt sits on the shared top edge instead of the viewport center. */
-.token-dialog:modal {
-  position: absolute;
-  inset-block-start: calc(var(--top-bar-height) + var(--frame-content-gap));
-  margin-block: 0 auto;
-}
-
-.token-dialog::backdrop {
-  background: var(--overlay-scrim);
-}
-
-/* A text action (Copy / Copied!) has one fixed width, and the input reserves that width plus a gap at its end. */
-.dominant-field {
-  --dominant-field-action-text-width: 5.5rem;
-
-  position: relative;
   align-items: center;
-  min-width: 0;
+  gap: var(--space-2) var(--space-5);
+  min-height: var(--top-bar-height);
+  padding-block: var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
 }
 
-.dominant-field:has(> .dominant-field__action--text) {
-  --control-input-lg-padding-inline: var(--space-4)
-    calc(var(--dominant-field-action-text-width) + var(--space-3));
+.utility-link,
+.utility-button {
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  padding: 0;
+  font-size: var(--font-size-0);
+  cursor: pointer;
 }
 
-/* The create URL field shares the reading rail with the result content, so both start on one edge. */
-.form-shell--minimal .dominant-field {
-  width: min(100%, var(--layout-rail-reading));
-  margin: 0 auto;
+.utility-link:focus-visible,
+.utility-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-color: var(--border-strong);
 }
 
-/* Only the create URL field keeps the prominent control height; the feed URL is a standard control. */
-.feed-summary .dominant-field {
-  --control-input-lg-min-height: var(--control-height);
-  --dominant-field-action-soft-bg: var(--surface-base);
-  --dominant-field-action-soft-hover-bg: var(--border-subtle);
-
-  transition: opacity 120ms ease;
+.utility-link:hover,
+.utility-button:hover {
+  color: var(--text-strong);
 }
 
 .field-block {
+  display: grid;
   gap: var(--space-2);
   min-width: 0;
-}
-
-.field-block--centered {
-  justify-items: center;
-}
-
-.field-block--compact {
-  gap: var(--space-2);
-}
-
-.field-block--stretch {
-  justify-items: stretch;
-}
-
-.feed-summary .field-block--centered {
-  justify-items: start;
 }
 
 .field-error {
   color: var(--danger);
-  font-size: var(--font-size-00);
-  text-align: center;
+  font-size: var(--font-size-0);
 }
 
 .field-error:empty {
@@ -225,7 +144,6 @@
 .field-help {
   margin: 0;
   color: var(--text-muted);
-  text-align: center;
   font-size: var(--font-size-0);
   line-height: var(--line-height-base);
 }
@@ -234,121 +152,186 @@
   color: var(--danger);
 }
 
-.field-help--warning {
-  color: var(--text-body);
+/* Landing, creating and error share one column (grid columns 3-10); the heading stays through creating and
+   error so the field never moves. */
+.create-view {
+  flex: 1;
+  align-content: start;
+  padding-block: var(--landing-top) var(--space-9);
 }
 
-.catalog-hit-list {
-  width: 100%;
-  max-width: var(--layout-rail-reading);
-  margin: 0 auto;
-  text-align: start;
+.create-view__column {
+  display: flex;
+  flex-direction: column;
 }
 
-.catalog-hit {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-md);
-  color: inherit;
-  text-decoration: none;
+.create-view__column > * + * {
+  margin-block-start: var(--space-5);
 }
 
-.catalog-hit:hover,
-.catalog-hit:focus-visible,
-.catalog-hit[data-active] {
-  text-decoration: none;
-  background: var(--surface-base);
+.create-view__title {
+  color: var(--text-strong);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-display);
 }
 
-.catalog-hit:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-  border-color: var(--border-strong);
+/* The URL field is the source the result's source line morphs from (see the view transition below). */
+.create-field {
+  view-transition-name: source;
 }
 
-.catalog-hit[data-active] {
-  background: var(--surface-elevated);
-  border-color: var(--border-strong);
+.dominant-field {
+  --dominant-field-action-size: 2.75rem;
+  --dominant-field-inset: calc((var(--control-height-lg) - var(--dominant-field-action-size)) / 2);
+
+  position: relative;
+  min-width: 0;
 }
 
-.catalog-hit__excerpt {
-  color: var(--text-muted);
-  font-size: var(--font-size-00);
+.dominant-field[data-clearable] {
+  --control-input-lg-padding-inline: var(--space-5) 7rem;
 }
 
-.dominant-field__action {
+.dominant-field .input:disabled {
+  color: var(--text-soft);
+  opacity: 1;
+  -webkit-text-fill-color: var(--text-soft);
+}
+
+.dominant-field__submit,
+.dominant-field__clear {
   position: absolute;
-  right: var(--space-1);
-  top: var(--space-1);
-  width: var(
-    --dominant-field-action-size,
-    calc(var(--control-input-lg-min-height, var(--control-height-lg)) - var(--space-2))
-  );
-  height: var(
-    --dominant-field-action-size,
-    calc(var(--control-input-lg-min-height, var(--control-height-lg)) - var(--space-2))
-  );
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  inset-block-start: var(--dominant-field-inset);
+  display: grid;
+  place-items: center;
+  width: var(--dominant-field-action-size);
+  height: var(--dominant-field-action-size);
+  padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--dominant-field-action-bg, var(--surface-elevated));
-  color: var(--text-strong);
   cursor: pointer;
   transition:
-    transform var(--transition-fast),
     background-color var(--transition-fast),
-    color var(--transition-fast),
-    opacity var(--transition-fast);
+    color var(--transition-fast);
 }
 
-.dominant-field__action--text {
-  width: var(--dominant-field-action-text-width);
-  padding: 0 var(--space-2);
-  white-space: nowrap;
-  font-size: var(--font-size-00);
-  letter-spacing: var(--letter-spacing-meta);
-  text-transform: uppercase;
+.dominant-field__submit {
+  inset-inline-end: var(--dominant-field-inset);
+  background: var(--accent);
+  color: var(--text-inverse);
 }
 
-.dominant-field__action--soft {
-  background: var(--dominant-field-action-soft-bg, var(--surface-base));
+.dominant-field__clear {
+  inset-inline-end: calc(var(--dominant-field-inset) * 2 + var(--dominant-field-action-size));
+  background: transparent;
   color: var(--text-muted);
 }
 
-.dominant-field__action:disabled {
+.dominant-field__submit:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.dominant-field__action:focus-visible {
+.dominant-field__submit:focus-visible,
+.dominant-field__clear:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
 
-.dominant-field__action:hover:not(:disabled) {
-  transform: translateX(var(--motion-nudge));
-  background: var(--border-subtle);
+.dominant-field__submit:hover:not(:disabled) {
+  background: var(--accent-strong);
 }
 
-.dominant-field__action--soft:hover:not(:disabled) {
-  background: var(--dominant-field-action-soft-hover-bg, var(--border-subtle));
+.dominant-field__submit[data-busy] {
+  background: var(--border-reader-strong);
+  color: var(--accent);
+  opacity: 1;
+  cursor: progress;
+}
+
+.dominant-field__clear:hover {
   color: var(--text-strong);
 }
 
-.notice {
-  display: grid;
-  gap: var(--space-2);
-  width: 100%;
-  max-width: var(--layout-field-max-width);
-  margin: 0 auto;
+.icon-spinner {
+  animation: spin 0.9s linear infinite;
 }
 
-.notice.layout-rail-reading {
-  max-width: var(--layout-rail-reading);
+.featured {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.create-view__column > .featured {
+  margin-block-start: var(--landing-gap);
+}
+
+/* A catalog row is one link: title and source domain on the first line, the description under the title. */
+.feature-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-5);
+  align-items: baseline;
+  color: inherit;
+  text-decoration: none;
+}
+
+.feature-row:hover,
+.feature-row[data-active] {
+  background: var(--surface-elevated);
+  text-decoration: none;
+}
+
+.feature-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  box-shadow: none;
+  text-decoration: none;
+}
+
+.feature-row__title {
+  grid-column: 1;
+  color: var(--text-strong);
+  font-weight: var(--font-weight-semibold);
+}
+
+.feature-row__host {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-00);
+}
+
+.feature-row__description {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: var(--font-size-0);
+  line-height: var(--line-height-base);
+}
+
+.notice {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+  width: 100%;
+}
+
+.notice__icon {
+  display: grid;
+  flex-shrink: 0;
+  margin-block-start: 2px;
+  color: var(--accent);
+}
+
+.notice__body {
+  display: grid;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .notice__header {
@@ -363,15 +346,24 @@
   min-width: 0;
 }
 
+.notice__title {
+  min-width: 0;
+  color: var(--text-strong);
+  font-weight: var(--font-weight-semibold);
+}
+
 .notice__dismiss {
+  display: grid;
   flex-shrink: 0;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
   margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0 0;
-  padding: var(--space-1) var(--space-2);
-  border: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-muted);
-  font-size: var(--font-size-2);
-  line-height: 1;
   cursor: pointer;
 }
 
@@ -381,78 +373,34 @@
 }
 
 .notice__content {
-  flex: 1;
   min-width: 0;
-}
-
-.notice__content:not(:first-child) {
-  margin-top: var(--space-2);
-}
-
-.notice__title {
-  color: var(--text-strong);
-  font-weight: var(--font-weight-semibold);
-  min-width: 0;
-}
-
-.notice__intro,
-.notice__meta {
   color: var(--text-muted);
+  font-size: var(--font-size-0);
+}
+
+.notice__host {
+  font-family: var(--font-family-mono);
 }
 
 .notice__meta {
-  margin-top: var(--space-1);
+  margin-block-start: var(--space-1);
 }
 
 /* Global `a` uses --accent; muted meta must set color on the link itself. */
-.notice__meta a,
 .notice__secondary-link {
   color: var(--text-muted);
 }
 
-.notice__meta a:hover,
 .notice__secondary-link:hover,
 .notice__secondary-link:focus-visible {
   color: var(--text-strong);
 }
 
-/* Supporting create-prefill chrome — smaller than create/result DominantField. */
-.notice .notice__prefix-field {
-  --control-input-lg-min-height: 2.5rem;
-  --control-input-lg-padding-inline: var(--space-3)
-    calc(var(--dominant-field-action-text-width) + var(--space-2));
-  --control-input-lg-font-size: var(--font-size-00);
-  --control-input-lg-letter-spacing: var(--letter-spacing-meta);
-  --dominant-field-action-size: 2rem;
-  --dominant-field-action-text-width: 5rem;
-  --dominant-field-action-bg: transparent;
-  --dominant-field-action-soft-bg: transparent;
-  --dominant-field-action-soft-hover-bg: rgb(var(--color-rgb-white) / 8%);
-
-  width: 100%;
-  margin-top: var(--space-2);
-}
-
-.notice .notice__prefix-field .field-block--centered {
-  justify-items: stretch;
-}
-
-/*
- * Ghost eyebrow is ~0 height here, so the field box ≈ the input box.
- * Center with 50% of that box — not the lg create/result top offset
- * or min-height math that ignores input padding.
- */
-.notice .notice__prefix-field .dominant-field__action {
-  top: 50%;
-  bottom: auto;
-  width: var(--dominant-field-action-size);
-  height: var(--dominant-field-action-size);
-  font-size: var(--font-size-00);
-  transform: translateY(-50%);
-}
-
-.notice .notice__prefix-field .dominant-field__action:hover:not(:disabled) {
-  transform: translateY(-50%) translateX(var(--motion-nudge));
+.notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
 }
 
 .notice[data-tone="error"] {
@@ -460,21 +408,49 @@
   background: var(--bg-danger);
 }
 
+.notice[data-tone="error"] .notice__icon {
+  color: var(--danger);
+}
+
+.notice[data-tone="error"] .notice__content {
+  color: var(--text-soft);
+}
+
 .notice[data-tone="success"] {
   border-color: var(--border-success);
   background: var(--bg-success);
 }
 
-.notice[data-state="loading"] {
-  justify-items: center;
-  text-align: center;
+/* Supporting create-prefill chrome inside the iOS help: a read-only field and its Copy. */
+.notice__prefix-field {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-block-start: var(--space-2);
+}
+
+.token-dialog {
+  width: min(calc(100% - 2 * var(--page-gutter)), 36rem);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* The modal token prompt sits on the landing's top edge instead of the viewport center. */
+.token-dialog:modal {
+  position: absolute;
+  inset-block-start: calc(var(--top-bar-height) + var(--landing-top));
+  margin-block: 0 auto;
+}
+
+.token-dialog::backdrop {
+  background: var(--overlay-scrim);
 }
 
 .token-gate {
-  width: 100%;
-  max-width: var(--layout-field-max-width);
-  margin: 0 auto;
+  display: grid;
   gap: var(--space-3);
+  width: 100%;
 }
 
 .token-dialog .token-gate {
@@ -485,7 +461,6 @@
   display: grid;
   gap: var(--space-1);
   justify-items: start;
-  text-align: left;
 }
 
 .token-gate__actions {
@@ -506,7 +481,7 @@
 
 .token-gate__nudge-link {
   text-decoration: none;
-  color: var(--eyebrow-color);
+  color: var(--text-soft);
 }
 
 .token-gate__nudge-link:hover,
@@ -516,101 +491,18 @@
   text-underline-offset: 0.16em;
 }
 
-.field-block--stretch .field-error {
-  text-align: left;
-}
-
 .preview-feedback {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--font-size-0);
-  color: var(--text-muted);
-  line-height: var(--line-height-base);
   padding: var(--space-2) 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-0);
+  line-height: var(--line-height-base);
 }
 
 .preview-feedback--error {
   color: var(--text-soft);
-}
-
-.preview-feedback__spinner {
-  width: 0.85rem;
-  height: 0.85rem;
-  border: var(--border-width) solid var(--border-muted);
-  border-top-color: var(--text-strong);
-  border-radius: var(--radius-pill);
-  animation: spin 0.9s linear infinite;
-}
-
-.notice[data-state="loading"] p {
-  color: var(--text-muted);
-}
-
-.notice__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-}
-
-.notice__spinner {
-  width: 1rem;
-  height: 1rem;
-  border: var(--border-width) solid var(--border-muted);
-  border-top-color: var(--accent);
-  border-radius: var(--radius-pill);
-  animation: spin 0.9s linear infinite;
-}
-
-.utility-link,
-.utility-button {
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  padding: 0;
-  font-size: var(--font-size-00);
-  cursor: pointer;
-}
-
-.utility-link:focus-visible,
-.utility-button:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-  border-color: var(--border-strong);
-}
-
-.utility-link:hover,
-.utility-button:hover {
-  color: var(--text-strong);
-}
-
-@media (width < 48rem) {
-  .page-main,
-  .workspace-shell {
-    width: 100%;
-    max-width: 100%;
-    margin-inline: 0;
-  }
-
-  .workspace-shell {
-    gap: var(--space-4);
-  }
-
-  .layout-section-divided,
-  .form-shell--minimal .dominant-field {
-    width: 100%;
-  }
-
-  .token-gate__actions {
-    justify-items: stretch;
-  }
-
-  .app-footer .utility-link {
-    color: var(--text-faint);
-    font-size: var(--font-size-00);
-    opacity: 0.92;
-  }
 }
 
 @keyframes spin {
@@ -619,14 +511,268 @@
   }
 }
 
+/* The workbench: side pane on columns 1-4, preview on 5-12. Stacked (side first) below 64rem, where the page
+   scrolls; wide, the shell fills the viewport and each pane scrolls on its own. */
+.workbench {
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  row-gap: var(--space-8);
+  min-height: 0;
+  padding-block: var(--workbench-top) var(--space-8);
+}
+
+.workbench__side,
+.workbench__preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.workbench__preview {
+  gap: var(--space-4);
+  view-transition-name: preview;
+}
+
+.preview-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.preview-head__title {
+  color: var(--text-strong);
+  font-size: var(--font-size-2);
+  font-weight: var(--font-weight-semibold);
+}
+
+.preview-head__count {
+  color: var(--text-muted);
+  font-size: var(--font-size-0);
+}
+
+.preview-notices {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* Empty live regions stay rendered so later announcements are reliable, but leave the flow (and its gaps). */
+.preview-notices:empty,
+.feed-summary__status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.pane-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.pane-header__eyebrow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.pane-header__eyebrow svg {
+  color: var(--accent);
+}
+
+.pane-header__title {
+  color: var(--text-strong);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+  letter-spacing: var(--letter-spacing-title);
+  overflow-wrap: anywhere;
+}
+
+.pane-header__source {
+  color: var(--text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-00);
+  overflow-wrap: anywhere;
+  view-transition-name: source;
+}
+
+.feed-summary {
+  --control-height: 2.75rem;
+
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.feed-summary__url {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.feed-summary__label {
+  color: var(--text-soft);
+  font-size: var(--font-size-0);
+  font-weight: var(--font-weight-semibold);
+}
+
+.feed-summary__input {
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-0);
+  text-overflow: ellipsis;
+}
+
+.feed-summary__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding-block-start: var(--space-2);
+  font-size: var(--font-size-0);
+}
+
+.feed-summary__customize {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-4) 0;
+  border: 0;
+  border-block: var(--border-default);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.feed-summary__customize:hover {
+  color: var(--text-strong);
+}
+
+.feed-summary__customize:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.feed-summary__customize-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.feed-summary__customize-title {
+  color: var(--text-strong);
+  font-weight: var(--font-weight-semibold);
+}
+
+.feed-summary__customize-summary {
+  font-size: var(--font-size-0);
+}
+
+.create-another {
+  align-self: flex-start;
+  margin-block-start: auto;
+}
+
+/* Customize replaces the summary in the side pane: header, grouped controls, an action bar at the pane bottom. */
+.customize-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.customize-fields {
+  --control-padding-block: 0;
+  --control-padding-inline: var(--space-3);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
 .customize-note {
   text-align: start;
+}
+
+.customize-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.customize-group__title {
+  margin: 0;
+  padding: 0;
+  color: var(--text-strong);
+  font-size: var(--font-size-1);
+  font-weight: var(--font-weight-semibold);
+}
+
+.customize-group__summary {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: baseline;
+  padding-inline-end: var(--space-5);
+  cursor: pointer;
+  list-style: none;
+}
+
+.customize-group__summary::marker {
+  content: "";
+}
+
+.customize-group__summary::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: var(--space-1);
+  inset-block-start: 0.35em;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid var(--text-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+details[open] > .customize-group__summary::after {
+  transform: rotate(-135deg);
+}
+
+.customize-group__state {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-0);
+  overflow-wrap: anywhere;
+}
+
+.customize-group__body {
+  display: grid;
+  gap: var(--space-4);
+  padding-block-start: var(--space-4);
+}
+
+.customize-group__body[hidden] {
+  display: none;
 }
 
 .customize-check {
   display: flex;
   gap: var(--space-2);
   align-items: flex-start;
+  color: var(--text-soft);
+  font-size: var(--font-size-0);
   text-align: start;
 }
 
@@ -637,70 +783,86 @@
 
 .customize-check .field-help {
   display: block;
-  text-align: start;
 }
 
-/* Customize column: compact controls scoped through the shared input tokens; a narrow column stacks labels. */
-.customize-fields {
-  --control-height: 2rem;
-  --control-padding-block: 0;
-  --control-padding-inline: var(--space-2);
-
-  container: customize-fields / inline-size;
-  gap: var(--space-3);
-}
-
-.customize-group {
+/* Fetch method: two native radios drawn as one segmented control. */
+.segmented {
   display: grid;
-  gap: var(--space-2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--border-muted);
+  border-radius: var(--radius-pill);
 }
 
-.customize-group__title {
+.segmented__option {
+  position: relative;
+  display: grid;
+}
+
+.segmented__input {
+  position: absolute;
+  inset: 0;
   margin: 0;
-  color: var(--text-strong);
-  font-size: var(--font-size-0);
-  font-weight: var(--font-weight-semibold);
-}
-
-.customize-group__summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-2);
-  align-items: baseline;
-  padding-block: var(--space-1);
+  opacity: 0;
   cursor: pointer;
 }
 
-.customize-group__state {
-  min-width: 0;
+.segmented__label {
+  display: grid;
+  place-items: center;
+  min-height: 2rem;
+  border-radius: var(--radius-pill);
   color: var(--text-muted);
-  font-size: var(--font-size-00);
-  overflow-wrap: anywhere;
+  font-size: var(--font-size-0);
+  font-weight: var(--font-weight-semibold);
+  pointer-events: none;
 }
 
-.customize-group__body {
-  display: grid;
-  gap: var(--space-2);
-  padding-block-start: var(--space-1);
+.segmented__input:checked + .segmented__label {
+  background: var(--overlay-icon-top);
+  color: var(--text-strong);
+}
+
+.segmented__input:focus-visible + .segmented__label {
+  box-shadow: var(--focus-ring);
+}
+
+.workbench__actions {
+  --control-height: 2.75rem;
+
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-block-start: auto;
+  padding-block: var(--space-4) var(--space-5);
+  border-top: var(--border-default);
+  background: var(--canvas);
+}
+
+.workbench__action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: center;
 }
 
 .field-row {
   display: grid;
-  grid-template-columns: 6.875rem minmax(0, 1fr);
-  gap: var(--space-1) var(--space-2);
-  align-items: start;
-  border-radius: 6px;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
 }
 
 .field-row__label {
-  padding-block-start: 0.4rem;
-  color: var(--text-body);
-  font-size: var(--font-size-00);
+  color: var(--text-soft);
+  font-size: var(--font-size-0);
   line-height: 1.3;
 }
 
 .field-row__control {
-  --radius-pill: 6px;
+  --radius-pill: var(--radius-md);
 
   position: relative;
   display: grid;
@@ -712,6 +874,10 @@
 .field-row__control .field-error {
   font-size: var(--font-size-00);
   text-align: start;
+}
+
+.customize-fields legend {
+  margin-block-end: var(--space-4);
 }
 
 /* The focus hint overlays the gap below its control instead of reflowing the column: a reflow on blur would
@@ -748,16 +914,6 @@
   visibility: visible;
 }
 
-@container customize-fields (width < 22rem) {
-  .field-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .field-row__label {
-    padding-block-start: 0;
-  }
-}
-
 .field-row[data-pulse],
 .customize-check[data-pulse] {
   animation: customize-pulse 1.2s ease-out;
@@ -792,7 +948,7 @@
   min-height: var(--control-height);
   padding: 3px var(--space-1);
   border: var(--border-width) solid var(--border-muted);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--surface-elevated);
   cursor: text;
 }
@@ -816,7 +972,7 @@
   border-radius: 4px;
   background: var(--overlay-icon-top);
   color: var(--text-strong);
-  font-size: var(--font-size-00);
+  font-size: var(--font-size-0);
 }
 
 .chip__text {
@@ -874,7 +1030,7 @@
   padding: var(--space-1) 0;
   overflow-y: auto;
   border: var(--border-default);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--canvas);
   list-style: none;
   box-shadow: 0 8px 24px rgb(var(--color-rgb-black) / 40%);
@@ -887,14 +1043,14 @@
 .combo-field__option {
   padding: var(--space-1) var(--space-2);
   color: var(--text-body);
-  font-size: var(--font-size-00);
+  font-size: var(--font-size-0);
   cursor: pointer;
 }
 
 .combo-field__empty {
   display: block;
   text-align: start;
-  font-size: var(--font-size-00);
+  font-size: var(--font-size-0);
 }
 
 .combo-field__option[data-current] {
@@ -938,10 +1094,6 @@
   box-shadow: var(--focus-ring);
 }
 
-.customize-diagnostics__line {
-  text-align: start;
-}
-
 .customize-diagnostics__list {
   display: grid;
   gap: var(--space-1);
@@ -962,7 +1114,7 @@
   gap: 0 var(--space-2);
   align-items: baseline;
   padding: var(--space-1) var(--space-2);
-  font-size: var(--font-size-00);
+  font-size: var(--font-size-0);
   border: var(--border-danger);
   border-radius: var(--radius-md);
   background: var(--bg-danger);
@@ -987,118 +1139,106 @@
   color: var(--text-soft);
 }
 
-/* Feed workspace: the created feed and its controls beside the preview. The workspace widens the shared
-   frame (top bar included) through the page token, so their content edges stay aligned. */
-.page-shell:has(.feed-workspace) {
-  --layout-page-max-width: 76rem;
-  --layout-rail-shell: 100%;
-}
-
-.feed-workspace {
-  display: grid;
-  grid-template-areas:
-    "side"
-    "preview"
-    "actions";
-  gap: var(--space-4);
-  align-content: start;
-}
-
-.feed-workspace__side {
-  grid-area: side;
-  align-content: start;
-  min-width: 0;
-}
-
-.feed-workspace__preview {
-  grid-area: preview;
-  align-content: start;
-  min-width: 0;
-}
-
-/* Stacked, the actions are a sticky bar in flow: content scrolls above it and the last item ends before it. */
-.feed-workspace__actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  grid-area: actions;
-  padding-block: var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
-  border-top: var(--border-default);
-  background: var(--canvas);
-}
-
-.feed-summary__title {
-  margin: 0;
-  color: var(--text-strong);
-  font-size: var(--font-size-2);
-  line-height: var(--line-height-tight, 1.25);
-  overflow-wrap: anywhere;
-}
-
-.feed-summary[data-stale] .dominant-field {
-  opacity: 0.55;
-}
-
-.feed-summary__status,
-.feed-workspace__unsaved {
-  text-align: start;
-}
-
-.feed-summary__links {
-  --control-height: 2.25rem;
-  --btn-padding-inline: var(--space-3);
-}
-
-/* Wide: two columns fill the viewport under the top bar; the page stays still and each pane scrolls itself. */
+/* Wide: both panes fill the viewport under the top bar; the page stays still and each pane scrolls itself. */
 @media (width >= 64rem) {
-  .page-main:has(.feed-workspace) {
-    height: calc(100dvh - var(--top-bar-height));
-    min-height: 0;
+  .page-shell[data-mode="workbench"] {
+    height: 100dvh;
   }
 
-  .page-main:has(.feed-workspace) > .workspace-shell,
-  .page-main:has(.feed-workspace) .workspace-content {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .feed-workspace {
-    flex: 1;
-    min-height: 0;
-    grid-template: "side preview" minmax(0, 1fr) "actions preview" auto / 23.75rem minmax(0, 1fr);
-    gap: 0 var(--space-5);
-  }
-
-  .feed-workspace__side,
-  .feed-workspace__preview {
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    min-height: 0;
-  }
-
-  .feed-workspace__side {
-    padding-inline-end: var(--space-2);
-    padding-block-end: var(--space-3);
-  }
-
-  .feed-workspace__preview {
-    padding-inline-end: var(--space-1);
-  }
-
-  .feed-workspace__actions {
-    position: static;
+  .workbench {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
     padding-block-end: 0;
   }
+
+  .workbench__side,
+  .workbench__preview {
+    min-height: 0;
+    padding: var(--space-1);
+    margin: calc(-1 * var(--space-1));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .workbench__side {
+    grid-column: 1 / span 4;
+  }
+
+  .workbench__preview {
+    grid-column: 5 / span 8;
+    padding-block-end: var(--space-8);
+  }
+
+  .feed-summary {
+    padding-block-end: var(--space-8);
+  }
 }
 
-/* Empty live regions stay rendered so later announcements are reliable, but leave the flow (and its gaps). */
-.feed-summary__status:empty,
-.feed-workspace__preview > [role="status"]:empty {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+@media (width < 48rem) {
+  .page-shell {
+    --top-bar-height: 3.5rem;
+    --landing-top: var(--space-8);
+    --landing-gap: var(--space-8);
+    --workbench-top: var(--space-6);
+  }
+
+  .dominant-field {
+    --control-input-lg-padding-inline: 1.25rem 4rem;
+  }
+
+  .dominant-field[data-clearable] {
+    --control-input-lg-padding-inline: 1.25rem 6.5rem;
+  }
+
+  .feature-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .feature-row__host {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .token-gate__actions {
+    justify-items: stretch;
+  }
+}
+
+/* Motion: a same-document view transition for create to result and result to Customize (see
+   utils/viewTransition.ts). The URL field and the result's source line share the name "source", so the field
+   morphs into the line; the heading fades with the root; the preview pane slides in. Browsers without the API
+   swap instantly. */
+::view-transition-group(source) {
+  animation-duration: 320ms;
+  animation-timing-function: ease;
+}
+
+/* stylelint-disable-next-line selector-no-unmatchable -- :only-child is how a view transition pseudo-element asks for a new-only snapshot */
+::view-transition-new(preview):only-child {
+  animation: view-slide-in 320ms ease both;
+}
+
+@keyframes view-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-4));
+  }
+}
+
+@keyframes view-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(source),
+  ::view-transition-group(preview) {
+    animation: none;
+  }
+
+  /* stylelint-disable-next-line selector-no-unmatchable -- see above */
+  ::view-transition-new(preview):only-child {
+    animation: view-fade-in 200ms ease both;
+  }
 }

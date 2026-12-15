@@ -1,5 +1,7 @@
 import type { FeedPreviewItem } from '../api/contracts';
 
+const EXCERPT_LIMIT = 240;
+
 export function normalizeString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
@@ -29,12 +31,15 @@ export function normalizePreviewItem(value: unknown): FeedPreviewItem | undefine
     date_modified?: unknown;
     dateModified?: unknown;
     url?: unknown;
+    summary?: unknown;
+    content_text?: unknown;
   };
 
   const title = normalizeString(candidate.title);
   if (!title) return undefined;
 
   const url = normalizeString(candidate.url);
+  const excerpt = normalizeString(candidate.summary ?? candidate.content_text)?.slice(0, EXCERPT_LIMIT);
 
   return {
     title,
@@ -48,5 +53,6 @@ export function normalizePreviewItem(value: unknown): FeedPreviewItem | undefine
           candidate.dateModified
       ) || '',
     ...(url && { url }),
+    ...(excerpt && { excerpt }),
   };
 }

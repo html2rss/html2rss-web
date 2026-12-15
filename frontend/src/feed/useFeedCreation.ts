@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { FeedCreationError, FeedRecord } from '../api/contracts';
 import type { CustomizeFeedOptions } from '../customize';
 import { normalizeFeedCreationError, requestFeedCreation } from '../feeds/feedsService';
+import { withViewTransition } from '../utils/viewTransition';
 
 interface CreationState {
   isCreating: boolean;
@@ -27,7 +28,7 @@ export function useFeedCreation() {
 
   /**
   `onCreated` runs in the same tick that commits the new feed, so a route change it makes renders
-  together with the feed instead of one frame later.
+  together with the feed instead of one frame later. Both land inside one view transition.
   */
   async function createFeed(
     normalizedUrl: string,
@@ -42,8 +43,10 @@ export function useFeedCreation() {
     try {
       const feed = await requestFeedCreation(normalizedUrl, token, customizeOptions);
       if (requestIdReference.current === requestId) {
-        onCreated?.(feed);
-        setState((previous) => ({ ...previous, isCreating: false, error: undefined, result: feed }));
+        withViewTransition(() => {
+          onCreated?.(feed);
+          setState((previous) => ({ ...previous, isCreating: false, error: undefined, result: feed }));
+        });
       }
       return feed;
     } catch (error) {

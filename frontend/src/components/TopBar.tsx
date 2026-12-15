@@ -50,7 +50,7 @@ export function TopBar({ onNavigateHome, routeKey, children }: TopBarProperties)
 
   return (
     <header class="top-bar">
-      <div class="top-bar__inner">
+      <div class="top-bar__inner layout-page">
         <a
           class="brand-lockup brand-lockup--inline"
           href={buildAppRouteHref({ kind: 'create' })}

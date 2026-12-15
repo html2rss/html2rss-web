@@ -1,8 +1,7 @@
-import { compactUrl } from '../customize/customizeModel';
-
 interface PreviewItemProperties {
   title: string;
   url?: string;
+  excerpt?: string;
   publishedLabel?: string;
 }
 
@@ -28,33 +27,32 @@ export function formatPublished(
   return { text, dateTime: label };
 }
 
-// Compact two-line row: the title clamped to one line (full text in `title`), then host+path and date.
-export function PreviewItem({ title, url, publishedLabel }: PreviewItemProperties) {
+/**
+One preview row: title (a link when the item has one), a muted excerpt when the feed serves one, and the date.
+*/
+export function PreviewItem({ title, url, excerpt, publishedLabel }: PreviewItemProperties) {
   const published = publishedLabel ? formatPublished(publishedLabel) : undefined;
-  const source = url ? compactUrl(url) : undefined;
 
   return (
-    <>
-      <h2 class={url ? 'ui-item__title' : 'ui-item__title ui-item__clamp'} title={url ? undefined : title}>
+    <div class="ui-item__row">
+      <h3 class="ui-item__title">
         {url ? (
-          <a class="ui-item__clamp" href={url} target="_blank" rel="noopener noreferrer" title={title}>
+          <a href={url} target="_blank" rel="noopener noreferrer">
             {title}
           </a>
         ) : (
           title
         )}
-      </h2>
-      {(source || published) && (
-        <p class="ui-item__source">
-          {source && <span class="ui-item__source-url">{source}</span>}
-          {published &&
-            (published.dateTime ? (
-              <time dateTime={published.dateTime}>{published.text}</time>
-            ) : (
-              <span>{published.text}</span>
-            ))}
-        </p>
-      )}
-    </>
+      </h3>
+      {excerpt && <p class="ui-item__excerpt">{excerpt}</p>}
+      {published &&
+        (published.dateTime ? (
+          <time class="ui-item__stamp" dateTime={published.dateTime}>
+            {published.text}
+          </time>
+        ) : (
+          <span class="ui-item__stamp">{published.text}</span>
+        ))}
+    </div>
   );
 }

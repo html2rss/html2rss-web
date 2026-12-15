@@ -2,9 +2,11 @@
 :root {
   color-scheme: dark;
 
-  --font-family-ui: "Manrope Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-family-ui:
+    "Manrope Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-family-display: var(--font-family-ui);
-  --font-family-mono: "IBM Plex Mono", ui-monospace, consolas, "Liberation Mono", monospace;
+  --font-family-mono:
+    "IBM Plex Mono", ui-monospace, consolas, "Liberation Mono", monospace;
   --font-size-00: 0.75rem;
   --font-size-0: 0.875rem;
   --font-size-1: 1rem;
@@ -83,6 +85,7 @@
   --section-gap: var(--space-4);
   --transition-fast: 140ms ease;
   --font-weight-semibold: 600;
+  --font-weight-bold: 700;
   --font-weight-medium: 500;
 }
 
@@ -345,6 +348,14 @@ textarea {
   text-decoration: underline;
 }
 
+.ui-item__excerpt {
+  margin: 0;
+  color: var(--text-body);
+  font-size: var(--font-size-0);
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
 /* Card list (opt-in): one bordered card whose rows are separated by hairlines. A row pads itself so a link
    row is one target. */
 .ui-item-list--card {
@@ -379,7 +390,6 @@ textarea {
 
 .ui-item-list--card .ui-item__excerpt {
   color: var(--text-muted);
-  font-size: var(--font-size-0);
 }
 
 .ui-item__stamp {
@@ -387,14 +397,6 @@ textarea {
   color: var(--text-muted);
   font-family: var(--font-family-mono);
   font-size: var(--font-size-00);
-}
-
-.ui-item__excerpt {
-  margin: 0;
-  color: var(--text-body);
-  font-size: var(--font-size-0);
-  line-height: 1.45;
-  overflow-wrap: break-word;
 }
 
 .input {

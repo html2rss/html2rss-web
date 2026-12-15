@@ -3,6 +3,12 @@ Sole UI copy owner for create / token / result journey states.
 */
 export const COPY = {
   creating: 'Creating feed',
+  creatingReading: 'Reading',
+  creatingDetail: 'This can take up to a minute when a browser fetch is needed.',
+  landingTitle: 'Turn web pages into RSS feeds.',
+  featuredFeeds: 'Featured feeds',
+  clearUrl: 'Clear URL',
+  previewTitle: 'Preview',
   previewChecking: 'Checking preview',
   customizePreviewWaitsForFix: 'Fix the highlighted field to update the preview.',
   feedReady: 'Feed ready',
@@ -25,6 +31,7 @@ export const COPY = {
   checkAgain: 'Check again',
   previewItemCount: (shown: number, total = shown) =>
     total > shown ? `${shown} of ${total} items` : `${shown} ${shown === 1 ? 'item' : 'items'}`,
+  previewHidden: (count: number) => `${count} hidden by your filter`,
   copy: 'Copy',
   copied: 'Copied!',
   creationDisabled: 'Feed creation is disabled on this instance.',
@@ -37,8 +44,6 @@ export const COPY = {
   */
   browseFeedDirectory: (count = 0) =>
     count > 0 ? `Browse Feed Directory (${count})` : 'Browse Feed Directory',
-  feedDirectoryIntro: 'Start with a ready-made feed from this instance.',
-  feedDirectoryLearnMore: 'Learn how the Feed Directory works.',
   catalogFindHint: 'Matching feeds.',
   catalogFindHitsLabel: 'Matching feeds',
   dockerSetup: 'Set up your own instance with Docker.',
@@ -58,7 +63,7 @@ export const COPY = {
   close: 'Close',
   copyFeedUrl: 'Copy feed URL',
   openFeed: 'Open feed',
-  openJsonFeed: 'Open JSON Feed',
+  openJsonFeed: 'JSON Feed',
   openInFeedReader: 'Open in feed reader',
   createAnother: 'Create another feed',
   createFeed: 'Create feed',
@@ -89,6 +94,10 @@ export const COPY = {
   previewStatus: 'Feed preview status',
   previewRegion: 'Feed preview',
   customizeTitle: 'Customize feed',
+  customize: 'Customize',
+  customizeAutomaticItems: 'Automatic items',
+  customizeChangeLocale: 'Change',
+  discardChanges: 'Discard changes',
   customizeHint: 'Start from the automatic feed and adjust it. The preview updates as you change things.',
   customizeEntryEmpty: 'Customize feed',
   customizeSaveFailed: "Couldn't create the feed",
@@ -171,7 +180,6 @@ export const COPY = {
   customizeChecks: 'Preview checks',
   customizeIssueCount: (count: number) => `${count} ${count === 1 ? 'issue' : 'issues'}`,
   customizeNoteCount: (count: number) => `${count} ${count === 1 ? 'note' : 'notes'}`,
-  customizeHiddenCount: (count: number) => `${count} hidden by filters`,
   customizeCreateAnyway: 'Create anyway',
   customizeControls: 'Feed options',
   updateFeedUrl: 'Update feed URL',

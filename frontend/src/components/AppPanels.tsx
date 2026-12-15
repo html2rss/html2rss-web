@@ -54,12 +54,21 @@ interface UrlEntrySectionProperties {
   featuredFeeds: CatalogEntry[];
   inputRef: RefObject<HTMLInputElement | null>;
   onInput: (value: string) => void;
+  onClear: () => void;
 }
 
 const CATALOG_FIND_LISTBOX_ID = 'catalog-find-hits';
 
 function catalogHitOptionId(index: number): string {
   return `${CATALOG_FIND_LISTBOX_ID}-option-${index}`;
+}
+
+function entryHost(entry: CatalogEntry): string {
+  try {
+    return new URL(entry.channelUrl).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
 }
 
 interface CatalogHitListProperties {
@@ -69,41 +78,45 @@ interface CatalogHitListProperties {
   activeIndex?: number;
 }
 
+/**
+Catalog entries as one bordered card list; every row is the link: title, one-line description, source domain.
+With `listboxId` the rows are the options of the URL field's combobox.
+*/
 function CatalogHitList({ entries, ariaLabel, listboxId, activeIndex }: CatalogHitListProperties) {
   const isListbox = listboxId !== undefined;
 
   return (
     <div
-      class="catalog-hit-list layout-stack layout-stack--tight"
+      class="ui-item-list ui-item-list--card"
       id={listboxId}
       role={isListbox ? 'listbox' : 'list'}
       aria-label={ariaLabel}
     >
       {entries.map((entry, index) => {
         const isActive = isListbox && activeIndex === index;
+        const host = entryHost(entry);
         const hit = (
           <a
             key={entry.id}
             id={isListbox ? catalogHitOptionId(index) : undefined}
             href={catalogFeedHref(entry)}
             rel="noopener"
-            class="catalog-hit"
+            class="ui-item__row feature-row"
             role={isListbox ? 'option' : undefined}
             aria-selected={isListbox ? isActive : undefined}
             data-active={isActive ? '' : undefined}
             aria-label={entry.title}
           >
-            <span class="catalog-hit__title ui-item__title">{entry.title}</span>
-            {entry.description ? (
-              <span class="catalog-hit__excerpt ui-item__excerpt">{entry.description}</span>
-            ) : undefined}
+            <span class="feature-row__title">{entry.title}</span>
+            {host && <span class="feature-row__host">{host}</span>}
+            {entry.description && <span class="feature-row__description">{entry.description}</span>}
           </a>
         );
 
         if (isListbox) return hit;
 
         return (
-          <div key={entry.id} role="listitem">
+          <div key={entry.id} class="ui-item" role="listitem">
             {hit}
           </div>
         );
@@ -129,41 +142,14 @@ function FeedDirectoryEscape({ catalogCount }: { catalogCount: number }) {
   );
 }
 
-function IncludedFeedsBlock({
-  featuredFeeds,
-  lean,
-}: {
-  featuredFeeds: readonly CatalogEntry[];
-  lean: boolean;
-}) {
-  if (lean) {
-    return (
-      <div class="layout-rail-reading layout-stack layout-stack--tight" role="status">
-        <p class="ui-eyebrow">{COPY.feedDirectory}</p>
-        <CatalogHitList entries={featuredFeeds} ariaLabel={COPY.feedDirectory} />
-      </div>
-    );
-  }
-
+function FeaturedFeeds({ featuredFeeds }: { featuredFeeds: readonly CatalogEntry[] }) {
   return (
-    <Notice
-      className="layout-rail-reading"
-      role="status"
-      ariaLabel={COPY.feedDirectory}
-      title={COPY.feedDirectory}
-    >
-      <p class="notice__intro">{COPY.feedDirectoryIntro}</p>
-      <CatalogHitList entries={featuredFeeds} ariaLabel={COPY.feedDirectory} />
-      <p class="notice__meta">
-        <a
-          href="https://html2rss.github.io/web-application/guides/use-the-feed-directory/"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {COPY.feedDirectoryLearnMore}
-        </a>
-      </p>
-    </Notice>
+    <section class="featured" aria-labelledby="featured-feeds-title">
+      <h2 id="featured-feeds-title" class="ui-eyebrow">
+        {COPY.featuredFeeds}
+      </h2>
+      <CatalogHitList entries={featuredFeeds} ariaLabel={COPY.featuredFeeds} />
+    </section>
   );
 }
 
@@ -177,6 +163,7 @@ function UrlEntrySection({
   featuredFeeds,
   inputRef,
   onInput,
+  onClear,
 }: UrlEntrySectionProperties) {
   const catalogHits = useMemo(() => findCatalogEntries(url, catalogEntries), [url, catalogEntries]);
   const [activeHitIndex, setActiveHitIndex] = useState<number | undefined>(undefined);
@@ -226,10 +213,9 @@ function UrlEntrySection({
   return (
     <>
       <DominantField
-        className="layout-rail-reading"
+        className="create-field"
         id="url"
         label={COPY.urlLabel}
-        type="text"
         value={url}
         placeholder={COPY.urlPlaceholder}
         inputMode="url"
@@ -237,8 +223,9 @@ function UrlEntrySection({
         spellcheck={false}
         autoFocus
         inputRef={inputRef}
-        actionLabel={isCreating ? COPY.creating : COPY.createFeed}
-        actionText={isCreating ? '...' : '>'}
+        submitLabel={isCreating ? COPY.creating : COPY.createFeed}
+        clearLabel={COPY.clearUrl}
+        isBusy={isCreating}
         disabled={disabled}
         error={error}
         aria-controls={hasHits ? CATALOG_FIND_LISTBOX_ID : undefined}
@@ -246,10 +233,14 @@ function UrlEntrySection({
         aria-activedescendant={activeHitIndex === undefined ? undefined : catalogHitOptionId(activeHitIndex)}
         onKeyDown={handleUrlKeyDown}
         onInput={(event) => onInput(event.currentTarget.value)}
+        onClear={() => {
+          onClear();
+          inputRef.current?.focus();
+        }}
       />
 
       {hasHits && (
-        <div class="layout-rail-reading" role="status">
+        <div role="status" class="create-hits">
           <p class="field-help">{COPY.catalogFindHint}</p>
           <CatalogHitList
             entries={catalogHits}
@@ -262,7 +253,7 @@ function UrlEntrySection({
 
       {!feedCreationEnabled && <p class="field-help field-help--alert">{COPY.creationDisabled}</p>}
 
-      {shouldShowStarters && <IncludedFeedsBlock featuredFeeds={featuredFeeds} lean={feedCreationEnabled} />}
+      {shouldShowStarters && <FeaturedFeeds featuredFeeds={featuredFeeds} />}
     </>
   );
 }
@@ -298,7 +289,7 @@ function TokenGateSection({
         </h2>
         <p class="ui-eyebrow">{COPY.tokenHint}</p>
       </div>
-      <label class="field-block field-block--stretch field-block--compact" htmlFor="access-token">
+      <label class="field-block" htmlFor="access-token">
         <input
           id="access-token"
           name="access-token"
@@ -348,6 +339,7 @@ function TokenGateSection({
 }
 
 interface ActionFeedbackProperties {
+  pageUrl: string;
   failureMessage: string;
   isCreating: boolean;
   isShowRetryButton: boolean;
@@ -355,7 +347,16 @@ interface ActionFeedbackProperties {
   onCustomize?: () => void;
 }
 
+function pageHost(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}
+
 function ActionFeedback({
+  pageUrl,
   failureMessage,
   isCreating,
   isShowRetryButton,
@@ -366,7 +367,6 @@ function ActionFeedback({
     <>
       {failureMessage && (
         <Notice
-          className="layout-rail-reading"
           tone="error"
           title={isShowRetryButton ? COPY.createFailedRetryTitle : COPY.createFailedTitle}
           actions={
@@ -390,7 +390,14 @@ function ActionFeedback({
         </Notice>
       )}
 
-      {isCreating && <Notice className="layout-rail-reading" state="loading" title={COPY.creating} />}
+      {isCreating && (
+        <Notice state="loading" title={COPY.creating}>
+          <p>
+            {COPY.creatingReading} <span class="notice__host">{pageHost(pageUrl)}</span>.{' '}
+            {COPY.creatingDetail}
+          </p>
+        </Notice>
+      )}
     </>
   );
 }
@@ -482,12 +489,13 @@ export function CreateFeedPanel({
 
   return (
     <form
-      class="form-shell form-shell--minimal"
+      class="create-view layout-grid"
       onSubmit={onFeedSubmit}
       data-state={viewModel.kind}
       data-error-kind={errorKind}
     >
-      <div class="field-stack" inert={isTokenPrompt || undefined}>
+      <div class="create-view__column layout-center" inert={isTokenPrompt || undefined}>
+        <h1 class="create-view__title">{COPY.landingTitle}</h1>
         <UrlEntrySection
           url={feedFormData.url}
           disabled={submitDisabled}
@@ -498,8 +506,10 @@ export function CreateFeedPanel({
           featuredFeeds={featuredFeeds}
           inputRef={urlInputReference}
           onInput={(value) => onFeedFieldChange('url', value)}
+          onClear={() => onFeedFieldChange('url', '')}
         />
         <ActionFeedback
+          pageUrl={feedFormData.url}
           failureMessage={failureMessage}
           isCreating={isCreatingFeed}
           isShowRetryButton={isShowRetryButton}
@@ -579,7 +589,7 @@ export function ProjectLinks({ openapiUrl }: { openapiUrl?: string }) {
 
   return (
     <footer class="app-footer">
-      <nav class="app-footer__links" aria-label={COPY.projectLinks}>
+      <nav class="app-footer__links layout-page" aria-label={COPY.projectLinks}>
         <a
           href="https://hub.docker.com/r/html2rss/web"
           target="_blank"

@@ -218,6 +218,29 @@ export function NativeSelectField({ id, label, value, options, onChange }: Nativ
   );
 }
 
+/**
+Two or three exclusive choices as one segmented control; native radios keep the keyboard and roles.
+*/
+export function SegmentedField({ id, label, value, options, onChange }: NativeSelectProperties) {
+  return (
+    <div class="segmented" role="radiogroup" aria-label={label}>
+      {options.map((option) => (
+        <label key={option.value} class="segmented__option">
+          <input
+            type="radio"
+            class="segmented__input"
+            name={id}
+            value={option.value}
+            checked={option.value === value}
+            onChange={() => onChange(option.value)}
+          />
+          <span class="segmented__label">{option.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 interface CheckFieldProperties {
   id?: string;
   label: string;

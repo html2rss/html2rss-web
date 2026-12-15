@@ -1,5 +1,6 @@
 import type { ComponentChildren, JSX, Ref } from 'preact';
 import { COPY } from '../journey/copy';
+import { AlertIcon, CloseIcon, SpinnerIcon } from './icons';
 
 interface NoticeProperties {
   title?: string;
@@ -44,32 +45,36 @@ export function Notice({
 
   return (
     <div
-      class={`ui-card ui-card--notice ui-card--padded notice ${className}`}
+      class={`ui-card ui-card--padded notice ${className}`}
       data-tone={tone}
       data-state={state}
       role={assignedRole}
       aria-label={ariaLabel}
       aria-live={ariaLive}
     >
-      {isLoading && <div class="notice__spinner" aria-hidden="true" />}
-      {hasHeader && (
-        <div class="notice__header">
-          {title ? <div class="notice__title">{title}</div> : <span class="notice__title-spacer" />}
-          {onDismiss && (
-            <button
-              ref={dismissRef}
-              type="button"
-              class="notice__dismiss"
-              aria-label={COPY.close}
-              onClick={onDismiss}
-            >
-              <span aria-hidden="true">×</span>
-            </button>
-          )}
-        </div>
+      {(isLoading || isError) && (
+        <span class="notice__icon">{isLoading ? <SpinnerIcon /> : <AlertIcon />}</span>
       )}
-      <div class="notice__content">{children}</div>
-      {actions && <div class="notice__actions">{actions}</div>}
+      <div class="notice__body">
+        {hasHeader && (
+          <div class="notice__header">
+            {title ? <div class="notice__title">{title}</div> : <span class="notice__title-spacer" />}
+            {onDismiss && (
+              <button
+                ref={dismissRef}
+                type="button"
+                class="notice__dismiss"
+                aria-label={COPY.close}
+                onClick={onDismiss}
+              >
+                <CloseIcon />
+              </button>
+            )}
+          </div>
+        )}
+        {children && <div class="notice__content">{children}</div>}
+        {actions && <div class="notice__actions">{actions}</div>}
+      </div>
     </div>
   );
 }
