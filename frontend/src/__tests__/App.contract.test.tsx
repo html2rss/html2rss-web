@@ -106,7 +106,7 @@ describe('App contract', () => {
     await waitFor(() => {
       expect(screen.getByText(COPY.feedReady)).toBeInTheDocument();
       expect(screen.getByText('Example Feed')).toBeInTheDocument();
-      expect(document.querySelector('.feed-workspace')).toBeInTheDocument();
+      expect(document.querySelector('.workbench')).toBeInTheDocument();
       expect(screen.getByLabelText(COPY.feedUrl)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: COPY.createAnother })).toBeInTheDocument();

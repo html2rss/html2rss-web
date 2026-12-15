@@ -52,7 +52,7 @@ async function expectCreateRemountedWithoutErrorChrome() {
     expect(screen.queryByText(COPY.createFailedTitle)).not.toBeInTheDocument();
     expect(screen.queryByText(COPY.createFailedRetryTitle)).not.toBeInTheDocument();
   });
-  expect(document.querySelector('.form-shell')).toHaveAttribute('data-state', 'create');
+  expect(document.querySelector('.create-view')).toHaveAttribute('data-state', 'create');
   await waitFor(() => {
     expect(document.activeElement).toBe(screen.getByLabelText(COPY.urlLabel));
   });
@@ -188,7 +188,7 @@ describe('App', () => {
     expect(screen.getByLabelText(COPY.utilities)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.bookmarkletTitle })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.iosShortcutTitle })).toBeInTheDocument();
-    expect(document.querySelector('.form-shell')).toHaveAttribute('data-state', 'create');
+    expect(document.querySelector('.create-view')).toHaveAttribute('data-state', 'create');
   });
 
   it('keeps the URL field permissive enough for hostname-only input', () => {
@@ -328,7 +328,7 @@ describe('App', () => {
     });
     expect(location.hash).not.toContain('url=');
     expect(screen.getByLabelText(COPY.urlLabel)).toBeInTheDocument();
-    expect(document.querySelector('.form-shell')).toHaveAttribute('data-state', 'create');
+    expect(document.querySelector('.create-view')).toHaveAttribute('data-state', 'create');
     expect(screen.queryByRole('heading', { name: 'Saved result unavailable' })).not.toBeInTheDocument();
     expect(screen.queryByText(COPY.createFailedTitle)).not.toBeInTheDocument();
   });
@@ -377,7 +377,7 @@ describe('App', () => {
 
     expect(screen.getByRole('heading', { name: COPY.tokenTitle })).toBeInTheDocument();
     expect(location.hash).toMatch(/^#\/token/);
-    expect(document.querySelector('.form-shell')).toHaveAttribute('data-state', 'token_prompt');
+    expect(document.querySelector('.create-view')).toHaveAttribute('data-state', 'token_prompt');
     expect(document.querySelector('dialog')).toHaveAttribute('open');
     expect(screen.getByLabelText(COPY.urlLabel)).toBeInTheDocument();
     expect(screen.getByLabelText(COPY.urlLabel).closest('[inert]')).not.toBeNull();
@@ -422,12 +422,12 @@ describe('App', () => {
         '/fao.org/newsroom.rss'
       );
     });
-    const starters = screen.getByRole('status');
-    expect(starters.querySelector('.ui-eyebrow')?.textContent).toBe(COPY.feedDirectory);
-    expect(screen.queryByText(COPY.feedDirectoryIntro)).not.toBeInTheDocument();
-    expect(screen.queryByText(COPY.feedDirectoryLearnMore)).not.toBeInTheDocument();
+    const starters = screen.getByRole('region', { name: COPY.featuredFeeds });
+    expect(starters.querySelector('.ui-eyebrow')?.textContent).toBe(COPY.featuredFeeds);
+    expect(starters).toHaveTextContent('fao.org');
+    expect(screen.getByRole('heading', { level: 1, name: COPY.landingTitle })).toBeInTheDocument();
     expect(document.querySelector('.notice')).toBeNull();
-    expect(screen.getByRole('list', { name: COPY.feedDirectory })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: COPY.featuredFeeds })).toBeInTheDocument();
     const directoryLink = screen.getByRole('link', { name: COPY.browseFeedDirectory(1) });
     expect(directoryLink).toHaveAttribute(
       'href',
@@ -462,7 +462,7 @@ describe('App', () => {
     });
 
     expect(screen.queryByRole('link', { name: 'FAO Newsroom' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: COPY.feedDirectory })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: COPY.featuredFeeds })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.browseFeedDirectory(1) })).toHaveAttribute(
       'href',
       'https://html2rss.github.io/feed-directory/#!url=http%3A%2F%2Flocalhost%3A3000%2F'
@@ -507,7 +507,7 @@ describe('App', () => {
       expect(screen.getByRole('option', { name: 'Anthropic — News' })).toBeInTheDocument();
     });
     expect(screen.queryByRole('link', { name: 'FAO Newsroom' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: COPY.feedDirectory })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: COPY.featuredFeeds })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.browseFeedDirectory(2) })).toBeInTheDocument();
   });
 
@@ -536,19 +536,14 @@ describe('App', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(document.querySelector('.notice__title')?.textContent).toBe(COPY.feedDirectory);
+      expect(screen.getByRole('region', { name: COPY.featuredFeeds })).toBeInTheDocument();
     });
     expect(screen.getByRole('link', { name: 'FAO Newsroom' })).toHaveAttribute(
       'href',
       '/fao.org/newsroom.rss'
     );
     expect(screen.getByText(COPY.creationDisabled)).toBeInTheDocument();
-    expect(screen.getByText(COPY.feedDirectoryIntro)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: COPY.feedDirectoryLearnMore })).toHaveAttribute(
-      'href',
-      'https://html2rss.github.io/web-application/guides/use-the-feed-directory/'
-    );
-    expect(document.querySelector('.notice')).not.toBeNull();
+    expect(document.querySelector('.notice')).toBeNull();
   });
 
   it('suggests included feeds when the URL matches the catalog', async () => {
@@ -622,7 +617,7 @@ describe('App', () => {
       );
     });
 
-    expect(screen.getByRole('option', { name: 'BBC — Mundo' })).toHaveClass('catalog-hit');
+    expect(screen.getByRole('option', { name: 'BBC — Mundo' })).toHaveClass('feature-row');
     expect(screen.getByRole('option', { name: 'BBC — Mundo' })).not.toHaveClass('ui-card');
     expect(screen.getByRole('listbox', { name: COPY.catalogFindHitsLabel })).toBeInTheDocument();
   });
@@ -742,7 +737,7 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(document.querySelector('.feed-workspace')).toBeInTheDocument();
+    expect(document.querySelector('.workbench')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: COPY.createAnother })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.openFeed })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.bookmarkletTitle })).toBeInTheDocument();
@@ -776,7 +771,7 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(document.querySelector('.form-shell')).toHaveAttribute('data-state', 'error');
+    expect(document.querySelector('.create-view')).toHaveAttribute('data-state', 'error');
     expect(screen.getByText(COPY.createFailedRetryTitle)).toBeInTheDocument();
     expect(screen.getByText('Access denied')).toBeInTheDocument();
   });
@@ -820,7 +815,7 @@ describe('App', () => {
     expect(screen.getByText(COPY.instanceUnavailable)).toBeInTheDocument();
     expect(screen.queryByText(COPY.accessTokenUnavailable)).not.toBeInTheDocument();
     expect(screen.queryByText(COPY.createFailedTitle)).not.toBeInTheDocument();
-    expect(document.querySelector('.form-shell')).toHaveAttribute('data-state', 'create');
+    expect(document.querySelector('.create-view')).toHaveAttribute('data-state', 'create');
   });
 
   it('shows access token load failure with a token title, not metadata heading', () => {
@@ -855,6 +850,87 @@ describe('App', () => {
 
     expect(screen.getByText(COPY.creating)).toBeInTheDocument();
     expect(screen.queryByText(COPY.previewChecking)).not.toBeInTheDocument();
+  });
+
+  it('keeps the one h1 through creating and error, and replaces it on the result', async () => {
+    const landingTitle = () => screen.queryByRole('heading', { level: 1, name: COPY.landingTitle });
+    const hook = (state: object) =>
+      mockUseFeedCreation.mockReturnValue({
+        isCreating: false,
+        result: undefined,
+        error: undefined,
+        createFeed: mockCreateFeed,
+        clearError: mockClearCreationError,
+        clearResult: mockClearResult,
+        ...state,
+      });
+
+    const landing = render(<App />);
+    expect(landingTitle()).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    landing.unmount();
+
+    hook({ isCreating: true });
+    const creating = render(<App />);
+    expect(landingTitle()).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(COPY.creating);
+    creating.unmount();
+
+    hook({ error: { ...creationFailure } });
+    const failed = render(<App />);
+    expect(landingTitle()).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    failed.unmount();
+
+    server.use(http.get('/api/v1/feeds/example-token.json', () => new HttpResponse('', { status: 422 })));
+    history.replaceState({}, '', 'http://localhost:3000/#/result/example-token');
+    hook({
+      result: {
+        id: 'feed-123',
+        name: 'Example Feed',
+        url: 'https://example.com/articles',
+        feed_token: 'example-token',
+        public_url: '/api/v1/feeds/example-token',
+        json_public_url: '/api/v1/feeds/example-token.json',
+      },
+    });
+    render(<App />);
+    expect(landingTitle()).not.toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: 'Example Feed' })).toBeInTheDocument();
+    expect(await screen.findByText(COPY.previewUnavailable)).toBeInTheDocument();
+  });
+
+  it('shows Clear URL only while the field has text and nothing is creating, and clearing refocuses the field', async () => {
+    const { unmount } = render(<App />);
+    const input = screen.getByLabelText(COPY.urlLabel);
+    expect(screen.queryByRole('button', { name: COPY.clearUrl })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /paste/i })).not.toBeInTheDocument();
+
+    fireEvent.input(input, { target: { value: 'example.com/articles' } });
+    fireEvent.click(screen.getByRole('button', { name: COPY.clearUrl }));
+
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
+    expect(screen.queryByRole('button', { name: COPY.clearUrl })).not.toBeInTheDocument();
+
+    fireEvent.input(input, { target: { value: 'example.com/articles' } });
+    expect(screen.getByRole('button', { name: COPY.clearUrl })).toBeInTheDocument();
+    unmount();
+
+    // The draft survives the remount, but while a create runs the field is locked and Clear steps aside.
+    mockUseFeedCreation.mockReturnValue({
+      isCreating: true,
+      result: undefined,
+      error: undefined,
+      createFeed: mockCreateFeed,
+      clearError: mockClearCreationError,
+      clearResult: mockClearResult,
+    });
+    render(<App />);
+    expect(screen.getByLabelText(COPY.urlLabel)).toHaveValue('example.com/articles');
+    expect(screen.queryByRole('button', { name: COPY.clearUrl })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.creating })).toBeDisabled();
   });
 
   it('keeps the token dialog open while creating', () => {

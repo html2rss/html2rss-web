@@ -294,14 +294,17 @@ export function CustomizeWorkspace({
 
   // Opening from the result moves focus into the controls; Discard returns it to the entry row. Update and a
   // first save land on the new feed, where Copy takes focus.
+  const wasDiscarded = useRef(false);
   useEffect(() => {
     const wasOpen = wasCustomizing.current;
     wasCustomizing.current = isCustomizing;
     if (isCustomizing === wasOpen) return;
-    const focusHandle = requestAnimationFrame(() => {
-      const target = isCustomizing ? CONTROL_IDS.hide : CUSTOMIZE_TOGGLE_ID;
-      document.querySelector<HTMLElement>(`#${target}`)?.focus();
-    });
+    const target = isCustomizing ? CONTROL_IDS.hide : wasDiscarded.current && CUSTOMIZE_TOGGLE_ID;
+    wasDiscarded.current = false;
+    if (!target) return;
+    const focusHandle = requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`#${target}`)?.focus()
+    );
     return () => cancelAnimationFrame(focusHandle);
   }, [isCustomizing]);
 
@@ -311,6 +314,7 @@ export function CustomizeWorkspace({
   };
 
   const discard = () => {
+    wasDiscarded.current = true;
     withViewTransition(() => {
       setDraft(savedDraft);
       setOpenFor(undefined);
