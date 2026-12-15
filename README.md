@@ -39,7 +39,7 @@ For permanent or public hosting, use the production setup:
 ```bash
 curl -O https://raw.githubusercontent.com/html2rss/html2rss-web/main/docker-compose.yml
 curl -O https://raw.githubusercontent.com/html2rss/html2rss-web/main/.env.example
-cp .env.example .env   # set HTML2RSS_SECRET_KEY and HTML2RSS_ACCESS_TOKEN (openssl rand -hex 32)
+cp .env.example .env   # set HTML2RSS_SECRET_KEY, HTML2RSS_ACCESS_TOKEN and HEALTH_CHECK_TOKEN (openssl rand -hex 32)
 docker compose up -d
 ```
 

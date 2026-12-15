@@ -209,7 +209,7 @@ Rules:
 - Invalid managed integer flag values must fail fast at boot.
 - Unknown managed feature-style env keys must fail fast at boot.
 - `BUILD_TAG` and `GIT_SHA` are required in production so startup logs can identify the deployed build.
-- `HEALTH_CHECK_TOKEN` is the credential for private `/api/v1/health`. A blank value and `CHANGE_ME_HEALTH_CHECK_TOKEN` are rejected.
+- `HEALTH_CHECK_TOKEN` is the credential for private `/api/v1/health`. Required in production (the production `docker-compose.yml` refuses to start without it): a blank value, `CHANGE_ME_HEALTH_CHECK_TOKEN`, or fewer than 16 characters fails boot.
 - In production with auto source enabled, boot fails when any configured account token is a placeholder (`CHANGE_ME…`); set a real token or remove the account.
 - `HTML2RSS_FEEDS_DIR` is the local feeds directory (`<dir>/configs/**/*.yml`, written by `html2rss-web registry add`). `app/web/config/local_feeds.rb` is its only reader and re-reads on change. See [Creating Custom Feeds](https://html2rss.github.io/creating-custom-feeds/).
 - Add or change flags in code, tests, and this table together.

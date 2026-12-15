@@ -2,7 +2,7 @@
 #
 # Quickstart:
 #   1. cp .env.example .env
-#   2. openssl rand -hex 32  # Run twice to generate secrets for HTML2RSS_SECRET_KEY and HTML2RSS_ACCESS_TOKEN
+#   2. openssl rand -hex 32  # Run three times to generate HTML2RSS_SECRET_KEY, HTML2RSS_ACCESS_TOKEN and HEALTH_CHECK_TOKEN
 #   3. docker compose up -d
 #   4. Open http://localhost:4000/ (or your LAN IP: http://<LAN_IP>:4000/)
 
@@ -23,7 +23,7 @@ services:
       HTML2RSS_SECRET_KEY: ${HTML2RSS_SECRET_KEY:?set HTML2RSS_SECRET_KEY in .env (generate with `openssl rand -hex 32`)}
       HTML2RSS_ACCESS_TOKEN: ${HTML2RSS_ACCESS_TOKEN:?set HTML2RSS_ACCESS_TOKEN in .env (generate with `openssl rand -hex 32`)}
       AUTO_SOURCE_ENABLED: ${AUTO_SOURCE_ENABLED:-true}
-      HEALTH_CHECK_TOKEN: ${HEALTH_CHECK_TOKEN:-}
+      HEALTH_CHECK_TOKEN: ${HEALTH_CHECK_TOKEN:?set HEALTH_CHECK_TOKEN in .env (at least 16 characters; generate with `openssl rand -hex 32`)}
       # Web Sentry (Project A): unexpected exceptions only
       SENTRY_DSN: ${SENTRY_DSN:-}
       HTML2RSS_TOTAL_TIMEOUT_SECONDS: 50
