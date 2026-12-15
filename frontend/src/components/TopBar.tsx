@@ -60,12 +60,7 @@ export function TopBar({ onNavigateHome, routeKey, children }: TopBarProperties)
             onNavigateHome();
           }}
         >
-          <span class="brand-lockup__mark" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </span>
-          <strong class="brand-lockup__wordmark">html2rss</strong>
+          <img class="brand-lockup__logo" src="/brand/wordmark-on-dark.svg" alt="" width="162" height="32" />
         </a>
 
         <nav
