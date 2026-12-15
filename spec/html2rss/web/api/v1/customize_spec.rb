@@ -308,7 +308,8 @@ RSpec.describe 'api/v1 customize', openapi: { example_mode: :none }, type: :requ
     it 'returns ranked buckets, empty when the gem found none', :aggregate_failures do
       customize_post('suggestions', { url: page_url, items_selector: ' article ' })
 
-      expect(Html2rss).to have_received(:capture).with(page_url, strategy: :auto, items_selector: 'article')
+      expect(Html2rss).to have_received(:capture).with(page_url, strategy: :auto, items_selector: 'article',
+                                                                 request: { botasaurus: { caller: 'create' } })
       expect(data).to eq(
         'candidates' => {
           'items' => [{ 'selector' => 'article', 'enhance' => true, 'sample' => 'Hello' }],
@@ -322,7 +323,8 @@ RSpec.describe 'api/v1 customize', openapi: { example_mode: :none }, type: :requ
     it 'passes no hint when blank', openapi: false do
       customize_post('suggestions', { url: page_url })
 
-      expect(Html2rss).to have_received(:capture).with(page_url, strategy: :auto, items_selector: nil)
+      expect(Html2rss).to have_received(:capture).with(page_url, strategy: :auto, items_selector: nil,
+                                                                 request: { botasaurus: { caller: 'create' } })
     end
 
     it 'rejects an over-long hint', openapi: false do

@@ -24,7 +24,8 @@ module Html2rss
                 body = JsonBody.object(request)
                 url = PageUrl.required(body['url'], account)
                 captured = PageCache.within do
-                  Html2rss.capture(url, strategy: :auto, items_selector: hint(body['items_selector']))
+                  Html2rss.capture(url, strategy: :auto, items_selector: hint(body['items_selector']),
+                                        **Feeds::GeneratorInput.with_caller({}, 'create'))
                 end
 
                 Response.success(response: request.response, data: fields(captured))
