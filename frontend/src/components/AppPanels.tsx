@@ -49,7 +49,6 @@ interface UrlEntrySectionProperties {
   disabled: boolean;
   error: string;
   isCreating: boolean;
-  showValueLine: boolean;
   feedCreationEnabled: boolean;
   catalogEntries: CatalogEntry[];
   featuredFeeds: CatalogEntry[];
@@ -68,14 +67,6 @@ interface CatalogHitListProperties {
   ariaLabel: string;
   listboxId?: string;
   activeIndex?: number;
-}
-
-function sourceDomain(channelUrl: string): string {
-  try {
-    return new URL(channelUrl).hostname.replace(/^www\./, '');
-  } catch {
-    return '';
-  }
 }
 
 function CatalogHitList({ entries, ariaLabel, listboxId, activeIndex }: CatalogHitListProperties) {
@@ -106,7 +97,6 @@ function CatalogHitList({ entries, ariaLabel, listboxId, activeIndex }: CatalogH
             {entry.description ? (
               <span class="catalog-hit__excerpt ui-item__excerpt">{entry.description}</span>
             ) : undefined}
-            <span class="catalog-hit__source">{sourceDomain(entry.channelUrl)}</span>
           </a>
         );
 
@@ -148,9 +138,9 @@ function IncludedFeedsBlock({
 }) {
   if (lean) {
     return (
-      <div class="featured-feeds layout-rail-reading layout-stack layout-stack--tight" role="status">
-        <p class="ui-eyebrow">{COPY.featuredFeeds}</p>
-        <CatalogHitList entries={featuredFeeds} ariaLabel={COPY.featuredFeeds} />
+      <div class="layout-rail-reading layout-stack layout-stack--tight" role="status">
+        <p class="ui-eyebrow">{COPY.feedDirectory}</p>
+        <CatalogHitList entries={featuredFeeds} ariaLabel={COPY.feedDirectory} />
       </div>
     );
   }
@@ -182,7 +172,6 @@ function UrlEntrySection({
   disabled,
   error,
   isCreating,
-  showValueLine,
   feedCreationEnabled,
   catalogEntries,
   featuredFeeds,
@@ -236,7 +225,6 @@ function UrlEntrySection({
 
   return (
     <>
-      {showValueLine && <p class="landing-value-line layout-rail-reading">{COPY.valueLine}</p>}
       <DominantField
         className="layout-rail-reading"
         id="url"
@@ -251,12 +239,6 @@ function UrlEntrySection({
         inputRef={inputRef}
         actionLabel={isCreating ? COPY.creating : COPY.createFeed}
         actionText={isCreating ? '...' : '>'}
-        actionVariant="primary"
-        clearLabel={COPY.clearUrl}
-        onClear={() => {
-          onInput('');
-          inputRef.current?.focus();
-        }}
         disabled={disabled}
         error={error}
         aria-controls={hasHits ? CATALOG_FIND_LISTBOX_ID : undefined}
@@ -511,7 +493,6 @@ export function CreateFeedPanel({
           disabled={submitDisabled}
           error={feedFieldErrors.url}
           isCreating={isCreatingFeed}
-          showValueLine={viewModel.kind === 'create'}
           feedCreationEnabled={feedCreationEnabled}
           catalogEntries={catalogEntries}
           featuredFeeds={featuredFeeds}
