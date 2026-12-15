@@ -16,6 +16,7 @@ import {
   isUsingSelectors,
   withField,
   withItems,
+  withPatch,
   type CustomizeDraft,
 } from '../customize/customizeDraft';
 import type { CustomizePreview } from '../customize/customizeService';
@@ -37,6 +38,23 @@ describe('customizeDraft', () => {
     expect(isUsingSelectors(closed)).toBe(false);
     expect(isUsingSelectors(blank)).toBe(false);
     expect(isUsingSelectors(picked())).toBe(true);
+  });
+
+  it("deep-merges a core suggestion's patch into the draft, and refuses keys it has no control for", () => {
+    const patched = withPatch(picked(), { selectors: { items: { enhance: false } } });
+    expect(patched).toEqual(picked({ enhance: false }));
+    expect(optionsFromDraft(patched ?? picked()).selectors?.items.enhance).toBe(false);
+    expect(withPatch(picked(), { selectors: { items: { enhance: false, selector: 'li' } } })).toBeUndefined();
+    expect(withPatch(picked(), { selectors: { items: { enhance: 'no' } } })).toBeUndefined();
+    expect(withPatch(picked(), { channel: { ttl: 5 } })).toBeUndefined();
+  });
+
+  it('offers no Apply for a patch that changes nothing', () => {
+    expect(withPatch(picked(), {})).toBeUndefined();
+    expect(withPatch(picked(), { selectors: {} })).toBeUndefined();
+    expect(
+      withPatch(picked({ enhance: false }), { selectors: { items: { enhance: false } } })
+    ).toBeUndefined();
   });
 
   it('maps every toggle to the wire options', () => {
@@ -96,7 +114,7 @@ describe('customizeDraft', () => {
 });
 
 function preview(patch: Partial<CustomizePreview> = {}): CustomizePreview {
-  return { itemCount: 4, items: [], warnings: [], lowWordCount: 0, ...patch };
+  return { itemCount: 4, items: [], warnings: [], lowWordCount: 0, suggestions: {}, ...patch };
 }
 
 describe('customizeModel', () => {
@@ -121,6 +139,16 @@ describe('customizeModel', () => {
     expect(describeWarning('items_without_url')).toEqual({ text: COPY.customizeWarnNoUrl, control: 'link' });
     expect(describeWarning('low_word_count').control).toBe('hide');
     expect(describeWarning('something_new').text).toBe(COPY.customizeWarnUnknown);
+  });
+
+  it('words the fix for each enhance warning in product terms, and none for other codes', () => {
+    expect(describeWarning('enhance_no_op').fixText).toBe(COPY.customizeFixEnhanceNoOp);
+    expect(describeWarning('enhance_category_only_description').fixText).toBe(COPY.customizeFixEnhanceThin);
+    expect(describeWarning('enhance_image_only_description').fixText).toBe(COPY.customizeFixEnhanceThin);
+    expect(describeWarning('something_new').fixText).toBeUndefined();
+    for (const text of [COPY.customizeFixEnhanceNoOp, COPY.customizeFixEnhanceThin]) {
+      expect(text).not.toMatch(/enhance|config|guid/i);
+    }
   });
 
   it('treats link-less items and mostly label-like titles as severe', () => {

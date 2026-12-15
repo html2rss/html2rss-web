@@ -175,3 +175,32 @@ export function issueField(path: readonly string[]): 'items' | CustomizeFieldId 
   const head = path[path.indexOf('selectors') + 1];
   return head === 'items' ? 'items' : CUSTOMIZE_FIELDS.find((field) => FIELD_WIRE[field].key === head);
 }
+
+/**
+Signed option keys a core suggestion may patch, by dotted path, each with the draft change it maps to.
+*/
+const PATCH_KEYS: Readonly<
+  Record<string, (draft: CustomizeDraft, value: unknown) => CustomizeDraft | undefined>
+> = {
+  'selectors.items.enhance': (draft, value) =>
+    typeof value === 'boolean' ? { ...draft, enhance: value } : undefined,
+};
+
+function patchLeaves(value: unknown, path: readonly string[] = []): [string, unknown][] {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.entries(value).flatMap(([key, child]) => patchLeaves(child, [...path, key]))
+    : [[path.join('.'), value]];
+}
+
+/**
+The draft with a core suggestion's config patch deep-merged in. Undefined when the patch sets a key the draft has
+no control for or changes nothing, so the suggestion offers no Apply.
+*/
+export function withPatch(
+  draft: CustomizeDraft,
+  patch: Readonly<Record<string, unknown>>
+): CustomizeDraft | undefined {
+  let next: CustomizeDraft | undefined = draft;
+  for (const [path, value] of patchLeaves(patch)) next &&= PATCH_KEYS[path]?.(next, value);
+  return next && JSON.stringify(next) !== JSON.stringify(draft) ? next : undefined;
+}

@@ -106,6 +106,20 @@ RSpec.describe 'api/v1 customize', openapi: { example_mode: :none }, type: :requ
                                                       'defer_reason' => 'native_feed')
     end
 
+    it "passes core's fix for an enhance warning through as suggestions", :aggregate_failures, openapi: false do
+      gains = { items_probed: 2, keys_added: {}, descriptions_added: 0, no_op: true }
+      report = Html2rss::Curation::Test::QualityReport.new(
+        warnings: [:enhance_no_op], metrics: { item_count: 2,
+                                               enhance_gains: gains }, native_feed: nil, defer_reason: nil
+      )
+      allow(Html2rss).to receive(:test).and_return(result.with(quality_report: report))
+      customize_post('preview', { url: page_url, selectors: { items: { selector: 'article', enhance: true } } })
+
+      fix = data.dig('quality_report', 'suggestions', 'enhance_no_op', 0)
+      expect(fix.fetch('patch')).to eq('selectors' => { 'items' => { 'enhance' => false } })
+      expect(fix.fetch('summary')).to start_with('Turn off enhance')
+    end
+
     it 'previews automatic extraction without selectors', :aggregate_failures, openapi: false do
       customize_post('preview', { url: page_url })
 

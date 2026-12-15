@@ -974,6 +974,11 @@
   flex: 1 1 12rem;
 }
 
+.customize-warning__summary {
+  flex-basis: 100%;
+  color: var(--text-muted);
+}
+
 .customize-warning--info {
   border: var(--border-default);
   background: var(--surface-elevated);

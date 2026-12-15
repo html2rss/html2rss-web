@@ -67,6 +67,15 @@ export interface CustomizePreview {
   URL of the site's own feed, when the page advertises one.
   */
   readonly nativeFeedUrl?: string;
+  /**
+  Core's fixes by warning code: a config patch that clears the warning and a sentence on what it changes.
+  */
+  readonly suggestions: Readonly<Record<string, readonly CustomizeSuggestion[]>>;
+}
+
+export interface CustomizeSuggestion {
+  readonly patch: Readonly<Record<string, unknown>>;
+  readonly summary: string;
 }
 
 /**
@@ -263,5 +272,6 @@ function parsePreview(data: PreviewData | undefined): CustomizePreview {
     enhanceGains: metrics.enhance_gains?.keys_added,
     excludedCount: metrics.excluded_items,
     nativeFeedUrl: report?.native_feed ?? undefined,
+    suggestions: report?.suggestions ?? {},
   };
 }

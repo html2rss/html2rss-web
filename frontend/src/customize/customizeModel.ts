@@ -5,13 +5,7 @@ import type {
   CustomizeIssue,
   CustomizePreview,
 } from './customizeService';
-import {
-  channelIssueField,
-  issueField,
-  type ChannelFieldId,
-  type CustomizeDraft,
-  type CustomizeFieldId,
-} from './customizeDraft';
+import { channelIssueField, issueField, type ChannelFieldId, type CustomizeFieldId } from './customizeDraft';
 
 export const FIELD_LABELS: Record<'items' | CustomizeFieldId, string> = {
   items: COPY.customizeItemsLabel,
@@ -44,10 +38,9 @@ interface WarningCopy {
   readonly text: string;
   readonly control?: CustomizeControl;
   /**
-  The one change that clears the warning, when its direction is unambiguous; otherwise the warning only shows
-  its control.
+  What Apply on core's suggested fix changes, in product words.
   */
-  readonly fix?: (draft: CustomizeDraft) => CustomizeDraft;
+  readonly fixText?: string;
   /**
   Information about the page rather than a problem with the feed.
   */
@@ -56,11 +49,8 @@ interface WarningCopy {
 
 /**
 UI copy per quality warning code; the API sends codes, this app owns the words. Unknown codes fall back to
-a generic sentence so a new server code never shows raw.
+a generic sentence so a new server code never shows raw. Fixes come from core, as preview suggestions.
 */
-// Core raises these only beside explicit item selectors, so turning enhance off is the fix.
-const enhanceOff = (draft: CustomizeDraft): CustomizeDraft => ({ ...draft, enhance: false });
-
 const WARNINGS: Readonly<Record<string, WarningCopy>> = {
   items_without_url: { text: COPY.customizeWarnNoUrl, control: 'link' },
   duplicate_urls: { text: COPY.customizeWarnDuplicateUrls, control: 'link' },
@@ -69,16 +59,20 @@ const WARNINGS: Readonly<Record<string, WarningCopy>> = {
   low_word_count: { text: COPY.customizeWarnLowWordCount, control: 'hide' },
   run_together_titles: { text: COPY.customizeWarnRunTogether, control: 'title' },
   list_descriptions: { text: COPY.customizeWarnListDescriptions, control: 'enhance' },
-  enhance_no_op: { text: COPY.customizeWarnEnhanceNoOp, control: 'enhance', fix: enhanceOff },
+  enhance_no_op: {
+    text: COPY.customizeWarnEnhanceNoOp,
+    control: 'enhance',
+    fixText: COPY.customizeFixEnhanceNoOp,
+  },
   enhance_category_only_description: {
     text: COPY.customizeWarnEnhanceThin,
     control: 'enhance',
-    fix: enhanceOff,
+    fixText: COPY.customizeFixEnhanceThin,
   },
   enhance_image_only_description: {
     text: COPY.customizeWarnEnhanceThin,
     control: 'enhance',
-    fix: enhanceOff,
+    fixText: COPY.customizeFixEnhanceThin,
   },
   native_feed_present: { text: COPY.customizeWarnNativeFeed, isInfo: true },
 };

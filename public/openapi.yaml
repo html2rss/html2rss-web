@@ -879,6 +879,25 @@ paths:
                               description: The page's own feed, when core found one.
                               format: uri
                               type: string
+                            suggestions:
+                              additionalProperties:
+                                items:
+                                  properties:
+                                    patch:
+                                      additionalProperties: true
+                                      description: Config fragment to deep-merge into
+                                        the options.
+                                      type: object
+                                    summary:
+                                      type: string
+                                  required:
+                                  - patch
+                                  - summary
+                                  type: object
+                                type: array
+                              description: Fixes by warning code, from core; absent
+                                when none applies.
+                              type: object
                             warnings:
                               items:
                                 type: string

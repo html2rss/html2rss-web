@@ -121,6 +121,7 @@ describe('customizeService', () => {
       failureKind: 'min_items',
       warnings: [],
       lowWordCount: 0,
+      suggestions: {},
     });
   });
 
@@ -148,6 +149,7 @@ describe('customizeService', () => {
       failureKind: undefined,
       warnings: [],
       lowWordCount: 0,
+      suggestions: {},
     });
   });
 
@@ -195,6 +197,9 @@ describe('customizeService', () => {
             quality_report: {
               warnings: ['low_word_count', 'native_feed_present'],
               native_feed: 'https://example.com/feed.xml',
+              suggestions: {
+                low_word_count: [{ patch: { selectors: { items: { enhance: false } } }, summary: 'Off' }],
+              },
               metrics: {
                 low_word_count: 3,
                 excluded_items: 2,
@@ -219,6 +224,9 @@ describe('customizeService', () => {
       enhanceGains: { description: 4, published_at: 2 },
       excludedCount: 2,
       nativeFeedUrl: 'https://example.com/feed.xml',
+      suggestions: {
+        low_word_count: [{ patch: { selectors: { items: { enhance: false } } }, summary: 'Off' }],
+      },
     });
   });
 
