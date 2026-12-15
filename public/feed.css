@@ -1,5 +1,7 @@
 .feed-page {
   min-height: 100vh;
+  align-content: start;
+  padding-block: var(--space-5) var(--space-6);
 }
 
 .feed-page__brand {

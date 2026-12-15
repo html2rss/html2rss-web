@@ -5,11 +5,12 @@
   --font-family-ui: "Manrope Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-family-display: var(--font-family-ui);
   --font-family-mono: "IBM Plex Mono", ui-monospace, consolas, "Liberation Mono", monospace;
-  --font-size-00: 0.8125rem;
-  --font-size-0: 0.9375rem;
+  --font-size-00: 0.75rem;
+  --font-size-0: 0.875rem;
   --font-size-1: 1rem;
-  --font-size-2: 1.125rem;
-  --font-size-display: clamp(1.5rem, 2.4vw, 1.875rem);
+  --font-size-2: 1.25rem;
+  --font-size-title: 1.75rem;
+  --font-size-display: 2.5rem;
   --line-height-tight: 1.1;
   --line-height-base: 1.5;
   --space-1: 0.25rem;
@@ -19,15 +20,17 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
+  --space-8: 2.5rem;
+  --space-9: 4rem;
+  --space-10: 6rem;
   --border-width: 1px;
   --radius-pill: 999px;
   --border-default: var(--border-width) solid var(--border-subtle);
   --radius-md: var(--space-3);
   --radius-lg: 1rem;
   --motion-nudge: 0.04rem;
-  --layout-field-max-width: 38rem;
   --control-height: 2.5rem;
-  --control-height-lg: 3rem;
+  --control-height-lg: 3.5rem;
   --control-padding-block: 0.375rem;
   --control-padding-inline: var(--space-3);
   --btn-padding-inline: var(--space-4);
@@ -72,10 +75,10 @@
   --danger: #fca5a5;
   --focus-ring: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
   --shadow-elevated: 0 24px 60px rgb(var(--color-rgb-black) / 32%);
-  --layout-page-max-width: 60rem;
-  --layout-rail-shell: 58rem;
-  --layout-rail-reading: 44rem;
-  --layout-rail-copy: 34rem;
+  --page-max-width: 70rem;
+  --page-gutter: var(--space-5);
+  --grid-gap: var(--space-5);
+  --measure-copy: 34rem;
   --section-gap-tight: var(--space-3);
   --section-gap: var(--space-4);
   --transition-fast: 140ms ease;
@@ -113,7 +116,7 @@ input,
 select,
 textarea {
   font-family: var(--font-family-ui);
-  font-size: var(--font-size-0);
+  font-size: var(--font-size-1);
   line-height: var(--line-height-base);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -173,25 +176,15 @@ textarea {
   margin: 0;
 }
 
-.layout-shell {
-  width: min(100%, var(--layout-rail-shell));
-  margin: 0 auto;
+.layout-page {
+  width: 100%;
+  max-width: calc(var(--page-max-width) + 2 * var(--page-gutter));
+  margin-inline: auto;
+  padding-inline: var(--page-gutter);
 }
 
-.layout-shell-padding {
-  padding:
-    clamp(0.85rem, 3vh, 2rem)
-    clamp(var(--space-3), 3vw, var(--space-4))
-    var(--layout-shell-padding-bottom, var(--space-5));
-}
-
-.layout-rail-reading {
-  width: min(100%, var(--layout-rail-reading));
-  margin: 0 auto;
-}
-
-.layout-rail-copy {
-  max-width: var(--layout-rail-copy);
+.layout-measure {
+  max-width: var(--measure-copy);
 }
 
 .layout-stack {
@@ -201,6 +194,24 @@ textarea {
 
 .layout-stack--tight {
   --stack-gap: var(--space-3);
+}
+
+/* One 12-column grid; content spans are opt-in (`layout-center` = columns 3-10, full width when stacked). */
+.layout-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--grid-gap);
+}
+
+.layout-center {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+@media (width >= 48rem) {
+  .layout-center {
+    grid-column: 3 / span 8;
+  }
 }
 
 .layout-section-divided {
@@ -232,11 +243,7 @@ textarea {
 }
 
 .ui-card--padded {
-  padding: clamp(var(--space-3), 4vw, var(--space-4));
-}
-
-.ui-card--roomy {
-  padding: clamp(var(--space-4), 5vw, var(--space-6));
+  padding: var(--space-5);
 }
 
 .ui-card--notice {
@@ -258,7 +265,7 @@ textarea {
   margin: 0;
   color: var(--text-strong);
   font-family: var(--font-family-display);
-  font-size: var(--font-size-display);
+  font-size: var(--font-size-title);
   line-height: var(--line-height-tight);
   letter-spacing: var(--letter-spacing-display);
 }
@@ -338,43 +345,48 @@ textarea {
   text-decoration: underline;
 }
 
-/* Compact preview rows (opt-in, app preview lists): one clamped title line, one muted source line.
-   The clamp sits on the link when there is one, so the heading never clips the link's focus ring. */
-.ui-item-list--compact .ui-item {
-  padding: var(--space-2) 0;
-}
-
-.ui-item-list--compact .ui-item__title {
-  font-size: var(--font-size-1);
-}
-
-.ui-item__clamp {
-  display: block;
+/* Card list (opt-in): one bordered card whose rows are separated by hairlines. A row pads itself so a link
+   row is one target. */
+.ui-item-list--card {
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow-wrap: normal;
+  border: var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-base);
 }
 
-.ui-item__source {
+.ui-item-list--card > * + * {
+  border-top: var(--border-default);
+}
+
+.ui-item-list--card .ui-item {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.ui-item__row {
   display: flex;
-  gap: var(--space-2);
-  min-width: 0;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--font-size-00);
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+}
+
+.ui-item-list--card .ui-item__title {
+  font-size: var(--font-size-1);
+  font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-base);
+  letter-spacing: normal;
 }
 
-.ui-item__source-url {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.ui-item-list--card .ui-item__excerpt {
+  color: var(--text-muted);
+  font-size: var(--font-size-0);
 }
 
-.ui-item__source time {
-  flex: none;
+.ui-item__stamp {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-00);
 }
 
 .ui-item__excerpt {
@@ -417,9 +429,8 @@ textarea {
 
 .input--lg {
   min-height: var(--control-input-lg-min-height, var(--control-height-lg));
-  padding-inline: var(--control-input-lg-padding-inline, var(--space-4) 4.5rem);
+  padding-inline: var(--control-input-lg-padding-inline, var(--space-5) 4.5rem);
   font-size: var(--control-input-lg-font-size, var(--font-size-1));
-  letter-spacing: var(--control-input-lg-letter-spacing, var(--letter-spacing-title));
 }
 
 .input:disabled {
@@ -472,6 +483,10 @@ textarea {
   background: var(--accent-strong);
 }
 
+.btn--block {
+  width: 100%;
+}
+
 .btn--ghost {
   border-color: var(--border-subtle);
   background: var(--surface-elevated);
@@ -489,11 +504,9 @@ textarea {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--eyebrow-color);
+  color: var(--text-soft);
   font-weight: var(--font-weight-semibold);
-  font-size: var(--font-size-00);
-  letter-spacing: var(--letter-spacing-meta);
-  text-transform: uppercase;
+  font-size: var(--font-size-0);
 }
 
 .btn--quiet:hover:not(:disabled),
@@ -521,6 +534,11 @@ textarea {
 }
 
 @media (width < 48rem) {
+  :root {
+    --font-size-display: 1.75rem;
+    --font-size-title: 1.5rem;
+  }
+
   .ui-actions {
     display: grid;
     grid-template-columns: 1fr;

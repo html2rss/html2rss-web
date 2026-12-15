@@ -14,14 +14,14 @@
         <script src="/feed-page.js"></script>
       </head>
       <body>
-        <main class="feed-page layout-shell layout-shell-padding layout-stack">
-          <div class="feed-page__brand">
+        <main class="feed-page layout-page layout-grid layout-stack">
+          <div class="feed-page__brand layout-center">
             <a href="/" class="brand-lockup" aria-label="html2rss">
               <img class="brand-lockup__logo" src="/brand/wordmark-on-dark.svg" alt="html2rss" width="162" height="32" />
             </a>
           </div>
 
-          <section class="feed-hero layout-rail-reading layout-stack">
+          <section class="feed-hero layout-center layout-stack">
             <p class="ui-eyebrow">RSS feed</p>
 
             <div class="ui-headline-row">
@@ -34,7 +34,7 @@
             </div>
 
             <xsl:if test="normalize-space(string(rss/channel/description)) != ''">
-              <p class="ui-lede layout-rail-copy">
+              <p class="ui-lede layout-measure">
                 <xsl:call-template name="truncate-text">
                   <xsl:with-param name="text">
                     <xsl:call-template name="clean-text">
@@ -76,7 +76,7 @@
           </section>
 
           <xsl:if test="rss/channel/title = 'Error' or contains(rss/channel/title, 'Content Extraction Issue') or rss/channel/item[1]/title = 'Content Extraction Failed' or rss/channel/item[1]/title = 'Preview unavailable for this source'">
-            <section class="feed-notice ui-card ui-card--notice ui-card--padded layout-rail-reading" aria-label="Feed status">
+            <section class="feed-notice ui-card ui-card--notice ui-card--padded layout-center" aria-label="Feed status">
               <p>
                 <xsl:call-template name="clean-text">
                   <xsl:with-param name="text" select="string(rss/channel/title)" />
@@ -90,7 +90,7 @@
             </section>
           </xsl:if>
 
-          <section class="feed-section layout-rail-reading layout-stack layout-section-divided" aria-label="Feed items">
+          <section class="feed-section layout-center layout-stack layout-section-divided" aria-label="Feed items">
             <p class="ui-eyebrow">
               <xsl:value-of select="count(rss/channel/item)" />
               <xsl:text> items</xsl:text>
@@ -115,7 +115,7 @@
           </section>
 
           <xsl:if test="normalize-space(string(rss/channel/link)) != '' or normalize-space(string(rss/channel/generator)) != ''">
-            <div class="feed-meta layout-rail-reading layout-stack layout-section-divided">
+            <div class="feed-meta layout-center layout-stack layout-section-divided">
               <xsl:if test="normalize-space(string(rss/channel/link)) != ''">
                 <div class="ui-meta-row">
                   <span class="ui-eyebrow">Source</span>
