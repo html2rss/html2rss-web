@@ -11,7 +11,7 @@ const FEED_TOKEN = 'token-gated-feed';
 function stubCreateApi(delayMs = 0) {
   const creates = { count: 0 };
   server.use(
-    // Like the server: Refine is published only to an authenticated caller.
+    // Like the server: Customize is published only to an authenticated caller.
     http.get('/api/v1', ({ request }) =>
       HttpResponse.json({
         success: true,
@@ -20,7 +20,7 @@ function stubCreateApi(delayMs = 0) {
           instance: {
             feed_creation: { enabled: true, access_token_required: true },
             catalog: { enabled: true, url: '/api/v1/configs' },
-            ...(request.headers.get('authorization') && { refine: { enabled: true } }),
+            ...(request.headers.get('authorization') && { customize: { enabled: true } }),
           },
         },
       })

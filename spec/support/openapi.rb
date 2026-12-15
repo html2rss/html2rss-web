@@ -154,11 +154,11 @@ if ENV['OPENAPI']
                           'expected' => {}, 'actual' => {} }, required: %w[path code message])
     selectors_ref = { 'type' => 'object', 'additionalProperties' => true,
                       'description' => 'Selectors document, validated against the html2rss config schema.' }
-    # Top-level refine options shared by feed creation and preview, see RefineOptionsDocument.
-    refine_option_properties = {
+    # Top-level customize options shared by feed creation and preview, see CustomizeOptionsDocument.
+    customize_option_properties = {
       'filters' => {
         'type' => 'object', 'additionalProperties' => false,
-        'description' => 'Optional refine item filters.',
+        'description' => 'Optional customize item filters.',
         'properties' => {
           'exclude' => {
             'type' => 'array',
@@ -172,7 +172,7 @@ if ENV['OPENAPI']
       },
       'auto_source' => {
         'type' => 'object', 'additionalProperties' => false,
-        'description' => 'Optional refine auto-source options; rejected together with selectors.',
+        'description' => 'Optional customize auto-source options; rejected together with selectors.',
         'properties' => {
           'cleanup' => { 'type' => 'object', 'additionalProperties' => false,
                          'properties' => { 'keep_sponsored' => { 'type' => 'boolean' } } }
@@ -180,13 +180,13 @@ if ENV['OPENAPI']
       },
       'channel' => {
         'type' => 'object', 'additionalProperties' => false,
-        'description' => 'Optional refine channel options; the channel URL stays bound to url.',
+        'description' => 'Optional customize channel options; the channel URL stays bound to url.',
         'properties' => { 'language' => nullable.call(string),
                           'time_zone' => nullable.call(string).merge('description' => 'IANA time zone.') }
       }
     }.freeze
     strategy_property = { 'type' => 'string',
-                          'description' => 'Optional Refine strategy GET /strategies lists; ignored with Refine off.' }
+                          'description' => 'Optional strategy GET /strategies lists; ignored with Customize off.' }
     preview_strategy = { 'type' => 'string',
                          'description' => 'Optional strategy GET /strategies lists; blank uses the gem default.' }
     sample_item = object.call({ 'title' => string, 'url' => nullable.call(string),
@@ -217,8 +217,8 @@ if ENV['OPENAPI']
                                    'defer_reason' => string.merge('description' => 'Why to prefer native_feed.') },
                                  required: %w[warnings metrics])
     candidate_buckets = %w[items title link published].to_h { |bucket| [bucket, list.call(selector_entry)] }
-    refine_contracts = {
-      '/refine/validate' => {
+    customize_contracts = {
+      '/feeds/validate' => {
         request: object.call({ 'url' => string, 'selectors' => selectors_ref }, required: %w[selectors]),
         data: object.call({
                             'report' => object.call({ 'success' => { 'type' => 'boolean' },
@@ -227,9 +227,9 @@ if ENV['OPENAPI']
                             'yaml' => nullable.call(string)
                           })
       },
-      '/refine/preview' => {
+      '/feeds/preview' => {
         request: object.call({ 'url' => string, 'selectors' => selectors_ref, 'strategy' => preview_strategy,
-                               **refine_option_properties }, required: %w[url]),
+                               **customize_option_properties }, required: %w[url]),
         data: object.call({
                             'item_count' => { 'type' => 'integer',
                                               'description' => 'Full number of extracted items.' },
@@ -244,7 +244,7 @@ if ENV['OPENAPI']
                             'dom_outline' => dom_outline
                           })
       },
-      '/refine/suggest_selectors' => {
+      '/feeds/suggestions' => {
         request: object.call({ 'url' => string, 'items_selector' => string }, required: %w[url]),
         data: object.call({
                             'candidates' => object.call(candidate_buckets),
@@ -266,7 +266,9 @@ if ENV['OPENAPI']
     normalized_paths = {}
     path_map.each do |raw_path, operation|
       original_path = raw_path.to_s
-      normalized = if original_path.match?(%r{\A/api/v1/feeds/[^/]+\z})
+      # Customize actions share the /feeds/<segment> shape with render-by-token; the route table tells them apart.
+      normalized = if original_path.match?(%r{\A/api/v1/feeds/[^/]+\z}) &&
+                      !Html2rss::Web::Routes::ApiV1::FeedRoutes.customize_path?(original_path)
                      '/feeds/{token}'
                    elsif original_path.start_with?('/api/v1')
                      original_path.delete_prefix('/api/v1')
@@ -298,9 +300,9 @@ if ENV['OPENAPI']
           body_properties&.store(
             'selectors',
             { 'type' => 'object', 'additionalProperties' => true,
-              'description' => 'Optional refine selectors, validated against the html2rss config schema.' }
+              'description' => 'Optional customize selectors, validated against the html2rss config schema.' }
           )
-          body_properties&.merge!(refine_option_properties, 'strategy' => strategy_property)
+          body_properties&.merge!(customize_option_properties, 'strategy' => strategy_property)
         end
 
         if normalized == '/' && verb == 'get'
@@ -311,17 +313,17 @@ if ENV['OPENAPI']
           if normalized_paths[normalized][verb]['parameters'] == []
             normalized_paths[normalized][verb].delete('parameters')
           end
-          # Guests never see refine, so the recorded guest examples drop it; it is optional, never required.
+          # Guests never see customize, so the recorded guest examples drop it; it is optional, never required.
           normalized_paths[normalized][verb]
             .dig('responses', '200', 'content', 'application/json', 'schema', 'properties', 'data', 'properties',
                  'instance', 'properties')
-            &.store('refine', object.call({ 'enabled' => { 'type' => 'boolean' } }).merge(
-                                'description' => 'Refine capability, present only for an authenticated caller.'
-                              ))
+            &.store('customize', object.call({ 'enabled' => { 'type' => 'boolean' } }).merge(
+                                   'description' => 'Customize capability, present only for an authenticated caller.'
+                                 ))
         end
 
         # Recorded examples overfit these to one sample (null failure kinds, single-key selectors).
-        if (contract = refine_contracts[normalized])
+        if (contract = customize_contracts[normalized])
           operation = normalized_paths[normalized][verb]
           operation.dig('requestBody', 'content', 'application/json')&.store('schema', contract.fetch(:request))
           operation.dig('responses', '200', 'content', 'application/json')&.store(
@@ -385,8 +387,8 @@ if ENV['OPENAPI']
       { 'name' => 'Catalog', 'description' => 'Public feed-directory catalog metadata.' },
       { 'name' => 'Health', 'description' => 'Health and readiness endpoints.' },
       { 'name' => 'Strategies', 'description' => 'Feed extraction strategy discovery.' },
-      { 'name' => 'Feeds', 'description' => 'Feed creation and feed rendering operations.' },
-      { 'name' => 'Refine', 'description' => 'Selector validation, preview and suggestions (REFINE_ENABLED).' }
+      { 'name' => 'Feeds',
+        'description' => 'Feed creation, rendering, and Customize validate, preview and suggestions.' }
     ]
 
     if spec.key?('tags')

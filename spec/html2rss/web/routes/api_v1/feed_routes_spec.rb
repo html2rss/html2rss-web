@@ -59,13 +59,70 @@ RSpec.describe Html2rss::Web::Routes::ApiV1::FeedRoutes, type: :request do
     end
   end
 
+  describe 'Customize actions' do
+    it 'maps each path to its handler' do
+      expect(described_class::CUSTOMIZE_HANDLERS).to eq(
+        'validate' => Html2rss::Web::Api::V1::Customize::Validate,
+        'preview' => Html2rss::Web::Api::V1::Customize::Preview,
+        'suggestions' => Html2rss::Web::Api::V1::Customize::Suggestions
+      )
+    end
+
+    described_class::CUSTOMIZE_HANDLERS.each do |path, handler|
+      it "serves POST /api/v1/feeds/#{path} as JSON from #{handler.name.split('::').last}", :aggregate_failures do
+        allow(handler).to receive(:call).and_return({ success: true, data: { routed: path } })
+
+        post "/api/v1/feeds/#{path}", '{}'
+
+        expect(JSON.parse(last_response.body)).to eq('success' => true, 'data' => { 'routed' => path })
+        expect(handler).to have_received(:call).with(kind_of(Roda::RodaRequest)).once
+        expect(create_feed).not_to have_received(:call)
+      end
+    end
+
+    described_class::CUSTOMIZE_HANDLERS.each_key do |path|
+      it "answers GET /api/v1/feeds/#{path} with method not allowed instead of rendering it as a token",
+         :aggregate_failures do
+        get "/api/v1/feeds/#{path}"
+
+        expect(last_response.status).to eq(405)
+        expect(last_response.headers['Allow']).to eq('POST')
+        expect(responder).not_to have_received(:call)
+      end
+    end
+
+    it 'tells Customize actions and live fetches apart from feed tokens', :aggregate_failures do
+      expect(described_class::CUSTOMIZE_HANDLERS.keys.map { described_class.customize_path?("/api/v1/feeds/#{it}") })
+        .to all(be(true))
+      expect(described_class.customize_path?('/api/v1/feeds/some-token')).to be(false)
+      live_paths = %w[/api/v1/feeds /api/v1/feeds/preview /api/v1/feeds/suggestions]
+      expect(live_paths.map { described_class.live_fetch_path?(it) }).to all(be(true))
+      expect(described_class.live_fetch_path?('/api/v1/feeds/validate')).to be(false)
+    end
+  end
+
   describe 'other requests under /api/v1/feeds' do
-    it 'responds with the JSON not-found error for GET without a token', :aggregate_failures do
+    it 'answers GET without a token with method not allowed', :aggregate_failures do
       get '/api/v1/feeds'
 
-      expect(last_response.status).to eq(404)
-      expect(JSON.parse(last_response.body)).to include('success' => false)
+      expect(last_response.status).to eq(405)
+      expect(last_response.headers['Allow']).to eq('POST')
       expect(responder).not_to have_received(:call)
+      expect(create_feed).not_to have_received(:call)
+    end
+
+    it 'answers POST to a token path with method not allowed instead of creating a feed', :aggregate_failures do
+      post '/api/v1/feeds/nope', '{}'
+
+      expect(last_response.status).to eq(405)
+      expect(last_response.headers['Allow']).to eq('GET')
+      expect(create_feed).not_to have_received(:call)
+    end
+
+    it 'answers POST below a token path with not found', :aggregate_failures do
+      post '/api/v1/feeds/some-token/extra', '{}'
+
+      expect(last_response.status).to eq(404)
       expect(create_feed).not_to have_received(:call)
     end
 

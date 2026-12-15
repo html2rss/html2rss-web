@@ -10,13 +10,9 @@ module Html2rss
     # Rack middleware providing IP-based rate limiting with fiber-native tracking,
     # automated pruning, and standardized 429 error formatting.
     class RateLimiter
-      # Routes that fetch a live page cost more than a static read.
-      LIVE_FETCH_COSTS = {
-        'POST /api/v1/feeds' => 5,
-        'POST /api/v1/refine/preview' => 5,
-        'POST /api/v1/refine/suggest_selectors' => 5
-      }.freeze
-      private_constant :LIVE_FETCH_COSTS
+      # Slots a POST that fetches a live page consumes; a static read costs one.
+      LIVE_FETCH_COST = 5
+      private_constant :LIVE_FETCH_COST
 
       ##
       # Encapsulates timestamp tracking and rate limit logic for a single client IP.
@@ -112,7 +108,7 @@ module Html2rss
       # @param path [String]
       # @return [Integer]
       def live_fetch_cost(request, path)
-        LIVE_FETCH_COSTS.fetch("#{request.request_method} #{path}", 1)
+        request.post? && Routes::ApiV1::FeedRoutes.live_fetch_path?(path) ? LIVE_FETCH_COST : 1
       end
 
       # Builds the 429 response, using the feed error format for feed-facing paths.
@@ -135,6 +131,8 @@ module Html2rss
       # @param path [String]
       # @return [Boolean]
       def feed_facing?(path)
+        return false if Routes::ApiV1::FeedRoutes.customize_path?(path)
+
         path.start_with?("#{RequestTarget::FEEDS_PATH}/") || !path.start_with?("#{RequestTarget::API_ROOT_PATH}/")
       end
 

@@ -3,7 +3,7 @@
 }
 
 /* Shared frame: in-flow top bar, top-aligned content, in-flow footer. Every state (create, token prompt,
-   result, refine) starts at the same top edge; nothing is fixed over content. */
+   result, customize) starts at the same top edge; nothing is fixed over content. */
 .page-shell {
   --top-bar-height: 3rem;
   --frame-content-gap: var(--space-4);
@@ -621,50 +621,50 @@
   }
 }
 
-.refine-note {
+.customize-note {
   text-align: start;
 }
 
-.refine-check {
+.customize-check {
   display: flex;
   gap: var(--space-2);
   align-items: flex-start;
   text-align: start;
 }
 
-.refine-check input {
+.customize-check input {
   margin-block-start: var(--space-1);
   accent-color: var(--accent);
 }
 
-.refine-check .field-help {
+.customize-check .field-help {
   display: block;
   text-align: start;
 }
 
 /* Customize column: compact controls scoped through the shared input tokens; a narrow column stacks labels. */
-.refine-fields {
+.customize-fields {
   --control-height: 2rem;
   --control-padding-block: 0;
   --control-padding-inline: var(--space-2);
 
-  container: refine-fields / inline-size;
+  container: customize-fields / inline-size;
   gap: var(--space-3);
 }
 
-.refine-group {
+.customize-group {
   display: grid;
   gap: var(--space-2);
 }
 
-.refine-group__title {
+.customize-group__title {
   margin: 0;
   color: var(--text-strong);
   font-size: var(--font-size-0);
   font-weight: var(--font-weight-semibold);
 }
 
-.refine-group__summary {
+.customize-group__summary {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-2);
@@ -673,14 +673,14 @@
   cursor: pointer;
 }
 
-.refine-group__state {
+.customize-group__state {
   min-width: 0;
   color: var(--text-muted);
   font-size: var(--font-size-00);
   overflow-wrap: anywhere;
 }
 
-.refine-group__body {
+.customize-group__body {
   display: grid;
   gap: var(--space-2);
   padding-block-start: var(--space-1);
@@ -750,7 +750,7 @@
   visibility: visible;
 }
 
-@container refine-fields (width < 22rem) {
+@container customize-fields (width < 22rem) {
   .field-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -761,11 +761,11 @@
 }
 
 .field-row[data-pulse],
-.refine-check[data-pulse] {
-  animation: refine-pulse 1.2s ease-out;
+.customize-check[data-pulse] {
+  animation: customize-pulse 1.2s ease-out;
 }
 
-@keyframes refine-pulse {
+@keyframes customize-pulse {
   from {
     box-shadow: 0 0 0 4px var(--border-reader-strong);
     background: var(--surface-reader-strong);
@@ -779,7 +779,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .field-row[data-pulse],
-  .refine-check[data-pulse] {
+  .customize-check[data-pulse] {
     animation: none;
     outline: 2px solid var(--border-reader-strong);
     outline-offset: 2px;
@@ -910,12 +910,12 @@
 }
 
 /* Preview diagnostics: one summary line that folds compact rows of message + action. */
-.refine-diagnostics {
+.customize-diagnostics {
   display: grid;
   gap: var(--space-1);
 }
 
-.refine-diagnostics__toggle {
+.customize-diagnostics__toggle {
   justify-self: start;
   padding: var(--space-1) 0;
   border: 0;
@@ -926,25 +926,25 @@
   cursor: pointer;
 }
 
-.refine-diagnostics__toggle::after {
+.customize-diagnostics__toggle::after {
   content: " ▸";
   color: var(--text-muted);
 }
 
-.refine-diagnostics__toggle[aria-expanded="true"]::after {
+.customize-diagnostics__toggle[aria-expanded="true"]::after {
   content: " ▾";
 }
 
-.refine-diagnostics__toggle:focus-visible {
+.customize-diagnostics__toggle:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
 
-.refine-diagnostics__line {
+.customize-diagnostics__line {
   text-align: start;
 }
 
-.refine-diagnostics__list {
+.customize-diagnostics__list {
   display: grid;
   gap: var(--space-1);
   margin: 0;
@@ -952,11 +952,11 @@
   list-style: none;
 }
 
-.refine-diagnostics__list[hidden] {
+.customize-diagnostics__list[hidden] {
   display: none;
 }
 
-.refine-warning {
+.customize-warning {
   --control-height: 1.5rem;
 
   display: flex;
@@ -970,16 +970,16 @@
   background: var(--bg-danger);
 }
 
-.refine-warning__text {
+.customize-warning__text {
   flex: 1 1 12rem;
 }
 
-.refine-warning--info {
+.customize-warning--info {
   border: var(--border-default);
   background: var(--surface-elevated);
 }
 
-.refine-gain {
+.customize-gain {
   display: block;
   color: var(--text-soft);
 }

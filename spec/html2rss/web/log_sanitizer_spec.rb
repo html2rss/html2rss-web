@@ -45,6 +45,12 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     ).to eq('/api/v1/feeds/[REDACTED].xml')
   end
 
+  it 'keeps Customize action paths readable' do
+    paths = Html2rss::Web::Routes::ApiV1::FeedRoutes::CUSTOMIZE_HANDLERS.keys.map { "/api/v1/feeds/#{it}" }
+
+    expect(paths.map { described_class.sanitize_path(it) }).to eq(paths)
+  end
+
   it 'leaves non-feed paths unchanged when they use supported suffixes', :aggregate_failures do
     expect(described_class.sanitize_path('/api/v1/health.json')).to eq('/api/v1/health.json')
     expect(described_class.sanitize_path('/api/v1/status.xml')).to eq('/api/v1/status.xml')

@@ -60,6 +60,6 @@ export interface FeedCreationError {
 }
 
 /**
-`GET /api/v1` payload; `instance.refine` is present only for an authenticated caller.
+`GET /api/v1` payload; `instance.customize` is present only for an authenticated caller.
 */
 export type ApiMetadataRecord = GetApiMetadataResponses[200]['data'];

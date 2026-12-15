@@ -59,7 +59,7 @@ module Html2rss
           def resolve_token(feed_request)
             ensure_auto_source_enabled!
             feed_token = authorize_feed_token!(feed_request.token)
-            ensure_refine_enabled!(feed_token)
+            ensure_customize_enabled!(feed_token)
             build_token_source(feed_request, feed_token)
           end
 
@@ -130,17 +130,17 @@ module Html2rss
             raise AutoSourceDisabledError
           end
 
-          # The refine kill switch covers render as well as mint: a token carrying signed selectors or
+          # The customize kill switch covers render as well as mint: a token carrying signed selectors or
           # options stops here, before any fetch, while plain tokens pass.
           #
           # @param feed_token [Html2rss::Web::FeedToken]
           # @return [void]
-          # @raise [Html2rss::Web::ForbiddenError] when refine is disabled and the token carries refine claims
-          def ensure_refine_enabled!(feed_token)
+          # @raise [Html2rss::Web::ForbiddenError] when customize is disabled and the token carries customize claims
+          def ensure_customize_enabled!(feed_token)
             return unless feed_token.selectors || feed_token.options
-            return if Flags.refine_enabled?
+            return if Flags.customize_enabled?
 
-            raise ForbiddenError, 'Refine is disabled'
+            raise ForbiddenError, 'Customize is disabled'
           end
 
           # @param token [String]
@@ -161,11 +161,11 @@ module Html2rss
           # @param feed_token [Html2rss::Web::FeedToken]
           # @return [Hash{Symbol=>Object}]
           def token_generator_input(feed_token)
-            claims = RefineSchema.migrate(version: feed_token.refine_version, selectors: feed_token.selectors,
-                                          options: feed_token.options)
+            claims = CustomizeSchema.migrate(version: feed_token.customize_version, selectors: feed_token.selectors,
+                                             options: feed_token.options)
             selectors = SelectorsDocument.parse(claims.fetch(:selectors))
             GeneratorInput.for_token(url: feed_token.url, strategy: feed_token.strategy, selectors:,
-                                     options: RefineOptionsDocument.parse(claims.fetch(:options), selectors:))
+                                     options: CustomizeOptionsDocument.parse(claims.fetch(:options), selectors:))
           end
         end
       end

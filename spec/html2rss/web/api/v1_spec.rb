@@ -192,24 +192,24 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       )
     end
 
-    it 'hides the refine capability from guests' do
+    it 'hides the customize capability from guests' do
       get '/api/v1'
 
-      expect(JSON.parse(last_response.body).dig('data', 'instance')).not_to have_key('refine')
+      expect(JSON.parse(last_response.body).dig('data', 'instance')).not_to have_key('customize')
     end
 
-    it 'returns the refine capability to a token holder' do
+    it 'returns the customize capability to a token holder' do
       header 'Authorization', "Bearer #{admin_token}"
       get '/api/v1'
 
-      expect(JSON.parse(last_response.body).dig('data', 'instance', 'refine')).to eq('enabled' => true)
+      expect(JSON.parse(last_response.body).dig('data', 'instance', 'customize')).to eq('enabled' => true)
     end
 
-    it 'hides the refine capability from an invalid token', openapi: false do
+    it 'hides the customize capability from an invalid token', openapi: false do
       header 'Authorization', 'Bearer not-a-token'
       get '/api/v1'
 
-      expect(JSON.parse(last_response.body).dig('data', 'instance')).not_to have_key('refine')
+      expect(JSON.parse(last_response.body).dig('data', 'instance')).not_to have_key('customize')
     end
 
     it 'returns catalog pointer metadata', :aggregate_failures do
@@ -580,9 +580,9 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(vary).to include('Accept', 'Host')
     end
 
-    describe 'refined tokens while refine is disabled' do
+    describe 'customized tokens while customize is disabled' do
       def render_status(token)
-        ClimateControl.modify(REFINE_ENABLED: 'false') { json_feed_response_for(token).first }
+        ClimateControl.modify(CUSTOMIZE_ENABLED: 'false') { json_feed_response_for(token).first }
       end
 
       it 'forbids tokens carrying signed selectors or options before any fetch', :aggregate_failures, openapi: false do
@@ -598,11 +598,11 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       end
 
       %w[false true].each do |enabled|
-        it "renders a token signed with t=faraday while REFINE_ENABLED=#{enabled}", :aggregate_failures,
+        it "renders a token signed with t=faraday while CUSTOMIZE_ENABLED=#{enabled}", :aggregate_failures,
            openapi: false do
           token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/faraday-#{enabled}", strategy: 'faraday')
           stub_json_feed_success
-          ClimateControl.modify(REFINE_ENABLED: enabled) do
+          ClimateControl.modify(CUSTOMIZE_ENABLED: enabled) do
             get "/api/v1/feeds/#{token}", {}, { 'HTTP_ACCEPT' => 'application/feed+json' }
           end
 
@@ -899,21 +899,21 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       let(:selectors) { { items: { selector: 'article' }, title: { selector: 'h2' } } }
 
       it 'signs validated selectors into the minted token', :aggregate_failures, openapi: false do
-        ClimateControl.modify(REFINE_ENABLED: 'true') { post_feed_request(url: feed_url, selectors:) }
+        ClimateControl.modify(CUSTOMIZE_ENABLED: 'true') { post_feed_request(url: feed_url, selectors:) }
 
         expect(last_response.status).to eq(201)
         token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
         expect(Html2rss::Web::FeedToken.validate(token).selectors).to eq(selectors)
       end
 
-      it 'forbids selectors while refine is disabled', openapi: false do
-        ClimateControl.modify(REFINE_ENABLED: 'false') { post_feed_request(url: feed_url, selectors:) }
+      it 'forbids selectors while customize is disabled', openapi: false do
+        ClimateControl.modify(CUSTOMIZE_ENABLED: 'false') { post_feed_request(url: feed_url, selectors:) }
 
         expect(last_response.status).to eq(403)
       end
 
       it 'rejects schema-invalid selectors', openapi: false do
-        ClimateControl.modify(REFINE_ENABLED: 'true') do
+        ClimateControl.modify(CUSTOMIZE_ENABLED: 'true') do
           post_feed_request(url: feed_url, selectors: { items: { selector: '' } })
         end
 
@@ -921,35 +921,35 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       end
     end
 
-    describe 'with refine options' do
+    describe 'with customize options' do
       let(:options) do
         { filters: { exclude: [{ field: 'title', contains: 'Anzeige' }] },
           auto_source: { cleanup: { keep_sponsored: true } },
           channel: { language: 'de', time_zone: 'Europe/Berlin' } }
       end
 
-      def post_with_refine(enabled, **payload)
-        ClimateControl.modify(REFINE_ENABLED: enabled) { post_feed_request(url: feed_url, **payload) }
+      def post_with_customize(enabled, **payload)
+        ClimateControl.modify(CUSTOMIZE_ENABLED: enabled) { post_feed_request(url: feed_url, **payload) }
       end
 
       it 'signs validated options into the minted token', :aggregate_failures, openapi: false do
-        post_with_refine('true', **options)
+        post_with_customize('true', **options)
 
         expect(last_response.status).to eq(201)
         token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
         expect(Html2rss::Web::FeedToken.validate(token).options).to eq(options)
       end
 
-      it 'signs a published strategy into the minted token with Refine', :aggregate_failures, openapi: false do
-        post_with_refine('true', strategy: 'botasaurus')
+      it 'signs a published strategy into the minted token with Customize', :aggregate_failures, openapi: false do
+        post_with_customize('true', strategy: 'botasaurus')
 
         expect(last_response.status).to eq(201)
         token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
         expect(Html2rss::Web::FeedToken.validate(token).strategy).to eq('botasaurus')
       end
 
-      it 'ignores the strategy while refine is disabled', :aggregate_failures, openapi: false do
-        post_with_refine('false', strategy: 'default')
+      it 'ignores the strategy while customize is disabled', :aggregate_failures, openapi: false do
+        post_with_customize('false', strategy: 'default')
 
         expect(last_response.status).to eq(201)
         token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
@@ -957,13 +957,13 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       end
 
       it 'rejects a strategy GET /strategies does not publish', openapi: false do
-        post_with_refine('true', strategy: 'faraday')
+        post_with_customize('true', strategy: 'faraday')
 
         expect(last_response.status).to eq(400)
       end
 
-      it 'forbids options while refine is disabled', openapi: false do
-        post_with_refine('false', channel: { language: 'de' })
+      it 'forbids options while customize is disabled', openapi: false do
+        post_with_customize('false', channel: { language: 'de' })
 
         expect(last_response.status).to eq(403)
       end
@@ -973,7 +973,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         [{ channel: { url: 'https://evil.test/' } }, { channel: { title: 'x' } }, { filters: { regex: 'x' } },
          oversized, { channel: { language: 'German' } }, { channel: { time_zone: 'Mars/Olympus' } },
          { auto_source: { cleanup: { keep_sponsored: 'yes' } } }].each do |payload|
-          post_with_refine('true', **payload)
+          post_with_customize('true', **payload)
 
           expect(last_response.status).to eq(400), payload.inspect
         end
@@ -981,7 +981,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
 
       it 'names the option key core rejected', :aggregate_failures,
          openapi_description: 'rejects an invalid body; `issues` names each config key core rejected' do
-        post_with_refine('true', channel: { language: 'xx_invalid' })
+        post_with_customize('true', channel: { language: 'xx_invalid' })
 
         expect(last_response.status).to eq(400)
         expect(JSON.parse(last_response.body).dig('error', 'issues'))
@@ -989,8 +989,8 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       end
 
       it 'rejects auto_source options beside selectors', openapi: false do
-        post_with_refine('true', selectors: { items: { selector: 'article' } },
-                                 auto_source: { cleanup: { keep_sponsored: true } })
+        post_with_customize('true', selectors: { items: { selector: 'article' } },
+                                    auto_source: { cleanup: { keep_sponsored: true } })
 
         expect(last_response.status).to eq(400)
       end

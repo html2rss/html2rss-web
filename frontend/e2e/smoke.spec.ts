@@ -281,7 +281,7 @@ test.describe('frontend smoke', () => {
     expect(posts).toBe(1);
   });
 
-  test('refines the automatic feed into a new feed, with the same frame and focus handling', async ({
+  test('customizes the automatic feed into a new feed, with the same frame and focus handling', async ({
     page,
   }) => {
     const created: unknown[] = [];
@@ -298,7 +298,7 @@ test.describe('frontend smoke', () => {
             },
             instance: {
               feed_creation: { enabled: true, access_token_required: true },
-              refine: { enabled: true },
+              customize: { enabled: true },
               catalog: { enabled: true, url: '/api/v1/configs' },
             },
           },
@@ -313,10 +313,10 @@ test.describe('frontend smoke', () => {
     await page.route(/\/api\/v1\/feeds$/, async (route) => {
       const body = route.request().postDataJSON();
       created.push(body);
-      await route.fulfill(json(feed(body.filters ? 'refined-token' : 'auto-token'), 201));
+      await route.fulfill(json(feed(body.filters ? 'customized-token' : 'auto-token'), 201));
     });
     let suggestCalls = 0;
-    await page.route(/\/api\/v1\/refine\/suggest_selectors$/, (route) => {
+    await page.route(/\/api\/v1\/feeds\/suggestions$/, (route) => {
       suggestCalls += 1;
       return route.fulfill(
         json({
@@ -335,16 +335,16 @@ test.describe('frontend smoke', () => {
     await page.route(/\/api\/v1\/strategies$/, (route) =>
       route.fulfill(json({ success: true, data: { strategies: [] }, meta: { total: 0 } }))
     );
-    await page.route(/\/api\/v1\/refine\/validate$/, (route) =>
+    await page.route(/\/api\/v1\/feeds\/validate$/, (route) =>
       route.fulfill(json({ success: true, data: { report: { success: true, issues: [] } } }))
     );
     let previewCalls = 0;
-    await page.route(/\/api\/v1\/refine\/preview$/, (route) => {
+    await page.route(/\/api\/v1\/feeds\/preview$/, (route) => {
       previewCalls += 1;
       return route.fulfill(
         json({
           success: true,
-          data: { item_count: 1, sample_items: [{ title: 'Refined item', url: 'https://example.com/1' }] },
+          data: { item_count: 1, sample_items: [{ title: 'Customized item', url: 'https://example.com/1' }] },
         })
       );
     });
@@ -355,32 +355,32 @@ test.describe('frontend smoke', () => {
     await page.getByRole('textbox', { name: COPY.tokenTitle }).fill('a-valid-access-token');
     await page.getByRole('button', { name: COPY.saveAndContinue }).click();
 
-    // One workspace right after Create: Copy is focused, the preview comes from refine/preview alone.
+    // One workspace right after Create: Copy is focused, the preview comes from feeds/preview alone.
     await expect(page.getByText(COPY.feedReady)).toBeVisible();
     const copy = page.getByRole('button', { name: COPY.copyFeedUrl });
     await expect(copy).toBeFocused();
-    await expect(page.getByText('Refined item')).toBeVisible();
+    await expect(page.getByText('Customized item')).toBeVisible();
     expect(previewCalls).toBe(1);
     expect(jsonFetches).toEqual([]);
     expect(suggestCalls).toBe(0);
     await expect(page.getByRole('button', { name: 'Customize feed' })).toHaveCount(0);
 
-    const hide = page.getByLabel(COPY.refineHideTitleLabel);
+    const hide = page.getByLabel(COPY.customizeHideTitleLabel);
     await hide.fill('Sponsored');
     await expect(page.getByText(COPY.unsavedChanges)).toBeVisible();
     const update = page.getByRole('button', { name: COPY.updateFeedUrl });
     await expect(update).toBeEnabled();
     await update.click();
 
-    await expect(page).toHaveURL(/#\/result\/refined-token/);
-    await expect(page.locator('#feed-url')).toHaveValue(/refined-token/);
+    await expect(page).toHaveURL(/#\/result\/customized-token/);
+    await expect(page.locator('#feed-url')).toHaveValue(/customized-token/);
     await expect(copy).toBeFocused();
     await expect(page.getByText(COPY.feedUrlUpdated)).toBeVisible();
     await expect(page.getByText(COPY.unsavedChanges)).toHaveCount(0);
     // Leaving the field turned the typed word into a chip.
-    await expect(page.getByRole('button', { name: COPY.refineRemoveWord('Sponsored') })).toBeVisible();
+    await expect(page.getByRole('button', { name: COPY.customizeRemoveWord('Sponsored') })).toBeVisible();
 
-    await page.getByText(COPY.refinePickTitle).click();
+    await page.getByText(COPY.customizePickTitle).click();
     await expect.poll(() => suggestCalls).toBe(1);
 
     // Update replaced the superseded feed's history entry: Back leaves the workspace without landing on it.

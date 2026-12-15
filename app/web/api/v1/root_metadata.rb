@@ -29,20 +29,20 @@ module Html2rss
             def instance_payload(router)
               {
                 feed_creation: { enabled: auto = Flags.auto_source_enabled?, access_token_required: auto },
-                **refine_payload(router),
+                **customize_payload(router),
                 catalog: { enabled: Flags.config_catalog_enabled?, url: "#{router.base_url}/api/v1/configs" }
               }
             end
 
-            # Only an authenticated caller learns about Refine, as with {Refine::Access}; a guest without a
+            # Only an authenticated caller learns about Customize, as with {Customize::Access}; a guest without a
             # token is not authenticated, so it is not logged as an auth failure.
             #
             # @param router [Roda::RodaRequest]
             # @return [Hash{Symbol=>Object}]
-            def refine_payload(router)
+            def customize_payload(router)
               return {} unless Auth.extract_token(router) && Auth.authenticate(router)
 
-              { refine: { enabled: Flags.refine_enabled? } }
+              { customize: { enabled: Flags.customize_enabled? } }
             end
           end
         end

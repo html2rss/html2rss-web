@@ -115,7 +115,7 @@ namespace :openapi do
   task :generate do
     FileUtils.mkdir_p('public')
     FileUtils.rm_f('public/openapi.yaml')
-    specs = %w[spec/html2rss/web/api/v1_spec.rb spec/html2rss/web/api/v1/refine_spec.rb]
+    specs = %w[spec/html2rss/web/api/v1_spec.rb spec/html2rss/web/api/v1/customize_spec.rb]
     sh({ 'OPENAPI' => '1' }, "bundle exec rspec #{specs.join(' ')} --order defined")
   end
 

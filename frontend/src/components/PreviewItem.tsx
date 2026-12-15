@@ -1,4 +1,4 @@
-import { compactUrl } from '../refine/refineModel';
+import { compactUrl } from '../customize/customizeModel';
 
 interface PreviewItemProperties {
   title: string;

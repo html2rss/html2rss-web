@@ -142,7 +142,7 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
           strategy: 'default',
           selectors: nil,
           options: nil,
-          refine_version: nil
+          customize_version: nil
         )
       end
 
@@ -292,7 +292,7 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
       expect(static_source(params: { 'x' => '1' }).generator_input[:params]).to eq('x' => '1')
     end
 
-    context 'with a signed refined token' do
+    context 'with a signed customized token' do
       let(:url) { 'https://example.com/feed' }
       let(:selectors) { { items: { selector: 'article' } } }
       let(:options) do
@@ -321,22 +321,22 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
         )
       end
 
-      it 'forbids selectors or options alone while refine is disabled, but not plain tokens', :aggregate_failures do
-        allow(Html2rss::Web::Flags).to receive(:refine_enabled?).and_return(false)
+      it 'forbids selectors or options alone while customize is disabled, but not plain tokens', :aggregate_failures do
+        allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(false)
 
         [{ selectors: }, { options: }].each do |claims|
-          expect { resolve_signed(**claims) }.to raise_error(Html2rss::Web::ForbiddenError, 'Refine is disabled')
+          expect { resolve_signed(**claims) }.to raise_error(Html2rss::Web::ForbiddenError, 'Customize is disabled')
         end
         expect(resolve_signed.generator_input).to include(auto_source: {})
       end
 
-      it 'rejects verified claims whose refine version is unsupported' do
+      it 'rejects verified claims whose customize version is unsupported' do
         token = Html2rss::Web::FeedToken.generate('alice', url, selectors:)
-        unversioned = Html2rss::Web::FeedToken.validate(token).with(refine_version: nil)
+        unversioned = Html2rss::Web::FeedToken.validate(token).with(customize_version: nil)
         allow(Html2rss::Web::FeedToken).to receive(:validate).and_return(unversioned)
 
         expect { described_class.call(request_for(:token, name: nil, token:)) }
-          .to raise_error(Html2rss::Web::BadRequestError, 'Unsupported refine version')
+          .to raise_error(Html2rss::Web::BadRequestError, 'Unsupported customize version')
       end
 
       it 're-validates signed claims and rejects a schema-invalid one', :aggregate_failures do

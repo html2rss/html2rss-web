@@ -4,7 +4,7 @@ import { FeedWorkspace } from './FeedWorkspace';
 import { CreateFeedPanel, ProjectLinks, TaskLinks } from './AppPanels';
 import { focusTopBarControl, TopBar } from './TopBar';
 import { IosShortcutHelp } from './IosShortcutHelp';
-import { REFINE_ENTRY_ID, RefineWorkspace } from '../refine';
+import { CUSTOMIZE_ENTRY_ID, CustomizeWorkspace } from '../customize';
 import { Notice } from './Notice';
 import { COPY } from '../journey/copy';
 import { useSession } from '../session';
@@ -52,11 +52,11 @@ export function App() {
     onCancelTokenPrompt,
     onRetryCreate,
     onCreateAnother,
-    refineSaveError,
-    onOpenRefine,
-    onCloseRefine,
-    onRefineSave,
-    onRefineAuthFailure,
+    customizeSaveError,
+    onOpenCustomize,
+    onCloseCustomize,
+    onCustomizeSave,
+    onCustomizeAuthFailure,
     setUtilityHelp,
     setTokenDraft,
     setTokenError,
@@ -82,23 +82,23 @@ export function App() {
     return () => cancelAnimationFrame(focusHandle);
   }, [utilityHelp]);
 
-  // Back from refining a page without a feed returns focus to the control that opened it.
-  const isReturningFromRefine = useRef(false);
+  // Back from customizing a page without a feed returns focus to the control that opened it.
+  const isReturningFromCustomize = useRef(false);
   useEffect(() => {
-    if (!isReturningFromRefine.current || viewModel.kind === 'refine') return;
-    isReturningFromRefine.current = false;
+    if (!isReturningFromCustomize.current || viewModel.kind === 'customize') return;
+    isReturningFromCustomize.current = false;
     const focusHandle = requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>(`#${REFINE_ENTRY_ID}`)?.focus();
+      document.querySelector<HTMLElement>(`#${CUSTOMIZE_ENTRY_ID}`)?.focus();
     });
     return () => cancelAnimationFrame(focusHandle);
   }, [viewModel.kind]);
-  const onCancelRefine = () => {
-    isReturningFromRefine.current = true;
-    onCloseRefine();
+  const onCancelCustomize = () => {
+    isReturningFromCustomize.current = true;
+    onCloseCustomize();
   };
 
-  // Refine needs an access token and an instance that enables it; guests never see selector controls.
-  const refineAvailable = hasToken && metadata?.instance.refine?.enabled === true;
+  // Customize needs an access token and an instance that enables it; guests never see selector controls.
+  const customizeAvailable = hasToken && metadata?.instance.customize?.enabled === true;
   const submitDisabled = flowSubmitDisabled || viewModel.kind === 'token_prompt';
   const onTokenDraftChange = (value: string) => {
     setTokenDraft(value);
@@ -134,23 +134,23 @@ export function App() {
         <p>{COPY.loadingInstanceBody}</p>
       </Notice>
     );
-  } else if (!refineAvailable && viewModel.kind === 'result') {
+  } else if (!customizeAvailable && viewModel.kind === 'result') {
     bodyContent = <FeedWorkspace feed={viewModel.feed} onCreateAnother={onCreateAnother} />;
-  } else if (viewModel.kind === 'refine' || viewModel.kind === 'result') {
+  } else if (viewModel.kind === 'customize' || viewModel.kind === 'result') {
     // One instance across Update and the first save of a page without a feed, so the controls keep their draft.
     const feed = viewModel.kind === 'result' ? viewModel.feed : undefined;
     const pageUrl = viewModel.kind === 'result' ? viewModel.feed.url : viewModel.url;
     bodyContent = (
-      <RefineWorkspace
+      <CustomizeWorkspace
         url={pageUrl}
         token={token ?? ''}
         feed={feed}
         isSaving={isCreating}
-        saveError={refineSaveError}
-        onSave={(options) => onRefineSave(pageUrl, options)}
-        onCancel={onCancelRefine}
+        saveError={customizeSaveError}
+        onSave={(options) => onCustomizeSave(pageUrl, options)}
+        onCancel={onCancelCustomize}
         onCreateAnother={onCreateAnother}
-        onAuthFailure={() => onRefineAuthFailure(pageUrl)}
+        onAuthFailure={() => onCustomizeAuthFailure(pageUrl)}
       />
     );
   } else {
@@ -172,7 +172,9 @@ export function App() {
         onSaveToken={onSaveToken}
         onCancelTokenPrompt={onCancelTokenPrompt}
         onRetryCreate={onRetryCreate}
-        onRefine={refineAvailable && feedFormData.url ? () => onOpenRefine(feedFormData.url) : undefined}
+        onCustomize={
+          customizeAvailable && feedFormData.url ? () => onOpenCustomize(feedFormData.url) : undefined
+        }
       />
     );
   }

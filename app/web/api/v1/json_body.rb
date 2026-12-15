@@ -7,7 +7,7 @@ module Html2rss
     module Api
       module V1
         ##
-        # Size-bounded JSON object reader shared by create and refine requests.
+        # Size-bounded JSON object reader shared by create and customize requests.
         module JsonBody
           MAX_BYTES = 64 * 1024
 

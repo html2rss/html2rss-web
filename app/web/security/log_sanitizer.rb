@@ -17,6 +17,7 @@ module Html2rss
         # @return [String, nil]
         def sanitize_path(path)
           return if path.nil?
+          return path.to_s if Routes::ApiV1::FeedRoutes.customize_path?(path.to_s)
 
           path.to_s.sub(FEED_TOKEN_ROUTE, '\1[REDACTED]\3')
         end

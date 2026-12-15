@@ -363,7 +363,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
 
   describe 'schema issues in the API envelope' do
     def api_error_body(error)
-      _response, body = respond_with(error:, path: '/api/v1/refine/preview', target: Html2rss::Web::RequestTarget::API)
+      _response, body = respond_with(error:, path: '/api/v1/feeds/preview', target: Html2rss::Web::RequestTarget::API)
       JSON.parse(body).fetch('error')
     end
 

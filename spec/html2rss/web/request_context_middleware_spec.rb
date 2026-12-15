@@ -153,7 +153,9 @@ RSpec.describe Html2rss::Web::RequestContextMiddleware do
       ['GET', '/api/v1/health/ready', 'health'],
       ['GET', '/api/v1/configs', 'catalog'],
       ['POST', '/api/v1/feeds', 'feed_create'],
-      ['POST', '/api/v1/refine/preview', 'refine'],
+      *Html2rss::Web::Routes::ApiV1::FeedRoutes::CUSTOMIZE_HANDLERS.keys.flat_map do |action|
+        [['POST', "/api/v1/feeds/#{action}", 'customize'], ['GET', "/api/v1/feeds/#{action}", 'static']]
+      end,
       ['GET', '/api/v1/feeds/sensitive-token-value.json', 'feed_render'],
       ['GET', '/apple.com/newsroom.rss', 'feed_render'],
       ['GET', '/feeds/example', 'feed_render'],

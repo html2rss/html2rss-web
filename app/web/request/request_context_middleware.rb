@@ -50,7 +50,7 @@ module Html2rss
         case [http_method, path]
         in ['GET', ^("#{API_ROOT}/configs")] then 'catalog'
         in ['POST', ^(RequestTarget::FEEDS_PATH)] then 'feed_create'
-        in ['POST', %r{\A#{API_ROOT}/refine/}o] then 'refine'
+        in ['POST', String] if Routes::ApiV1::FeedRoutes.customize_path?(path) then 'customize'
         in ['GET', String] if feed_render_path?(path) then 'feed_render'
         else 'static'
         end
@@ -59,7 +59,7 @@ module Html2rss
       # @param path [String]
       # @return [Boolean]
       def feed_render_path?(path)
-        return true if FEED_RENDER_PATH === path
+        return !Routes::ApiV1::FeedRoutes.customize_path?(path) if FEED_RENDER_PATH === path
 
         !RequestTarget.api_path?(path) && Routes::FeedPages.feed_path?(path)
       end

@@ -20,7 +20,7 @@ module Html2rss
           # @param url [String] channel URL bound to the token
           # @param strategy [String, nil] token strategy; nil or blank resolves to the default
           # @param selectors [Hash{Symbol=>Object}, nil] validated selectors, see {SelectorsDocument.parse}
-          # @param options [Hash{Symbol=>Object}, nil] validated options, see {RefineOptionsDocument.parse}
+          # @param options [Hash{Symbol=>Object}, nil] validated options, see {CustomizeOptionsDocument.parse}
           # @return [Hash{Symbol=>Object}]
           # @raise [Html2rss::Web::BadRequestError] when the strategy is unsupported
           def for_token(url:, strategy: nil, selectors: nil, options: nil)

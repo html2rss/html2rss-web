@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { FeedCreationError, FeedRecord } from '../api/contracts';
-import type { RefineFeedOptions } from '../refine';
+import type { CustomizeFeedOptions } from '../customize';
 import { normalizeFeedCreationError, requestFeedCreation } from '../feeds/feedsService';
 
 interface CreationState {
@@ -32,7 +32,7 @@ export function useFeedCreation() {
   async function createFeed(
     normalizedUrl: string,
     token: string,
-    refineOptions?: RefineFeedOptions,
+    customizeOptions?: CustomizeFeedOptions,
     onCreated?: (feed: FeedRecord) => void
   ) {
     const requestId = requestIdReference.current + 1;
@@ -40,7 +40,7 @@ export function useFeedCreation() {
     setState((previous) => ({ ...previous, isCreating: true, error: undefined }));
 
     try {
-      const feed = await requestFeedCreation(normalizedUrl, token, refineOptions);
+      const feed = await requestFeedCreation(normalizedUrl, token, customizeOptions);
       if (requestIdReference.current === requestId) {
         onCreated?.(feed);
         setState((previous) => ({ ...previous, isCreating: false, error: undefined, result: feed }));
