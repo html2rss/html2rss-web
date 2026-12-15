@@ -46,8 +46,8 @@ make dev
 | ------------------------------ | ---------------------------------------------------------- |
 | `make setup`                   | Install Ruby and Node dependencies.                        |
 | `make dev`                     | Run Ruby (port 4000) and frontend (port 4001) dev servers. |
-| `make ready`                   | Pre-commit gate: `make quick-check` + `bundle exec rspec`. |
-| `make ci-ready`                | CI parity gate: `make ready` + `make openapi-verify` + frontend e2e smoke. |
+| `make ready`                   | Pre-commit gate: `make quick-check` + `make test-frontend` + `bundle exec rspec` + `make openapi-verify`. |
+| `make ci-ready`                | CI parity gate: `make ready` + frontend e2e smoke. |
 | `make test`                    | Run Ruby and frontend test suites.                         |
 | `make lint`                    | Run all linters.                                           |
 | `make yard-verify-public-docs` | Enforce typed YARD docs for public methods in `app/`.      |

@@ -123,9 +123,10 @@ quick-check: ## Fast local checks (Ruby lint/docs + frontend format/typecheck)
 	$(MAKE) lint-js
 	@echo "Quick checks complete!"
 
-ready: ## Pre-commit gate (quick checks + RSpec + OpenAPI verify)
+ready: ## Pre-commit gate (quick checks + frontend unit/contract tests + RSpec + OpenAPI verify)
 	@echo "Running pre-commit checks..."
 	$(MAKE) quick-check
+	$(MAKE) test-frontend
 	bundle exec rspec
 	$(MAKE) openapi-verify
 	@echo "Pre-commit checks complete!"
