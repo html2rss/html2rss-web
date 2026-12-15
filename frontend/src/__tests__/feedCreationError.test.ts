@@ -41,6 +41,19 @@ describe('feedCreationError', () => {
     });
   });
 
+  it('treats a bare 500 as a retryable server failure, not an unreachable server', () => {
+    const error = normalizeFeedCreationErrorFromResponse(500, undefined);
+
+    expect(error).toMatchObject({
+      kind: 'server',
+      code: 'SERVER_ERROR',
+      retryable: true,
+      nextAction: 'retry',
+      message: COPY.unableToCompleteCreation,
+      status: 500,
+    });
+  });
+
   it('maps extraction-empty envelopes to corrective input errors', () => {
     const error = normalizeFeedCreationErrorFromResponse(422, {
       kind: 'input',

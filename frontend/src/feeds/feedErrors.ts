@@ -242,5 +242,5 @@ export function isErrorEnvelope(value: unknown): value is RawErrorEnvelope {
 }
 
 function isTransientStatus(status: number): boolean {
-  return [408, 409, 425, 429, 500, 502, 503, 504].includes(status);
+  return [408, 409, 425, 429, 502, 503, 504].includes(status);
 }
