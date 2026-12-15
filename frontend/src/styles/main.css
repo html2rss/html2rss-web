@@ -1,5 +1,7 @@
 #app {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
 /* Shared frame: in-flow top bar, top-aligned content, in-flow footer. Every state (create, token prompt,
@@ -7,7 +9,9 @@
 .page-shell {
   --top-bar-height: 3rem;
   --frame-content-gap: var(--space-4);
+  --layout-page-max-width: 76rem;
 
+  flex: 1;
   min-height: 100vh;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -273,6 +277,26 @@
   border-color: var(--border-strong);
 }
 
+.landing-value-line {
+  margin-block: 0;
+  color: var(--text-soft);
+  font-size: var(--font-size-2);
+  text-align: center;
+}
+
+.featured-feeds {
+  padding: var(--space-3);
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-base);
+}
+
+.catalog-hit__source {
+  color: var(--text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-00);
+}
+
 .catalog-hit__excerpt {
   color: var(--text-muted);
   font-size: var(--font-size-00);
@@ -312,6 +336,46 @@
   font-size: var(--font-size-00);
   letter-spacing: var(--letter-spacing-meta);
   text-transform: uppercase;
+}
+
+.dominant-field__action--primary {
+  background: var(--accent);
+  color: var(--text-inverse);
+}
+
+.dominant-field__action--primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+
+.dominant-field__clear {
+  position: absolute;
+  right: calc(var(--control-height-lg) + var(--space-1));
+  top: 50%;
+  width: var(--control-height);
+  height: var(--control-height);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-size-2);
+  cursor: pointer;
+}
+
+.dominant-field__clear:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.dominant-field__clear:hover:not(:disabled) {
+  color: var(--text-strong);
+}
+
+.dominant-field:has(> .dominant-field__clear) {
+  --control-input-lg-padding-inline: var(--space-4) calc(var(--control-height-lg) + var(--control-height));
 }
 
 .dominant-field__action--soft {
@@ -990,7 +1054,6 @@
 /* Feed workspace: the created feed and its controls beside the preview. The workspace widens the shared
    frame (top bar included) through the page token, so their content edges stay aligned. */
 .page-shell:has(.feed-workspace) {
-  --layout-page-max-width: 76rem;
   --layout-rail-shell: 100%;
 }
 

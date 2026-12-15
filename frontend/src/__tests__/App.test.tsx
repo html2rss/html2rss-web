@@ -423,11 +423,15 @@ describe('App', () => {
       );
     });
     const starters = screen.getByRole('status');
-    expect(starters.querySelector('.ui-eyebrow')?.textContent).toBe(COPY.feedDirectory);
+    expect(starters.querySelector('.ui-eyebrow')?.textContent).toBe(COPY.featuredFeeds);
+    expect(starters.querySelector('a[href^="https://html2rss.github.io"]')).toBeNull();
+    expect(starters).toHaveTextContent('Food and Agriculture Organization');
+    expect(starters).toHaveTextContent('fao.org');
+    expect(screen.getByText(COPY.valueLine)).toBeInTheDocument();
     expect(screen.queryByText(COPY.feedDirectoryIntro)).not.toBeInTheDocument();
     expect(screen.queryByText(COPY.feedDirectoryLearnMore)).not.toBeInTheDocument();
     expect(document.querySelector('.notice')).toBeNull();
-    expect(screen.getByRole('list', { name: COPY.feedDirectory })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: COPY.featuredFeeds })).toBeInTheDocument();
     const directoryLink = screen.getByRole('link', { name: COPY.browseFeedDirectory(1) });
     expect(directoryLink).toHaveAttribute(
       'href',
@@ -438,6 +442,46 @@ describe('App', () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByLabelText(COPY.urlLabel));
     });
+  });
+
+  it('shows a Clear URL button only when the field has text, and clearing refocuses the input', async () => {
+    mockUseAccessToken.mockReturnValue({
+      token: 'session-token',
+      hasToken: true,
+      saveToken: mockSaveToken,
+      clearToken: mockClearToken,
+      isLoading: false,
+      error: undefined,
+    });
+
+    render(<App />);
+
+    const input = await screen.findByLabelText(COPY.urlLabel);
+    expect(screen.queryByRole('button', { name: COPY.clearUrl })).not.toBeInTheDocument();
+
+    fireEvent.input(input, { target: { value: 'example.com/articles' } });
+    fireEvent.click(screen.getByRole('button', { name: COPY.clearUrl }));
+
+    expect(input).toHaveValue('');
+    expect(document.activeElement).toBe(input);
+    expect(screen.queryByRole('button', { name: COPY.clearUrl })).not.toBeInTheDocument();
+  });
+
+  it('shows the landing value line only before creation starts', () => {
+    const { unmount } = render(<App />);
+    expect(screen.getByText(COPY.valueLine)).toBeInTheDocument();
+    unmount();
+
+    mockUseFeedCreation.mockReturnValue({
+      isCreating: true,
+      result: undefined,
+      error: undefined,
+      createFeed: mockCreateFeed,
+      clearError: mockClearCreationError,
+      clearResult: mockClearResult,
+    });
+    render(<App />);
+    expect(screen.queryByText(COPY.valueLine)).not.toBeInTheDocument();
   });
 
   it('hides included-feed starters when the URL field is non-empty', async () => {
@@ -462,7 +506,7 @@ describe('App', () => {
     });
 
     expect(screen.queryByRole('link', { name: 'FAO Newsroom' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: COPY.feedDirectory })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: COPY.featuredFeeds })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.browseFeedDirectory(1) })).toHaveAttribute(
       'href',
       'https://html2rss.github.io/feed-directory/#!url=http%3A%2F%2Flocalhost%3A3000%2F'
@@ -507,7 +551,7 @@ describe('App', () => {
       expect(screen.getByRole('option', { name: 'Anthropic — News' })).toBeInTheDocument();
     });
     expect(screen.queryByRole('link', { name: 'FAO Newsroom' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: COPY.feedDirectory })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: COPY.featuredFeeds })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: COPY.browseFeedDirectory(2) })).toBeInTheDocument();
   });
 

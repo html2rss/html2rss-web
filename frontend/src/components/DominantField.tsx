@@ -17,8 +17,10 @@ interface DominantFieldProperties {
   disabled?: boolean;
   actionLabel: string;
   actionText: string;
-  actionVariant?: 'default' | 'soft';
+  actionVariant?: 'default' | 'soft' | 'primary';
   onAction?: () => void;
+  clearLabel?: string;
+  onClear?: () => void;
   onInput?: InputProperties['onInput'];
   onKeyDown?: InputProperties['onKeyDown'];
   inputRef?: Ref<HTMLInputElement>;
@@ -65,6 +67,8 @@ export function DominantField({
   actionText,
   actionVariant = 'default',
   onAction,
+  clearLabel,
+  onClear,
   onInput,
   onKeyDown,
   inputRef,
@@ -113,10 +117,21 @@ export function DominantField({
         )}
         {error ? <span class="field-error">{error}</span> : undefined}
       </label>
+      {onClear && clearLabel && value !== '' && (
+        <button
+          type="button"
+          class="dominant-field__clear"
+          disabled={disabled}
+          aria-label={clearLabel}
+          onClick={onClear}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      )}
       <button
         type={onAction ? 'button' : 'submit'}
         class={`dominant-field__action${actionText.length > 1 ? ' dominant-field__action--text' : ''}${
-          actionVariant === 'soft' ? ' dominant-field__action--soft' : ''
+          actionVariant === 'default' ? '' : ` dominant-field__action--${actionVariant}`
         }`}
         disabled={disabled}
         aria-label={actionLabel}

@@ -6,7 +6,9 @@ export const COPY = {
   previewChecking: 'Checking preview',
   customizePreviewWaitsForFix: 'Fix the highlighted field to update the preview.',
   feedReady: 'Feed ready',
+  valueLine: 'Turn web pages into RSS feeds.',
   urlLabel: 'URL',
+  clearUrl: 'Clear URL',
   urlPlaceholder: 'example.com/articles',
   feedUrl: 'Feed URL',
   tokenTitle: 'Access token',
@@ -37,6 +39,7 @@ export const COPY = {
   */
   browseFeedDirectory: (count = 0) =>
     count > 0 ? `Browse Feed Directory (${count})` : 'Browse Feed Directory',
+  featuredFeeds: 'Featured feeds',
   feedDirectoryIntro: 'Start with a ready-made feed from this instance.',
   feedDirectoryLearnMore: 'Learn how the Feed Directory works.',
   catalogFindHint: 'Matching feeds.',

@@ -50,25 +50,24 @@ If a page looks like it came from a different product, the change is wrong even 
 
 ### Vocabulary
 
-| Job | Words |
-| --- | --- |
-| Input | **URL** |
-| Output | **Feed URL** |
-| Create | **Create feed** / **Creating feed** |
-| Result | **Feed ready** / **Copy feed URL** |
-| Retry | **Try again** (button only) |
+| Job     | Words                                  |
+| ------- | -------------------------------------- |
+| Input   | **URL**                                |
+| Output  | **Feed URL**                           |
+| Create  | **Create feed** / **Creating feed**    |
+| Result  | **Feed ready** / **Copy feed URL**     |
+| Retry   | **Try again** (button only)            |
 | Preview | **Checking preview** / **Check again** |
-| Catalog | **Feed Directory** |
-| Token | **Access token** |
+| Catalog | **Feed Directory**                     |
+| Token   | **Access token**                       |
 
 ## Non-Negotiable Surface Rules
 
 - Background must use the same dark canvas and top-light treatment defined in `shared-ui.css`.
 - Shared cards must use the same border, radius, and surface treatment via `.ui-card` (plus modifiers). No page-local framed-surface forks.
 - Shared feed/preview items must use `.ui-item-list` / `.ui-item` / `.ui-item__*` grammar.
-- Serif display typography is reserved for major titles (`.ui-display-title`) and the wordmark.
-- Sans UI typography is the default for controls, supporting copy, and metadata.
-- Mono is reserved for URLs, tokens, and machine-like values.
+- Manrope is the one typeface for all text, including display titles (`.ui-display-title`) and the wordmark; hierarchy comes from size and weight, not a second family.
+- IBM Plex Mono is reserved for URLs, tokens, source domains, and machine-like values.
 - Eyebrow text uses `.ui-eyebrow` (including `.ui-eyebrow--ghost` for visually hidden labels). Do not invent a parallel `.field-label` system.
 - Spacing must come from the token scale only. Letter-spacing uses `--eyebrow-letter-spacing`, `--letter-spacing-meta`, `--letter-spacing-display`, and `--letter-spacing-title`.
 
@@ -148,13 +147,13 @@ The UI is dark only, so one accent set applies. Originals live in `public/brand/
 
 `public/manifest.webmanifest` makes the app installable as a display-only web app (no service worker, no offline mode). `background_color` and `theme_color` are both `#080808`, matching the `theme-color` meta in `frontend/index.html`. Icon URLs, `start_url` and `scope` are root-absolute, so serving under a sub-path is unsupported. Installed on Android, html2rss appears in the share sheet (`share_target`, GET to `/`); the SPA prefills from `url`, else the first http(s) URL in `text` or `title`.
 
-| Token | Value | Role | Contrast |
-| --- | --- | --- | --- |
-| `--accent` | `#ff8800` | links, primary button fill, spinner, checkbox accent | 8.37:1 on `--canvas` `#080808`, 7.41:1 on `#17181c` |
-| `--accent-strong` | `#ffa640` | primary button hover | 10.46:1 with `--text-inverse` |
-| `--text-inverse` | `#050505` | label on the primary button | 8.52:1 on `--accent` |
-| `--focus-ring` | 2px `--canvas` gap + 2px `--accent` | every focus indicator | 8.37:1 against the canvas (3:1 required); the gap keeps it visible on the orange button |
-| `--color-rgb-reader` | `255 136 0` | reader/highlight tints (12% and 24% alpha) | decorative |
+| Token                | Value                               | Role                                                 | Contrast                                                                                |
+| -------------------- | ----------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `--accent`           | `#ff8800`                           | links, primary button fill, spinner, checkbox accent | 8.37:1 on `--canvas` `#080808`, 7.41:1 on `#17181c`                                     |
+| `--accent-strong`    | `#ffa640`                           | primary button hover                                 | 10.46:1 with `--text-inverse`                                                           |
+| `--text-inverse`     | `#050505`                           | label on the primary button                          | 8.52:1 on `--accent`                                                                    |
+| `--focus-ring`       | 2px `--canvas` gap + 2px `--accent` | every focus indicator                                | 8.37:1 against the canvas (3:1 required); the gap keeps it visible on the orange button |
+| `--color-rgb-reader` | `255 136 0`                         | reader/highlight tints (12% and 24% alpha)           | decorative                                                                              |
 
 ### Self-hosted feed surface (XSL)
 
@@ -258,9 +257,10 @@ If you think you need another surface token, the burden of proof is high.
 
 ## Typography Rules
 
-- `--font-family-display` is for primary titles and the wordmark only.
-- `--font-family-ui` is the default everywhere else.
-- `--font-family-mono` is for feed URLs, tokens, and similarly mechanical strings.
+- Manrope (variable) for all text; IBM Plex Mono (weights 400 and 500 only) for mechanical strings. Both are self-hosted through `@fontsource-variable/manrope` and `@fontsource/ibm-plex-mono`, imported in `frontend/src/main.tsx`. No CDN.
+- `--font-family-ui` and `--font-family-display` both resolve to Manrope; `--font-family-mono` is IBM Plex Mono. Each keeps system fallbacks.
+- The server-rendered feed page (`public/rss.xsl`) loads only `shared-ui.css`, so it renders the system fallbacks until it can serve the bundled font files.
+- `--font-family-mono` is for feed URLs, tokens, source domains, and similarly mechanical strings.
 - `ui-eyebrow` is the only pattern for small uppercase metadata labels.
 
 - `.ui-display-title` sizes from `--font-size-display` (≈1.5–1.9rem); `.ui-eyebrow` stays on `--font-size-00`.
@@ -330,6 +330,15 @@ These are common signs that the system is drifting:
 - token gate replacing the URL composer instead of a dialog over inert create
 
 If you see one of these, consolidate instead of layering more CSS.
+
+## Decided Against
+
+- Auto-submitting sample URL chips: each click mints a real feed on the operator's instance and third-party examples drift; featured feeds are the try-it path.
+- An inline Paste button: `navigator.clipboard` is missing on plain-HTTP/LAN installs this doctrine requires, and permission prompts add friction.
+- Docking the URL input on result views: it competes with Copy feed URL as the primary action.
+- Favicons in directory rows: third-party requests leak a private instance's visits.
+- Per-row Copy/Inspect actions: they double the targets in a row that is already a link.
+- An Enter-key hint: noise; Enter already works.
 
 ## Change Policy
 
