@@ -37,6 +37,20 @@ describe('appRoute', () => {
       });
     });
 
+    it('trims a trailing period from a shared link', () => {
+      expect(read(`?text=${encodeURIComponent('see https://x.com/a.')}`)).toEqual({
+        kind: 'create',
+        prefillUrl: 'https://x.com/a',
+      });
+    });
+
+    it('trims a trailing parenthesis from a shared link', () => {
+      expect(read(`?text=${encodeURIComponent('(see https://x.com/a)')}`)).toEqual({
+        kind: 'create',
+        prefillUrl: 'https://x.com/a',
+      });
+    });
+
     it('gives no prefill when text has no URL', () => {
       expect(read('?text=just+some+words')).toEqual({ kind: 'create' });
     });
