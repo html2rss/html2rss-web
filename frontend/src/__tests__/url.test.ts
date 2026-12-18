@@ -30,4 +30,26 @@ describe('url', () => {
     expect(expandCreateUrl('ftp://example.com')).toEqual({ error: 'invalid' });
     expect(expandCreateUrl('not a url')).toEqual({ error: 'invalid' });
   });
+
+  it.each([
+    ['example.xn--p1ai', 'https://example.xn--p1ai'],
+    ['пример.рф', 'https://пример.рф'],
+    ['example.com:8080/feed', 'https://example.com:8080/feed'],
+    ['192.168.0.1', 'https://192.168.0.1'],
+    ['localhost', 'https://localhost'],
+    ['localhost:3000', 'https://localhost:3000'],
+    ['example.com/a/b?x=1#top', 'https://example.com/a/b?x=1#top'],
+    ['example.com?x=1', 'https://example.com?x=1'],
+  ])('normalizeUserUrl prefixes host-like %s', (input, expected) => {
+    expect(normalizeUserUrl(input)).toBe(expected);
+    expect(isNormalizedHttpUrl(input)).toBe(true);
+  });
+
+  it.each(['hello world', 'foo', 'user@example.com'])(
+    'normalizeUserUrl leaves free text %s alone',
+    (input) => {
+      expect(normalizeUserUrl(input)).toBe(input);
+      expect(isNormalizedHttpUrl(input)).toBe(false);
+    }
+  );
 });
