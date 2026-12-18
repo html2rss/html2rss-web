@@ -1,6 +1,17 @@
 const SCHEME_PATTERN = /^[a-z][\d+.a-z-]*:\/\//i;
-const HOST_LIKE_PATTERN =
-  /^(localhost(?::\d+)?|(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|(?:[\da-z-]+\.)+[a-z]{2,}(?::\d+)?)(?:[#/?].*)?$/i;
+
+function isHostLike(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(`https://${value}`);
+  } catch {
+    return false;
+  }
+  if (url.username || url.password) return false;
+
+  const { hostname } = url;
+  return hostname === 'localhost' || hostname.includes('.') || hostname.startsWith('[');
+}
 
 export function normalizeUserUrl(rawValue: string): string {
   const value = rawValue.trim();
@@ -8,7 +19,7 @@ export function normalizeUserUrl(rawValue: string): string {
 
   if (value.startsWith('//')) return `https:${value}`;
   if (SCHEME_PATTERN.test(value)) return value;
-  if (HOST_LIKE_PATTERN.test(value)) return `https://${value}`;
+  if (isHostLike(value)) return `https://${value}`;
 
   return value;
 }
