@@ -88,6 +88,7 @@ export type GetConfigCatalogResponses = {
                 };
                 parameters: {
                     defaults: {
+                        author?: string | null;
                         blog?: string | null;
                         city?: string | null;
                         id?: string | null;
@@ -98,6 +99,9 @@ export type GetConfigCatalogResponses = {
                         sort?: string | null;
                     };
                     schema: {
+                        author?: {
+                            type: string;
+                        } | null;
                         blog?: {
                             type: string;
                         } | null;
