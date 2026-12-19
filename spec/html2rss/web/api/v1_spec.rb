@@ -299,6 +299,20 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       )
     end
 
+    it 'types catalog parameters as free-form maps in the OpenAPI contract', openapi: false do
+      skip 'public/openapi.yaml is being regenerated' if ENV['OPENAPI']
+
+      parameters = YAML.safe_load_file('public/openapi.yaml').dig(
+        'paths', '/configs', 'get', 'responses', '200', 'content', 'application/json', 'schema',
+        'properties', 'data', 'properties', 'configs', 'items', 'properties', 'parameters', 'properties'
+      )
+
+      expect(parameters.transform_values { |schema| schema.except('description') }).to eq(
+        'defaults' => { 'type' => 'object', 'additionalProperties' => true },
+        'schema' => { 'type' => 'object', 'additionalProperties' => true }
+      )
+    end
+
     it 'returns 404 when the catalog is disabled', :aggregate_failures do
       ClimateControl.modify(CONFIG_CATALOG_ENABLED: 'false') do
         get '/api/v1/configs'

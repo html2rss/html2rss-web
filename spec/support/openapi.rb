@@ -312,6 +312,20 @@ if ENV['OPENAPI']
           body_properties&.merge!(customize_option_properties, 'strategy' => strategy_property)
         end
 
+        if normalized == '/configs' && verb == 'get'
+          # Parameter names come from the config set; inferring them would churn the contract on every configs bump.
+          normalized_paths[normalized][verb]
+            .dig('responses', '200', 'content', 'application/json', 'schema', 'properties', 'data', 'properties',
+                 'configs', 'items', 'properties', 'parameters', 'properties')
+            &.merge!(
+              'defaults' => { 'type' => 'object',
+                              'description' => 'Default value per parameter name.',
+                              'additionalProperties' => true },
+              'schema' => { 'type' => 'object', 'additionalProperties' => true,
+                            'description' => 'Parameter definition per parameter name, from the config.' }
+            )
+        end
+
         if normalized == '/' && verb == 'get'
           # The token is optional here (security allows anonymous), so the recorded header is not a required parameter.
           normalized_paths[normalized][verb]['parameters']&.reject! do |parameter|

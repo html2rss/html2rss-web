@@ -87,45 +87,17 @@ export type GetConfigCatalogResponses = {
                     state: string;
                 };
                 parameters: {
+                    /**
+                     * Default value per parameter name.
+                     */
                     defaults: {
-                        author?: string | null;
-                        blog?: string | null;
-                        city?: string | null;
-                        id?: string | null;
-                        orcid_id?: string | null;
-                        r?: string | null;
-                        region?: string | null;
-                        section?: string | null;
-                        sort?: string | null;
+                        [key: string]: unknown;
                     };
+                    /**
+                     * Parameter definition per parameter name, from the config.
+                     */
                     schema: {
-                        author?: {
-                            type: string;
-                        } | null;
-                        blog?: {
-                            type: string;
-                        } | null;
-                        city?: {
-                            type: string;
-                        } | null;
-                        id?: {
-                            type: string;
-                        } | null;
-                        orcid_id?: {
-                            type: string;
-                        } | null;
-                        r?: {
-                            type: string;
-                        } | null;
-                        region?: {
-                            type: string;
-                        } | null;
-                        section?: {
-                            type: string;
-                        } | null;
-                        sort?: {
-                            type: string;
-                        } | null;
+                        [key: string]: unknown;
                     };
                 };
                 path: string;
