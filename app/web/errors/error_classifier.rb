@@ -64,7 +64,7 @@ module Html2rss
           in TooManyRequestsError then http_decision(error, Decisions::RETRY_META.merge(kind: 'client'))
           in UnauthorizedError then http_decision(error, Decisions::AUTH_META)
           in SchemaInvalidError then http_decision(error, Decisions::INPUT_META.merge(issues: issues(error.report)))
-          in BadRequestError | ForbiddenError then http_decision(error, Decisions::INPUT_META)
+          in BadRequestError | ForbiddenError | FeedRecreateRequiredError then http_decision(error, Decisions::INPUT_META)
           in HealthCheckFailedError then http_decision(error,
                                                        Decisions::INPUT_META.merge(kind: 'server', next_action: 'none'))
           in HttpError then http_decision(error, Decisions::RETRY_META.merge(kind: 'server'))

@@ -8,8 +8,8 @@ RSpec.describe Html2rss::Web::FeedToken do
       it 'versions customize claims and leaves plain tokens unversioned', :aggregate_failures do
         create = ->(**claims) { described_class.create(username: 'a', url: 'https://example.com', secret_key: 's', **claims) }
 
-        expect(create.call(selectors: { items: { selector: 'a' } }).customize_version).to eq(1)
-        expect(create.call(options: { channel: { language: 'de' } }).customize_version).to eq(1)
+        expect(create.call(selectors: { items: { selector: 'a' } }).customize_version).to eq(2)
+        expect(create.call(options: { channel: { language: 'de' } }).customize_version).to eq(2)
         expect(create.call.customize_version).to be_nil
       end
 
@@ -474,7 +474,7 @@ RSpec.describe Html2rss::Web::FeedToken do
       token = token_with(options)
 
       expect(wire(token)['p']['v']).to eq(Html2rss::Web::CustomizeSchema::VERSION)
-      expect(Html2rss::Web::FeedToken::Signer.valid_signature?(token.with(customize_version: 2), secret)).to be(false)
+      expect(Html2rss::Web::FeedToken::Signer.valid_signature?(token.with(customize_version: 1), secret)).to be(false)
       expect(Html2rss::Web::FeedToken::Signer.valid_signature?(token.with(customize_version: nil), secret)).to be(false)
     end
 
@@ -501,7 +501,7 @@ RSpec.describe Html2rss::Web::FeedToken do
       token = Html2rss::Web::FeedToken::Signer.create(username: 'alice', url: 'https://example.com/feed',
                                                       secret_key: secret, selectors:, options:)
       payload = { username: 'alice', url: 'https://example.com/feed', expires_at: token.expires_at,
-                  selectors:, options:, customize_version: 1 }
+                  selectors:, options:, customize_version: 2 }
 
       expect(token.signature).to eq(OpenSSL::HMAC.hexdigest('SHA256', secret, JSON.generate(payload)))
     end
