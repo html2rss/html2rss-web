@@ -892,7 +892,7 @@ export type RenderFeedByTokenErrors = {
      */
     403: string;
     /**
-     * returns 422 for empty extraction feeds in xml representation
+     * returns 422 for empty extraction, or FEED_RECREATE_REQUIRED when the token predates the current parser and must be recreated
      */
     422: string;
     /**
