@@ -20,6 +20,7 @@ overrides:
   source-map-js: ">=1.2.2"
   cross-spawn@<7.1.0: "^7.1.0"
   css-what@<8.1.0: ">=8.1.0"
+  "@hey-api/shared>semver": "^7.8.6"
 # No patched braces release. Reached only through stylelint glob matching.
 auditConfig:
   ignoreGhsas:
