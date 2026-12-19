@@ -4,9 +4,7 @@ source 'https://rubygems.org'
 
 git_source(:github) { |repo_name| "https://github.com/#{repo_name}" }
 
-# Temporary: core master carries the HTML5 parser (core #822) that motivates CustomizeSchema v2.
-# Revert to the released '~> 0.38' constraint (version bump) at the core release; keep the PR draft until then.
-gem 'html2rss', github: 'html2rss/html2rss', ref: '07e98a180287a008afc07f465f548b132a1480ce'
+gem 'html2rss', '~> 0.39'
 gem 'html2rss-configs', github: 'html2rss/html2rss-configs'
 
 # Use these instead of the two above (uncomment them) when developing locally:
