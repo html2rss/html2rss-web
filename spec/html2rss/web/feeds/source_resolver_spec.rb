@@ -307,6 +307,14 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
         allow(Html2rss::Web::LocalConfig).to receive(:global).and_return({ headers: { 'X' => '1' } })
       end
 
+      def signed_as_version1(**claims)
+        token = Html2rss::Web::FeedToken.generate('alice', url, strategy: 'faraday', **claims)
+        legacy = Html2rss::Web::FeedToken.validate(token).with(customize_version: 1)
+        allow(Html2rss::Web::FeedToken).to receive(:validate).and_call_original
+        allow(Html2rss::Web::FeedToken).to receive(:validate).with(token).and_return(legacy)
+        token
+      end
+
       def resolve_signed(**claims)
         token = Html2rss::Web::FeedToken.generate('alice', url, strategy: 'faraday', **claims)
         described_class.call(request_for(:token, name: nil, token:))
@@ -338,6 +346,23 @@ RSpec.describe Html2rss::Web::Feeds::SourceResolver do
           expect { resolve_signed(**claims) }.to raise_error(Html2rss::Web::ForbiddenError, 'Customize is disabled')
         end
         expect(resolve_signed.generator_input).to include(auto_source: {})
+      end
+
+      it 'mints version 2 and serves it' do
+        token = Html2rss::Web::FeedToken.generate('alice', url, selectors:, options:)
+
+        expect(Html2rss::Web::FeedToken.validate(token).customize_version).to eq(2)
+        expect(described_class.call(request_for(:token, name: nil, token:)).generator_input).to include(selectors:)
+      end
+
+      it 'rejects version-1 selectors with the recreate error but still serves version-1 options',
+         :aggregate_failures do
+        legacy = ->(**claims) { signed_as_version1(**claims) }
+
+        expect { described_class.call(request_for(:token, name: nil, token: legacy.call(selectors:, options:))) }
+          .to raise_error(Html2rss::Web::FeedRecreateRequiredError)
+        served = described_class.call(request_for(:token, name: nil, token: legacy.call(options:)))
+        expect(served.generator_input).to include(filters: options[:filters])
       end
 
       it 'rejects verified claims whose customize version is unsupported' do

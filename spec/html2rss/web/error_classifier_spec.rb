@@ -55,6 +55,14 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class.classify(Html2rss::Web::BadRequestError.new('nope')).issues).to be_nil
     end
 
+    it 'classifies a feed that must be recreated as a visible, non-retryable 422', :aggregate_failures do
+      decision = described_class.classify(Html2rss::Web::FeedRecreateRequiredError.new)
+
+      expect(decision).to have_attributes(status: 422, code: 'FEED_RECREATE_REQUIRED', kind: 'input',
+                                          retryable: false, next_action: 'correct_input')
+      expect(decision.message).to include('Recreate this feed')
+    end
+
     it 'walks the cause chain once per distinct exception, even for equal-looking exceptions', :aggregate_failures do
       inner = StandardError.new('same')
       outer = with_cause(StandardError.new('same'), inner)

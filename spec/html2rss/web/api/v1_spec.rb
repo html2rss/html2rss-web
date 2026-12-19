@@ -627,6 +627,39 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       end
     end
 
+    describe 'tokens signed with the previous customize version' do
+      def legacy_token(**claims)
+        token = Html2rss::Web::FeedToken.generate('admin', feed_url, strategy: 'default', **claims)
+        legacy = Html2rss::Web::FeedToken.validate(token).with(customize_version: 1)
+        allow(Html2rss::Web::FeedToken).to receive(:validate).and_call_original
+        allow(Html2rss::Web::FeedToken).to receive(:validate).with(token).and_return(legacy)
+        token
+      end
+
+      # The feed endpoint's one 422 entry is the empty-extraction example; its description names this case too.
+      it 'asks to recreate a feed whose version-1 token carries selectors, before any fetch', :aggregate_failures,
+         openapi: false do
+        token = legacy_token(selectors: { items: { selector: 'a' } })
+        allow(Html2rss::Web::Feeds::Service).to receive(:call)
+
+        get "/api/v1/feeds/#{token}", {}, { 'HTTP_ACCEPT' => 'application/feed+json' }
+
+        expect(last_response.status).to eq(422)
+        expect(last_response.body).to include('Recreate this feed')
+        expect(Html2rss::Web::Feeds::Service).not_to have_received(:call)
+      end
+
+      it 'still renders a version-1 token that carries options but no selectors', openapi: false do
+        expect(json_feed_response_for(legacy_token(options: { channel: { language: 'de' } })).first).to eq(200)
+      end
+
+      it 'renders a version-2 token with selectors', openapi: false do
+        token = Html2rss::Web::FeedToken.generate('admin', feed_url, selectors: { items: { selector: 'a' } })
+
+        expect(json_feed_response_for(token).first).to eq(200)
+      end
+    end
+
     it 'prefers xml when Accept quality outranks json', :aggregate_failures do
       token = Html2rss::Web::FeedToken.generate('admin', feed_url, strategy: 'default')
 
@@ -728,7 +761,9 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(cache_control).to include('no-store')
     end
 
-    it 'returns 422 for empty extraction feeds in xml representation', :aggregate_failures do
+    it 'returns 422 for empty extraction feeds in xml representation', :aggregate_failures,
+       openapi: { description: 'returns 422 for empty extraction, or FEED_RECREATE_REQUIRED when the token predates ' \
+                               'the current parser and must be recreated' } do
       token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/empty-xml", strategy: 'default')
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(extraction_empty_result)
 
@@ -740,7 +775,9 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.body).to eq(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message)
     end
 
-    it 'returns 422 for empty extraction feeds in json feed representation', :aggregate_failures do
+    it 'returns 422 for empty extraction feeds in json feed representation', :aggregate_failures,
+       openapi: { description: 'returns 422 for empty extraction, or FEED_RECREATE_REQUIRED when the token predates ' \
+                               'the current parser and must be recreated' } do
       token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/empty-json", strategy: 'default')
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(extraction_empty_result)
 

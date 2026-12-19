@@ -1872,7 +1872,8 @@ paths:
                 specific listing URL or explicit selectors.
               schema:
                 type: string
-          description: returns 422 for empty extraction feeds in xml representation
+          description: returns 422 for empty extraction, or FEED_RECREATE_REQUIRED
+            when the token predates the current parser and must be recreated
         '429':
           content:
             text/plain:
