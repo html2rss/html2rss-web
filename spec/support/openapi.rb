@@ -320,7 +320,7 @@ if ENV['OPENAPI']
             &.merge!(
               'defaults' => { 'type' => 'object',
                               'description' => 'Default value per parameter name.',
-                              'additionalProperties' => { 'type' => %w[string number boolean null] } },
+                              'additionalProperties' => true },
               'schema' => { 'type' => 'object', 'additionalProperties' => true,
                             'description' => 'Parameter definition per parameter name, from the config.' }
             )

@@ -308,8 +308,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       )
 
       expect(parameters.transform_values { |schema| schema.except('description') }).to eq(
-        'defaults' => { 'type' => 'object',
-                        'additionalProperties' => { 'type' => %w[string number boolean null] } },
+        'defaults' => { 'type' => 'object', 'additionalProperties' => true },
         'schema' => { 'type' => 'object', 'additionalProperties' => true }
       )
     end

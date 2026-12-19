@@ -91,7 +91,7 @@ export type GetConfigCatalogResponses = {
                      * Default value per parameter name.
                      */
                     defaults: {
-                        [key: string]: string | number | boolean | null;
+                        [key: string]: unknown;
                     };
                     /**
                      * Parameter definition per parameter name, from the config.

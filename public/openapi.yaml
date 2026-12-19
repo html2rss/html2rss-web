@@ -158,12 +158,7 @@ paths:
                             parameters:
                               properties:
                                 defaults:
-                                  additionalProperties:
-                                    type:
-                                    - string
-                                    - number
-                                    - boolean
-                                    - 'null'
+                                  additionalProperties: true
                                   description: Default value per parameter name.
                                   type: object
                                 schema:
