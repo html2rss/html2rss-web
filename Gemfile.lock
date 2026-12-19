@@ -1,7 +1,7 @@
 GIT
   remote: https://github.com/html2rss/html2rss
-  revision: cb8c2c9dd3c3f00cbc1d2d961dda0a49af676214
-  ref: cb8c2c9dd3c3f00cbc1d2d961dda0a49af676214
+  revision: 07e98a180287a008afc07f465f548b132a1480ce
+  ref: 07e98a180287a008afc07f465f548b132a1480ce
   specs:
     html2rss (0.38.0)
       addressable (~> 2.7)
