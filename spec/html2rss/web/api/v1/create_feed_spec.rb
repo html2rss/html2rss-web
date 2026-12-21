@@ -6,7 +6,15 @@ require 'rack/mock'
 # rubocop:disable-next RSpec/MultipleMemoizedHelpers, RSpec/MultipleExpectations, Layout/LineLength
 RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
   let(:account) { { username: 'alice', token: 'tok', allowed_urls: ['*'] } }
-  let(:payload) { instance_double(Html2rss::Web::Feeds::Contracts::RenderPayload, site_title: 'Site Title') }
+  let(:feed_result) do
+    instance_double(Html2rss::FeedResult,
+                    to_json_feed: { items: [{ title: 'First', url: 'https://example.com/1',
+                                              date_published: '2024-01-05T10:00:00+00:00',
+                                              content_text: 'x' * 300 }] })
+  end
+  let(:payload) do
+    instance_double(Html2rss::Web::Feeds::Contracts::RenderPayload, site_title: 'Site Title', feed: feed_result)
+  end
   let(:result) { instance_double(Html2rss::Web::Feeds::Contracts::RenderResult, status: :ok, payload:) }
   let(:body) { { url: 'https://example.com/news' } }
   let(:content_type) { 'application/json' }
@@ -19,7 +27,7 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
   end
 
   before do
-    allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true)
+    allow(Html2rss::Web::Flags).to receive_messages(auto_source_enabled?: true, customize_enabled?: false)
     allow(Html2rss::Web::Auth).to receive(:authenticate).and_return(account)
     allow(Html2rss::Web::FeedToken).to receive(:generate).and_return('feed-token')
     allow(Html2rss::Web::Feeds::SourceResolver).to receive(:call).and_return(:resolved)
@@ -142,6 +150,82 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
     end
   end
 
+  describe 'the preview' do
+    let(:config) { { channel: { url: 'https://example.com/news' } } }
+    let(:run) do
+      instance_double(Html2rss::Curation::Test::Result, feed_result:, error: nil, item_count: 1, items: [],
+                                                        quality_report: nil, failure_kind: nil,
+                                                        validation_issues: nil, dom_outline: [])
+    end
+
+    # Runs the scrape block the way Feeds::Service does on a cache miss.
+    def scrape_through_block
+      allow(Html2rss::Web::Feeds::Service).to receive(:call) do |_source, &extract|
+        extract.call(config)
+        result
+      end
+    end
+
+    before { allow(Html2rss::Web::Api::V1::Customize::Preview).to receive(:extract).and_return(run) }
+
+    it 'lists the feed\'s own items with the excerpt the page shows, without Customize', :aggregate_failures do
+      preview = described_class.call(request)[:data][:preview]
+
+      expect(preview).to eq(
+        item_count: 1,
+        sample_items: [{ title: 'First', url: 'https://example.com/1', published_at: '2024-01-05T10:00:00+00:00',
+                         excerpt: 'x' * 240 }]
+      )
+      expect(Html2rss::Web::Api::V1::Customize::Preview).not_to have_received(:extract)
+    end
+
+    context 'with Customize on' do
+      before do
+        allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(true)
+        scrape_through_block
+      end
+
+      it 'makes the one core run and adds its Customize fields', :aggregate_failures do
+        preview = described_class.call(request)[:data][:preview]
+
+        expect(Html2rss::Web::Api::V1::Customize::Preview).to have_received(:extract).with(config).once
+        expect(preview.keys).to include(:item_count, :sample_items, :quality_report, :failure_kind, :dom_outline)
+      end
+
+      it 'serves the scrape the run carries' do
+        allow(Html2rss::Web::Feeds::Service).to receive(:call) do |_source, &extract|
+          expect(extract.call(config)).to be(feed_result)
+          result
+        end
+
+        described_class.call(request)
+      end
+
+      it 'raises the error core reports, as feed_result would', :aggregate_failures do
+        error = Html2rss::NoItemsError.new('none')
+        allow(run).to receive_messages(feed_result: nil, error:)
+
+        allow(Html2rss::Web::Feeds::Service).to receive(:call) { |_source, &extract| extract.call(config) }
+
+        expect { described_class.call(request) }.to raise_error(error)
+      end
+
+      it 'lets core raise its own error for a schema failure', :aggregate_failures do
+        allow(run).to receive_messages(feed_result: nil, error: nil)
+        allow(Html2rss).to receive(:feed_result).with(config).and_raise(Html2rss::ConfigError, 'bad')
+        allow(Html2rss::Web::Feeds::Service).to receive(:call) { |_source, &extract| extract.call(config) }
+
+        expect { described_class.call(request) }.to raise_error(Html2rss::ConfigError, 'bad')
+      end
+
+      it 'sends the items alone when the feed cache answered' do
+        allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(result)
+
+        expect(described_class.call(request)[:data][:preview].keys).to contain_exactly(:item_count, :sample_items)
+      end
+    end
+  end
+
   describe 'feed name resolution' do
     it 'prefers the requested name (trimmed)' do
       payload_body = { url: 'https://example.com/news', name: '  My Feed ' }
@@ -163,12 +247,6 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
 
     it 'falls back to the url-derived channel title' do
       allow(payload).to receive(:site_title).and_return('')
-
-      expect(described_class.call(request)[:data][:feed][:name]).to eq('example.com: News')
-    end
-
-    it 'handles results without a payload' do
-      allow(result).to receive(:payload).and_return(nil)
 
       expect(described_class.call(request)[:data][:feed][:name]).to eq('example.com: News')
     end

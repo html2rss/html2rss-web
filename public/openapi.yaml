@@ -359,8 +359,180 @@ paths:
                         - created_at
                         - updated_at
                         type: object
+                      preview:
+                        description: The extraction create ran, so the result page
+                          makes no request of its own.
+                        properties:
+                          dom_outline:
+                            description: Repeated containers of the page, from core;
+                              empty unless no items were extracted.
+                            items:
+                              properties:
+                                count:
+                                  type: integer
+                                href:
+                                  type: string
+                                sample:
+                                  type: string
+                                selector:
+                                  type: string
+                              required:
+                              - selector
+                              - count
+                              - sample
+                              type: object
+                            type: array
+                          failure:
+                            anyOf:
+                            - description: 'Why a run that reached the page extracted
+                                nothing: core kind, classified code, message.'
+                              properties:
+                                code:
+                                  type: string
+                                kind:
+                                  type: string
+                                message:
+                                  type: string
+                              required:
+                              - kind
+                              - code
+                              - message
+                              type: object
+                            - type: 'null'
+                          failure_kind:
+                            anyOf:
+                            - enum:
+                              - schema
+                              - execution
+                              - min_items
+                              - quality
+                            - type: 'null'
+                          item_count:
+                            description: Full number of extracted items.
+                            type: integer
+                          quality_report:
+                            anyOf:
+                            - properties:
+                                defer_reason:
+                                  description: Why to prefer native_feed.
+                                  type: string
+                                metrics:
+                                  additionalProperties: true
+                                  properties:
+                                    enhance_gains:
+                                      properties:
+                                        descriptions_added:
+                                          type: integer
+                                        items_probed:
+                                          type: integer
+                                        keys_added:
+                                          additionalProperties:
+                                            type: integer
+                                          type: object
+                                        no_op:
+                                          type: boolean
+                                      required:
+                                      - items_probed
+                                      - keys_added
+                                      - descriptions_added
+                                      - no_op
+                                      type: object
+                                    excluded_items:
+                                      description: Items the signed filters dropped;
+                                        present only when > 0.
+                                      type: integer
+                                    item_count:
+                                      type: integer
+                                  type: object
+                                native_feed:
+                                  description: The page's own feed, when core found
+                                    one.
+                                  format: uri
+                                  type: string
+                                suggestions:
+                                  additionalProperties:
+                                    items:
+                                      properties:
+                                        patch:
+                                          additionalProperties: true
+                                          description: Config fragment to deep-merge
+                                            into the options.
+                                          type: object
+                                        summary:
+                                          type: string
+                                      required:
+                                      - patch
+                                      - summary
+                                      type: object
+                                    type: array
+                                  description: Fixes by warning code, from core; absent
+                                    when none applies.
+                                  type: object
+                                warnings:
+                                  items:
+                                    type: string
+                                  type: array
+                              required:
+                              - warnings
+                              - metrics
+                              type: object
+                            - type: 'null'
+                          sample_items:
+                            description: The feed's first 100 items; item_count is
+                              the full count.
+                            items:
+                              properties:
+                                excerpt:
+                                  anyOf:
+                                  - type: string
+                                  - type: 'null'
+                                published_at:
+                                  anyOf:
+                                  - format: date-time
+                                    type: string
+                                  - type: 'null'
+                                title:
+                                  type: string
+                                url:
+                                  anyOf:
+                                  - type: string
+                                  - type: 'null'
+                              required:
+                              - title
+                              - url
+                              - published_at
+                              - excerpt
+                              type: object
+                            maxItems: 100
+                            type: array
+                          validation_issues:
+                            anyOf:
+                            - items:
+                                properties:
+                                  actual: {}
+                                  code:
+                                    type: string
+                                  expected: {}
+                                  message:
+                                    type: string
+                                  path:
+                                    items:
+                                      type: string
+                                    type: array
+                                required:
+                                - path
+                                - code
+                                - message
+                                type: object
+                              type: array
+                            - type: 'null'
+                        required:
+                        - item_count
+                        - sample_items
+                        type: object
                     required:
                     - feed
+                    - preview
                     type: object
                   meta:
                     properties:

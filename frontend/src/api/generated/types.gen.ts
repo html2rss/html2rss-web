@@ -292,6 +292,87 @@ export type CreateFeedResponses = {
                 updated_at: string;
                 url: string;
             };
+            /**
+             * The extraction create ran, so the result page makes no request of its own.
+             */
+            preview: {
+                /**
+                 * Repeated containers of the page, from core; empty unless no items were extracted.
+                 */
+                dom_outline?: Array<{
+                    count: number;
+                    href?: string;
+                    sample: string;
+                    selector: string;
+                }>;
+                failure?: {
+                    code: string;
+                    kind: string;
+                    message: string;
+                } | null;
+                failure_kind?: 'schema' | 'execution' | 'min_items' | 'quality' | null;
+                /**
+                 * Full number of extracted items.
+                 */
+                item_count: number;
+                quality_report?: {
+                    /**
+                     * Why to prefer native_feed.
+                     */
+                    defer_reason?: string;
+                    metrics: {
+                        enhance_gains?: {
+                            descriptions_added: number;
+                            items_probed: number;
+                            keys_added: {
+                                [key: string]: number;
+                            };
+                            no_op: boolean;
+                        };
+                        /**
+                         * Items the signed filters dropped; present only when > 0.
+                         */
+                        excluded_items?: number;
+                        item_count?: number;
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * The page's own feed, when core found one.
+                     */
+                    native_feed?: string;
+                    /**
+                     * Fixes by warning code, from core; absent when none applies.
+                     */
+                    suggestions?: {
+                        [key: string]: Array<{
+                            /**
+                             * Config fragment to deep-merge into the options.
+                             */
+                            patch: {
+                                [key: string]: unknown;
+                            };
+                            summary: string;
+                        }>;
+                    };
+                    warnings: Array<string>;
+                } | null;
+                /**
+                 * The feed's first 100 items; item_count is the full count.
+                 */
+                sample_items: Array<{
+                    excerpt: string | null;
+                    published_at: string | null;
+                    title: string;
+                    url: string | null;
+                }>;
+                validation_issues?: Array<{
+                    actual?: unknown;
+                    code: string;
+                    expected?: unknown;
+                    message: string;
+                    path: Array<string>;
+                }> | null;
+            };
         };
         meta: {
             created: boolean;
