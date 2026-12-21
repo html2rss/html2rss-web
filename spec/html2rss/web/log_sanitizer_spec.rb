@@ -73,6 +73,31 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     expect(sanitized.length).to eq(200)
   end
 
+  it 'bounds long paths and feed names and marks the cut', :aggregate_failures do
+    long = "/#{'a' * 8_000}"
+    sanitized = described_class.sanitize_details(path: long, feed_name: long)
+
+    expect(sanitized.values.map(&:length)).to all(eq(300 + '...[truncated]'.length))
+    expect(sanitized.values).to all(end_with('...[truncated]'))
+  end
+
+  it 'keeps the feed.render and request.error log lines bounded for an 8,000-character path', :aggregate_failures do
+    long = "/#{'a' * 8_000}"
+    Html2rss::Web::Observability.emit(event_name: 'feed.render', outcome: 'failure', level: :warn,
+                                      details: { path: long, feed_name: long })
+    Html2rss::Web::Observability.failure('request.error', { path: long }, level: :warn)
+
+    expect(io.string.lines.map(&:length)).to all(be < 1_000)
+    expect(io.string.scan('...[truncated]').length).to eq(3)
+  end
+
+  it 'keeps paths and feed names within the limit whole', :aggregate_failures do
+    name = "#{'a' * 255}.json"
+
+    expect(described_class.sanitize_path("/#{name}")).to eq("/#{name}")
+    expect(described_class.sanitize_details(feed_name: name)).to eq(feed_name: name)
+  end
+
   it 'falls back to a hash for malformed urls' do
     expect(described_class.sanitize_details(url: '://bad url')).to eq(
       url: { hash: Digest::SHA256.hexdigest('://bad url')[0..11] }

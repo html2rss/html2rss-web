@@ -63,7 +63,7 @@ module Html2rss
               event_name: 'feed.render',
               outcome: result.status == :ok ? 'success' : 'failure',
               details: render_details(resolved_source, cache: result.cache_status.to_s, **status_details(result)),
-              level: result.status == :ok ? :info : :warn
+              level: result.status == :ok ? :info : Observability.failure_level(result.decision.status)
             )
           end
 
@@ -150,7 +150,7 @@ module Html2rss
               diagnostics: ErrorClassifier::Diagnostics.from_error(error)
             )
             details[:feed_name] = identifier if target_kind == :static
-            Observability.emit(event_name: 'feed.render', outcome: 'failure', level: :warn, details:)
+            Observability.failure('feed.render', details, level: Observability.failure_level(decision.status))
           end
         end
       end

@@ -38,8 +38,17 @@ RSpec.describe Html2rss::Web::ErrorReporter do
       expect(Html2rss::Web::Observability).to have_received(:failure).with(
         'request.error',
         { error_class: 'RuntimeError', error_code: 'INTERNAL_SERVER_ERROR', error_message: 'boom', status: 500,
-          strategy_used: 'faraday' }
+          strategy_used: 'faraday' },
+        level: :error
       )
+    end
+
+    it 'emits a client error below 500 at warn level' do
+      error = Html2rss::Web::NotFoundError.new
+
+      described_class.send(:emit_event, error, Html2rss::Web::ErrorClassifier.classify(error))
+
+      expect(Html2rss::Web::Observability).to have_received(:failure).with('request.error', anything, level: :warn)
     end
   end
 

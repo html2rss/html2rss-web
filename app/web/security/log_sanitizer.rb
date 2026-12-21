@@ -10,6 +10,11 @@ module Html2rss
     module LogSanitizer
       FEED_TOKEN_ROUTE = %r{\A(/api/v1/feeds/)([^/?]+?)(\.(?:json|xml|rss))?\z}
       PATH_KEYS = Set['endpoint', 'path'].freeze
+      # Longest logged path or feed name kept whole. Signed feed tokens are redacted to a short placeholder
+      # before this applies, and static feed names are bounded by a file name (255 bytes) plus a slash and
+      # an extension, so every legitimate value fits; anything longer is cut and marked.
+      VALUE_LIMIT = 300
+      TRUNCATION_MARK = '...[truncated]'
       URL_PATTERN = %r{https?://[^\s"'<>]+}i
 
       class << self
@@ -17,9 +22,19 @@ module Html2rss
         # @return [String, nil]
         def sanitize_path(path)
           return if path.nil?
-          return path.to_s if Routes::ApiV1::FeedRoutes.customize_path?(path.to_s)
+          return truncate(path.to_s) if Routes::ApiV1::FeedRoutes.customize_path?(path.to_s)
 
-          path.to_s.sub(FEED_TOKEN_ROUTE, '\1[REDACTED]\3')
+          truncate(path.to_s.sub(FEED_TOKEN_ROUTE, '\1[REDACTED]\3'))
+        end
+
+        # Bounds a logged value to {VALUE_LIMIT} characters and marks the cut.
+        #
+        # @param value [String]
+        # @return [String]
+        def truncate(value)
+          return value if value.length <= VALUE_LIMIT
+
+          "#{value[0, VALUE_LIMIT]}#{TRUNCATION_MARK}"
         end
 
         # Redacts embedded URLs and optionally truncates free-form log text.
@@ -52,6 +67,7 @@ module Html2rss
           in Hash then sanitize_details(value)
           in Array then value.map { sanitize_value(key, it) }
           in String if key.to_s == 'error_message' then sanitize_text(value, limit: 200)
+          in String if key.to_s == 'feed_name' then truncate(value)
           else
             return sanitize_url(value) if url_key?(key)
             return sanitize_path(value) if path_key?(key)

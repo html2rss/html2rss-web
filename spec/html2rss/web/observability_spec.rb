@@ -25,6 +25,15 @@ RSpec.describe Html2rss::Web::Observability do
     end
   end
 
+  describe '.failure_level' do
+    it 'warns below 500 and errors from 500', :aggregate_failures do
+      expect(described_class.failure_level(404)).to eq(:warn)
+      expect(described_class.failure_level(499)).to eq(:warn)
+      expect(described_class.failure_level(500)).to eq(:error)
+      expect(described_class.failure_level(503)).to eq(:error)
+    end
+  end
+
   describe '.success' do
     it 'emits an info success event with details' do
       described_class.success('a.b', { x: 1 })

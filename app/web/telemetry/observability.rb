@@ -33,12 +33,19 @@ module Html2rss
         # @return [void]
         def success(event_name, details = {}) = emit(event_name:, outcome: 'success', details:, level: :info)
 
-        # Emits an +error+ +failure+ event; trailing keyword arguments become +details+.
+        # Emits a +failure+ event, at +error+ unless a lower +level+ is given.
         #
         # @param event_name [String]
         # @param details [Hash{Symbol=>Object}]
+        # @param level [Symbol]
         # @return [void]
-        def failure(event_name, details = {}) = emit(event_name:, outcome: 'failure', details:, level: :error)
+        def failure(event_name, details = {}, level: :error) = emit(event_name:, outcome: 'failure', details:, level:)
+
+        # Log level for a failure with this HTTP status: client mistakes (below 500) warn, server faults error.
+        #
+        # @param status [Integer]
+        # @return [Symbol]
+        def failure_level(status) = status >= 500 ? :error : :warn
       end
     end
   end

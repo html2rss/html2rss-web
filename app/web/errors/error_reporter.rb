@@ -24,7 +24,7 @@ module Html2rss
         def emit_event(error, decision)
           details = { error_class: error.class.name, error_code: decision.code, error_message: error.message,
                       status: decision.status, **ErrorClassifier::Diagnostics.from_error(error).to_h }
-          Observability.failure('request.error', details)
+          Observability.failure('request.error', details, level: Observability.failure_level(decision.status))
         end
 
         # @param request [Rack::Request]
