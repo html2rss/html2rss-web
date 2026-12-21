@@ -426,8 +426,16 @@ for (const viewport of VIEWPORTS) {
       await expectFrameInvariants(page);
       // Stacked, the action bar repeats the preview state beside the controls; beside the preview it stays hidden.
       const feedback = page.locator('.workbench__actions .customize-feedback');
-      if (isWide) await expect(feedback).toBeHidden();
-      else await expect(feedback).toContainText(COPY.previewItemCount(PREVIEW_ITEMS.length, 140));
+      if (isWide) {
+        await expect(feedback).toBeHidden();
+      } else {
+        await expect(feedback).toContainText(COPY.previewItemCount(PREVIEW_ITEMS.length, 140));
+        // The bar sticks: with the first field scrolled into view, Update still ends inside the viewport.
+        await expect(feedback).toHaveAttribute('aria-hidden', 'true');
+        await hide.scrollIntoViewIfNeeded();
+        const update = await boxOf(page, 'button[type="submit"][form="customize-form"]');
+        expect(update.bottom).toBeLessThanOrEqual(viewport.height);
+      }
 
       if (isWide) {
         await expectWorkbenchColumns(page);

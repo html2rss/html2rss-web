@@ -629,6 +629,7 @@ describe('CustomizeWorkspace', () => {
       expect(document.querySelector('.workbench__actions')).toHaveTextContent(COPY.previewItemCount(1, 3))
     );
 
+    expect(document.querySelector('.customize-feedback')).toHaveAttribute('aria-hidden', 'true');
     expect(unload()).toBe(false);
 
     fireEvent.input(screen.getByLabelText(COPY.customizeHideTitleLabel), { target: { value: 'ad' } });
@@ -653,34 +654,89 @@ describe('CustomizeWorkspace', () => {
     );
   });
 
-  it('keeps unsaved edits per feed across a remount, and drops them on Discard and on save', async () => {
-    stub();
+  describe('kept unsaved edits', () => {
     const draftKey = 'html2rss_customize_draft:feed-token';
-    const first = renderWorkspace({ feed: FEED });
-    const hide = () => screen.getByLabelText(COPY.customizeHideTitleLabel);
-    fireEvent.input(hide(), { target: { value: 'ad' } });
-    fireEvent.keyDown(hide(), { key: 'Enter' });
-    await screen.findByText(COPY.unsavedChanges);
-    expect(JSON.parse(sessionStorage.getItem(draftKey) ?? '{}')).toMatchObject({
-      hideTitle: expect.stringContaining('ad'),
+    const keep = (draft: object, version = 1) =>
+      sessionStorage.setItem(draftKey, JSON.stringify({ version, draft }));
+
+    it('keeps edits per feed while dirty and restores them, reopening Customize with focus on the first field', async () => {
+      stub();
+      const first = renderWorkspace({ feed: FEED });
+      const hide = screen.getByLabelText(COPY.customizeHideTitleLabel);
+      fireEvent.input(hide, { target: { value: 'ad' } });
+      fireEvent.keyDown(hide, { key: 'Enter' });
+      await screen.findByText(COPY.unsavedChanges);
+      expect(JSON.parse(sessionStorage.getItem(draftKey) ?? '{}')).toMatchObject({
+        version: 1,
+        draft: { hideTitle: expect.stringContaining('ad') },
+      });
+      first.view.unmount();
+
+      renderWorkspace({ feed: FEED }, false);
+      expect(await screen.findByText('ad')).toBeInTheDocument();
+      expect(screen.getByText(COPY.unsavedChanges)).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByLabelText(COPY.customizeHideTitleLabel)).toHaveFocus());
     });
-    first.view.unmount();
 
-    const { onSave, view } = renderWorkspace({ feed: FEED }, false);
-    expect(await screen.findByText('ad')).toBeInTheDocument();
-    expect(screen.getByText(COPY.unsavedChanges)).toBeInTheDocument();
+    it('drops the kept edits after Update', async () => {
+      stub();
+      keep({ hideTitle: 'ad, ' });
+      const { onSave } = renderWorkspace({ feed: FEED }, false);
+      await screen.findByText('ad');
+      await waitFor(() => expect(updateButton()).toBeEnabled());
+      fireEvent.click(updateButton());
+      await waitFor(() => expect(onSave).toHaveBeenCalled());
+      await waitFor(() => expect(sessionStorage.getItem(draftKey)).toBeNull());
+    });
 
-    await waitFor(() => expect(updateButton()).toBeEnabled());
-    fireEvent.click(updateButton());
-    await waitFor(() => expect(onSave).toHaveBeenCalled());
-    await waitFor(() => expect(sessionStorage.getItem(draftKey)).toBeNull());
-    view.unmount();
+    it('drops the kept edits on Discard', async () => {
+      stub();
+      keep({ hideTitle: 'promo, ' });
+      renderWorkspace({ feed: FEED }, false);
+      expect(await screen.findByText('promo')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: COPY.discardChanges }));
+      expect(sessionStorage.getItem(draftKey)).toBeNull();
+    });
 
-    sessionStorage.setItem(draftKey, JSON.stringify({ hideTitle: 'promo, ' }));
-    renderWorkspace({ feed: FEED }, false);
-    expect(await screen.findByText('promo')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: COPY.discardChanges }));
-    expect(sessionStorage.getItem(draftKey)).toBeNull();
+    it.each([
+      ['corrupt JSON', () => sessionStorage.setItem(draftKey, '{nope')],
+      ['a version mismatch', () => keep({ hideTitle: 'old, ' }, 99)],
+      ['a missing version', () => sessionStorage.setItem(draftKey, JSON.stringify({ hideTitle: 'old, ' }))],
+      [
+        'a non-object draft',
+        () => sessionStorage.setItem(draftKey, JSON.stringify({ version: 1, draft: 'x' })),
+      ],
+    ])('ignores %s and starts clean', async (_name, seed) => {
+      stub();
+      seed();
+      renderWorkspace({ feed: FEED }, false);
+      await screen.findByRole('button', { name: new RegExp(`^${COPY.customize}`) });
+      expect(screen.queryByLabelText(COPY.customizeHideTitleLabel)).not.toBeInTheDocument();
+    });
+
+    it('restores a partial draft over the empty one, tolerating a non-object fields', async () => {
+      stub();
+      keep({ hideTitle: 'ad, ', fields: 'oops' });
+      renderWorkspace({ feed: FEED }, false);
+      expect(await screen.findByText('ad')).toBeInTheDocument();
+    });
+
+    it('works when sessionStorage throws on read and write', async () => {
+      stub();
+      const broken = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+      const blockedWrite = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('full');
+      });
+      renderWorkspace({ feed: FEED });
+      const hide = screen.getByLabelText(COPY.customizeHideTitleLabel);
+      fireEvent.input(hide, { target: { value: 'ad' } });
+      fireEvent.keyDown(hide, { key: 'Enter' });
+      expect(await screen.findByText(COPY.unsavedChanges)).toBeInTheDocument();
+      broken.mockRestore();
+      blockedWrite.mockRestore();
+    });
   });
 
   it('keeps the draft unchanged when Show unfolds the group, and keeps selectors when it folds', async () => {

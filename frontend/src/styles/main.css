@@ -1248,12 +1248,23 @@ details[open] > .customize-group__summary::after {
 }
 
 /* Stacked: the action bar stays at the bottom of the viewport while the controls scroll past, so the status line
-   and Update stay beside the field being edited. */
+   and Update stay beside the field being edited. It sticks within .customize-pane only: once the pane ends, the
+   bar rests there and the preview follows. One variable sizes the bar and the scroll padding that keeps a focused
+   field clear of it (WCAG 2.4.11). */
 @media (width < 64rem) {
+  :root {
+    --action-bar-height: calc(9.5rem + env(safe-area-inset-bottom, 0px));
+
+    scroll-padding-block-end: var(--action-bar-height);
+  }
+
   .workbench__actions {
     position: sticky;
     inset-block-end: 0;
     z-index: 1;
+    min-block-size: var(--action-bar-height);
+    box-sizing: border-box;
+    padding-block-end: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
   }
 }
 
