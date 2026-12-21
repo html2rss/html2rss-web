@@ -1007,6 +1007,7 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     end
 
     {
+      Html2rss::RequestService::UnresolvableHost => [422, 'UNRESOLVABLE_HOST'],
       Html2rss::RequestService::MalformedResponse => [502, 'UPSTREAM_ERROR'],
       Html2rss::RequestService::UnsupportedResponseContentType => [502, 'UPSTREAM_ERROR'],
       Html2rss::RequestService::ResponseTooLarge => [422, 'FETCH_LIMIT_EXCEEDED']
