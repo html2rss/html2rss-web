@@ -315,6 +315,10 @@ export type CreateFeedResponses = {
                  * Full number of extracted items.
                  */
                 item_count: number;
+                /**
+                 * Whether core's quality report breaches its strict-quality thresholds.
+                 */
+                looks_poor?: boolean;
                 quality_report?: {
                     /**
                      * Why to prefer native_feed.

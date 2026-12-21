@@ -39,7 +39,7 @@ module Html2rss
               # The one core run create makes: it yields the feed to serve and the first preview together, and
               # leaves the page in {PageCache} for a first change that keeps the request (filters, selectors); a
               # language or fetch-method change alters the request and fetches again. Callers have the access checks
-              # behind them and Customize on. A zero +min_items+ keeps an empty extraction a feed result, as feed
+              # behind them. A zero +min_items+ keeps an empty extraction a feed result, as feed
               # serving treats it; the native-feed probe is left to the first live preview, since it costs requests.
               #
               # @param config [Hash{Symbol=>Object}] the generator input serving would run
@@ -50,16 +50,23 @@ module Html2rss
 
               # What the result page shows for a feed create just made, in the shape {.call} answers, so it needs
               # no further request. The list is the feed's own JSON Feed items, the ones the page would read.
-              # With the +run+ behind the feed, the Customize fields (quality, suggestions) come along.
+              # With the +run+ behind the feed, +looks_poor+ says whether core's quality report breaches its
+              # strict-quality thresholds ({Html2rss::Curation::Test::QualityReport#failure_reasons}); it is absent
+              # when the scrape came from the feed cache. With +detailed+ (Customize on) the Customize fields
+              # (quality, suggestions) come along.
               #
               # @param feed_result [Html2rss::FeedResult] the created feed's scrape
-              # @param run [Html2rss::Curation::Test::Result, nil] {.extract}'s result, nil without Customize or
-              #   when the scrape came from the feed cache
+              # @param run [Html2rss::Curation::Test::Result, nil] {.extract}'s result, nil when the scrape came
+              #   from the feed cache
+              # @param detailed [Boolean] whether to send the Customize fields
               # @return [Hash{Symbol=>Object}]
-              def created(feed_result, run)
+              def created(feed_result, run, detailed:)
                 items = feed_result.to_json_feed.fetch(:items)
                 shown = { item_count: items.size, sample_items: items.first(SAMPLE_LIMIT).map { created_item(it) } }
-                run ? fields(run).merge(shown) : shown
+                return shown unless run
+
+                shown = shown.merge(looks_poor: run.quality_report.failure_reasons.any?) if run.quality_report
+                detailed ? fields(run).merge(shown) : shown
               end
 
               private

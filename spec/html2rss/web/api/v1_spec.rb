@@ -925,8 +925,11 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         instance_double(Html2rss::FeedResult, empty?: false, channel_title: 'Example', status: nil,
                                               to_json_feed: { version: 'v', title: 'Example', items: })
       end
+      let(:quality_metrics) do
+        { item_count: 1, unique_url_count: 1, junk_title_count: 0, short_title_count: 0, low_word_count: 1 }
+      end
       let(:quality) do
-        Html2rss::Curation::Test::QualityReport.new(warnings: [:low_word_count], metrics: { item_count: 1 },
+        Html2rss::Curation::Test::QualityReport.new(warnings: [:low_word_count], metrics: quality_metrics,
                                                     native_feed: nil, defer_reason: nil)
       end
       let(:run) do
@@ -963,18 +966,28 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
           'item_count' => 1,
           'sample_items' => [{ 'title' => 'First post', 'url' => 'https://example.com/1',
                                'published_at' => '2024-01-05T10:00:00+00:00', 'excerpt' => 'Teaser' }],
-          'quality_report' => include('warnings' => ['low_word_count']), 'failure_kind' => nil, 'dom_outline' => []
+          'quality_report' => include('warnings' => ['low_word_count']), 'failure_kind' => nil, 'dom_outline' => [],
+          'looks_poor' => false
         )
       end
 
-      it 'sends the items alone while Customize is off, from the scrape feed serving would run', :aggregate_failures,
+      it 'sends the items and core\'s poor rating alone while Customize is off', :aggregate_failures,
          openapi: false do
         ClimateControl.modify(CUSTOMIZE_ENABLED: 'false') { post_feed_request(url: feed_url) }
 
-        expect(JSON.parse(last_response.body).dig('data', 'preview').keys).to contain_exactly('item_count',
-                                                                                              'sample_items')
-        expect(Html2rss).not_to have_received(:test)
-        expect(Html2rss).to have_received(:feed_result).once
+        expect(JSON.parse(last_response.body).dig('data', 'preview').keys).to contain_exactly(
+          'item_count', 'sample_items', 'looks_poor'
+        )
+        expect(Html2rss).to have_received(:test).once
+        expect(Html2rss).not_to have_received(:feed_result)
+      end
+
+      it 'rates a feed poor when its quality report breaches a strict-quality threshold', openapi: false do
+        quality_metrics[:junk_title_count] = 1
+
+        post_feed_request(url: feed_url)
+
+        expect(JSON.parse(last_response.body).dig('data', 'preview', 'looks_poor')).to be(true)
       end
     end
 

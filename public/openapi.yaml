@@ -410,6 +410,10 @@ paths:
                           item_count:
                             description: Full number of extracted items.
                             type: integer
+                          looks_poor:
+                            description: Whether core's quality report breaches its
+                              strict-quality thresholds.
+                            type: boolean
                           quality_report:
                             anyOf:
                             - properties:

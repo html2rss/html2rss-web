@@ -12,12 +12,16 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
       item_count: 2,
       items: [{ title: 'A', url: 'https://example.com/a', published_at: nil, description: 'd', image: nil,
                 categories: [] }],
-      quality_report: instance_double(Html2rss::Curation::Test::QualityReport, to_h: { score: 1 }),
+      quality_report: rated([]),
       failure_kind: :empty_extraction,
       validation_issues: [double(to_h: { code: 'x' })],
       error: nil,
       dom_outline: []
     )
+  end
+
+  def rated(failure_reasons)
+    instance_double(Html2rss::Curation::Test::QualityReport, to_h: { score: 1 }, failure_reasons:)
   end
 
   before do
@@ -177,7 +181,7 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
     end
 
     it 'lists the feed items, capped, with the item count of the whole feed', :aggregate_failures do
-      preview = described_class.created(feed_result, nil)
+      preview = described_class.created(feed_result, nil, detailed: true)
 
       expect(preview.keys).to contain_exactly(:item_count, :sample_items)
       expect(preview[:item_count]).to eq(101)
@@ -185,11 +189,24 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
       expect(preview[:sample_items].first).to eq(title: 'T0', url: nil, published_at: nil, excerpt: 'c' * 240)
     end
 
-    it 'adds the run\'s Customize fields beneath the feed items', :aggregate_failures do
-      preview = described_class.created(feed_result, result)
+    it 'adds the run\'s Customize fields beneath the feed items when detailed', :aggregate_failures do
+      preview = described_class.created(feed_result, result, detailed: true)
 
-      expect(preview).to include(quality_report: { score: 1 }, dom_outline: [], item_count: 101)
+      expect(preview).to include(quality_report: { score: 1 }, dom_outline: [], item_count: 101, looks_poor: false)
       expect(preview[:sample_items].first[:title]).to eq('T0')
+    end
+
+    it 'adds only the poor rating to the feed items otherwise' do
+      expect(described_class.created(feed_result, result, detailed: false).keys)
+        .to contain_exactly(:item_count, :sample_items, :looks_poor)
+    end
+
+    context 'when the quality report breaches a strict-quality threshold' do
+      before { allow(result).to receive(:quality_report).and_return(rated([:generic_titles])) }
+
+      it 'rates the feed poor' do
+        expect(described_class.created(feed_result, result, detailed: false)[:looks_poor]).to be(true)
+      end
     end
   end
 end

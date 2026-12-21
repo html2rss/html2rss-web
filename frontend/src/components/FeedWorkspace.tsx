@@ -296,7 +296,7 @@ export function CreateAnotherLink({ onCreateAnother }: { onCreateAnother: () => 
 
 /**
 The created feed on an instance without Customize: the feed and every item it serves, as creating it listed them
-when they fit, else read from its JSON Feed.
+when they fit, else read from its JSON Feed. A feed core rates poor says so above the items.
 */
 export function FeedWorkspace({ feed, onCreateAnother }: { feed: FeedRecord; onCreateAnother: () => void }) {
   const seed = useMemo(() => createdPreviewItems(feed.preview), [feed.preview]);
@@ -305,7 +305,16 @@ export function FeedWorkspace({ feed, onCreateAnother }: { feed: FeedRecord; onC
     <Workbench
       side={<FeedSummary feed={feed} footer={<CreateAnotherLink onCreateAnother={onCreateAnother} />} />}
       count={preview.status === 'ready' ? COPY.previewItemCount(preview.items.length) : undefined}
-      preview={<JsonFeedItems preview={preview} onRetry={retry} />}
+      preview={
+        <>
+          {feed.preview?.looks_poor && (
+            <Notice role="status">
+              <p>{COPY.feedLooksPoor}</p>
+            </Notice>
+          )}
+          <JsonFeedItems preview={preview} onRetry={retry} />
+        </>
+      }
     />
   );
 }
