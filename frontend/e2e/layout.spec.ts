@@ -424,6 +424,10 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByText(COPY.unsavedChanges)).toBeVisible();
       await expect(page.getByRole('button', { name: COPY.updateAnyway })).toBeEnabled();
       await expectFrameInvariants(page);
+      // Stacked, the action bar repeats the preview state beside the controls; beside the preview it stays hidden.
+      const feedback = page.locator('.workbench__actions .customize-feedback');
+      if (isWide) await expect(feedback).toBeHidden();
+      else await expect(feedback).toContainText(COPY.previewItemCount(PREVIEW_ITEMS.length, 140));
 
       if (isWide) {
         await expectWorkbenchColumns(page);

@@ -1,6 +1,6 @@
 /* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
 import { COPY } from '../journey/copy';
 import { requestFeedCreation } from '../feeds/feedsService';
@@ -100,6 +100,16 @@ function stubJsonFeed() {
   );
   return calls;
 }
+
+const unload = () => {
+  const event = new Event('beforeunload', { cancelable: true });
+  dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+// The action bar repeats the preview state for phones; these assertions are about the preview pane itself.
+const previewPaneText = (text: string, options?: { exact: boolean }) =>
+  within(document.querySelector('.workbench__preview') as HTMLElement).getByText(text, options);
 
 const customizeToggle = () => screen.getByRole('button', { name: new RegExp(`^${COPY.customize}`) });
 
@@ -609,6 +619,37 @@ describe('CustomizeWorkspace', () => {
     await waitFor(() => expect(screen.getByLabelText(COPY.customizeLinkLabel)).toHaveFocus());
   });
 
+  it('repeats the preview state in the action bar, and warns before the page unloads with unsaved edits', async () => {
+    stub({ preview: { ...autoPreview, item_count: 3 } });
+    renderWorkspace({ feed: FEED });
+    await waitFor(() =>
+      expect(document.querySelector('.workbench__actions')).toHaveTextContent(COPY.previewItemCount(1, 3))
+    );
+
+    expect(unload()).toBe(false);
+
+    fireEvent.input(screen.getByLabelText(COPY.customizeHideTitleLabel), { target: { value: 'ad' } });
+    fireEvent.keyDown(screen.getByLabelText(COPY.customizeHideTitleLabel), { key: 'Enter' });
+    expect(await screen.findByText(COPY.unsavedChanges)).toBeInTheDocument();
+    expect(unload()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.discardChanges }));
+    expect(unload()).toBe(false);
+  });
+
+  it('shows a failed preview in the action bar', async () => {
+    stub({ suggest: 'fail' });
+    server.use(
+      http.post('/api/v1/feeds/preview', () =>
+        HttpResponse.json({ success: false, error: { kind: 'server', message: 'nope' } }, { status: 500 })
+      )
+    );
+    renderWorkspace();
+    await waitFor(() =>
+      expect(document.querySelector('.customize-feedback')).toHaveTextContent(COPY.customizePreviewFailed)
+    );
+  });
+
   it('keeps the draft unchanged when Show unfolds the group, and keeps selectors when it folds', async () => {
     stub({ preview: { ...autoPreview, quality_report: { warnings: ['duplicate_urls'] } } });
     const { onSave } = renderWorkspace({ feed: FEED });
@@ -691,7 +732,7 @@ describe('CustomizeWorkspace', () => {
     expect(await screen.findByText('is not valid CSS')).toBeInTheDocument();
     expect(previews).toHaveLength(1);
     expect(createButton()).toBeDisabled();
-    expect(screen.getByText(COPY.customizePreviewWaitsForFix)).toBeInTheDocument();
+    expect(previewPaneText(COPY.customizePreviewWaitsForFix)).toBeInTheDocument();
     expect(screen.queryByText(COPY.previewChecking)).not.toBeInTheDocument();
   });
 
@@ -699,7 +740,7 @@ describe('CustomizeWorkspace', () => {
     stub({ preview: { ...autoPreview, item_count: 0, sample_items: [], failure_kind: 'min_items' } });
     renderWorkspace();
 
-    expect(await screen.findByText(COPY.customizeFailureMinItems)).toBeInTheDocument();
+    await waitFor(() => previewPaneText(COPY.customizeFailureMinItems));
     expect(createButton()).toBeDisabled();
   });
 
@@ -842,7 +883,7 @@ describe('CustomizeWorkspace', () => {
       stub({ preview: { ...autoPreview, item_count: 240 } });
       renderWorkspace({ feed: FEED });
 
-      expect(await screen.findByText(COPY.previewItemCount(1, 240))).toBeInTheDocument();
+      expect(await waitFor(() => previewPaneText(COPY.previewItemCount(1, 240)))).toBeInTheDocument();
     });
 
     it('asks for suggestions only when "Pick items yourself" opens', async () => {
@@ -1002,7 +1043,7 @@ describe('CustomizeWorkspace', () => {
     const toggle = await screen.findByRole('button', {
       name: `${COPY.customizeIssueCount(2)} · ${COPY.customizeNoteCount(1)}`,
     });
-    expect(screen.getByText(COPY.previewHidden(3), { exact: false })).toBeInTheDocument();
+    expect(previewPaneText(COPY.previewHidden(3), { exact: false })).toBeInTheDocument();
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText(COPY.customizeWarnShortTitles)).not.toBeVisible();
     fireEvent.click(toggle);

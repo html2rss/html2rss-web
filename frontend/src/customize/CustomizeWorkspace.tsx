@@ -323,6 +323,15 @@ export function CustomizeWorkspace({
     return () => cancelAnimationFrame(focusHandle);
   }, [isCustomizing]);
 
+  // Refresh, close and leaving the page would drop edits the feed URL does not carry yet; the browser asks first.
+  const hasUnsavedEdits = isCustomizing && feed !== undefined && isDirty;
+  useEffect(() => {
+    if (!hasUnsavedEdits) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [hasUnsavedEdits]);
+
   const openCustomize = () => {
     setIsUpdated(false);
     withViewTransition(() => setOpenFor(feedKey));
@@ -528,6 +537,28 @@ export function CustomizeWorkspace({
     </form>
   );
 
+  const hidden = shown?.excludedCount ?? 0;
+  let count: string | undefined;
+  if (shown && !shown.failureKind) {
+    count = [
+      COPY.previewItemCount(shown.items.length, shown.itemCount + hidden),
+      hidden > 0 && COPY.previewHidden(hidden),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  } else if (canFallBack && fallback.preview.status === 'ready') {
+    count = COPY.previewItemCount(fallback.preview.items.length);
+  }
+
+  // On a phone the preview sits below the action bar; this line (hidden beside the preview) repeats its state
+  // next to the controls, including why the preview, and so Update, is not ready.
+  let feedback: string | undefined;
+  if (preview.status === 'loading') feedback = COPY.previewChecking;
+  else if (preview.status === 'invalid') feedback = COPY.customizePreviewWaitsForFix;
+  else if (preview.status === 'failed') feedback = COPY.customizePreviewFailed;
+  else if (shown?.failureKind) feedback = describeFailure(shown.failureKind);
+  else feedback = count;
+
   const customizePane = (
     <div class="customize-pane">
       <div class="customize-pane__body">
@@ -540,6 +571,11 @@ export function CustomizeWorkspace({
           <Notice tone="error" title={COPY.customizeSaveFailed}>
             <p>{saveError}</p>
           </Notice>
+        )}
+        {feedback && (
+          <p class="customize-feedback" aria-hidden="true">
+            {feedback}
+          </p>
         )}
         <div class="workbench__action-row">
           <button
@@ -576,19 +612,6 @@ export function CustomizeWorkspace({
         footer={<CreateAnotherLink onCreateAnother={onCreateAnother} />}
       />
     );
-
-  const hidden = shown?.excludedCount ?? 0;
-  let count: string | undefined;
-  if (shown && !shown.failureKind) {
-    count = [
-      COPY.previewItemCount(shown.items.length, shown.itemCount + hidden),
-      hidden > 0 && COPY.previewHidden(hidden),
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  } else if (canFallBack && fallback.preview.status === 'ready') {
-    count = COPY.previewItemCount(fallback.preview.items.length);
-  }
 
   const previewPane = (
     <>
