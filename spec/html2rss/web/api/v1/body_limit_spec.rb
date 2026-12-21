@@ -37,7 +37,8 @@ RSpec.describe 'request body limit', type: :request do
   around { |example| ClimateControl.modify(AUTO_SOURCE_ENABLED: 'true') { example.run } }
 
   before do
-    payload = instance_double(Html2rss::Web::Feeds::Contracts::RenderPayload, site_title: 'Site')
+    feed = instance_double(Html2rss::FeedResult, to_json_feed: { items: [] })
+    payload = instance_double(Html2rss::Web::Feeds::Contracts::RenderPayload, site_title: 'Site', feed:)
     result = instance_double(Html2rss::Web::Feeds::Contracts::RenderResult, status: :ok, payload:)
     allow(Html2rss::Web::Feeds::SourceResolver).to receive(:call).and_return(:resolved)
     allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(result)
