@@ -5,6 +5,7 @@
 #   - Web publishes 4000 on all interfaces (LAN + localhost); protect with ACCESS_TOKEN
 #   - Botasaurus stays unpublished (quickstart) or loopback-only when published (production)
 #   - Auto-source stays enabled by default
+#   - Production web runs with a read-only root, no capabilities, no-new-privileges and a /tmp tmpfs
 #
 # Production pass stubs HTML2RSS_SECRET_KEY / HTML2RSS_ACCESS_TOKEN / HEALTH_CHECK_TOKEN so `:?` interpolates.
 
@@ -126,6 +127,21 @@ def assert_production_env!(environment)
   assert_truthy_string!(environment['HEALTH_CHECK_TOKEN'], 'production HEALTH_CHECK_TOKEN')
 end
 
+def assert_production_hardening!(web)
+  assert_equal!(web['read_only'], true, 'production html2rss-web read_only')
+  assert_equal!(web['cap_drop'], ['ALL'], 'production html2rss-web cap_drop')
+  assert_equal!(web['security_opt'], ['no-new-privileges:true'], 'production html2rss-web security_opt')
+  assert_tmp_tmpfs!(web['tmpfs'])
+end
+
+def assert_tmp_tmpfs!(tmpfs)
+  entries = Array(tmpfs)
+  assert_equal!(entries.map { |entry| entry.split(':').first }, ['/tmp'], 'production html2rss-web tmpfs')
+  options = entries.first.split(':', 2).last.to_s.split(',')
+  assert_equal!(options.include?('size=16m'), true, 'production html2rss-web tmpfs size=16m')
+  assert_equal!(options.include?('exec'), false, 'production html2rss-web tmpfs must not allow exec')
+end
+
 def verify_quickstart!
   config = compose_config(File.join(REPO_ROOT, 'docker-compose.quickstart.yml'))
   web, bot = services_pair!(config, 'quickstart')
@@ -139,6 +155,7 @@ def verify_production!
   config = compose_config(File.join(REPO_ROOT, 'docker-compose.yml'), env: PRODUCTION_STUB_ENV)
   web, bot = services_pair!(config, 'production')
   assert_production_env!(web_environment!(web, 'production'))
+  assert_production_hardening!(web)
   assert_web_lan_port!(web['ports'])
   assert_botasaurus_loopback_only!(bot['ports'])
 end

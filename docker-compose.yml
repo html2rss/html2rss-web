@@ -10,6 +10,14 @@ services:
   html2rss-web:
     image: html2rss/web
     restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      # Nothing the app writes at run time lives outside /tmp and the feeds volume.
+      - /tmp:size=16m
     ports:
       - "4000:4000"
     env_file:
@@ -18,6 +26,8 @@ services:
     environment:
       RACK_ENV: production
       PORT: 4000
+      # The read-only root has no home for Bundler's cache; keep it in the tmpfs.
+      BUNDLE_USER_HOME: /tmp/bundler
       BUILD_TAG: ${BUILD_TAG:-local}
       GIT_SHA: ${GIT_SHA:-local}
       HTML2RSS_SECRET_KEY: ${HTML2RSS_SECRET_KEY:?set HTML2RSS_SECRET_KEY in .env (generate with `openssl rand -hex 32`)}

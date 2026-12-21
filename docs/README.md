@@ -166,6 +166,7 @@ Search these pages for examples, plugins, and configuration options:
 - **Secrets**: Never leak stack traces, auth tokens, or internal secrets in HTTP responses.
 - **Data Protection**: Auth tokens provided by users must never be exposed or logged.
 - **Compose exposure**: Web binds `4000:4000` (all interfaces) for LAN; require a strong `HTML2RSS_ACCESS_TOKEN` in production. Botasaurus must stay unpublished (quickstart) or `127.0.0.1:4010` only (production). Enforce with `bin/compose-contract-verify`.
+- **Container hardening**: The production `html2rss-web` service runs with a read-only root filesystem, `cap_drop: ALL`, `no-new-privileges` and a 16 MB tmpfs on `/tmp`. The only writable paths are that tmpfs and the feeds volume at `/app/data/feeds`; a bind-mounted feeds directory must be writable by uid 991; add files with `registry add -` or through a mounted volume, because `docker cp` cannot write into a read-only container. Enforced by `bin/compose-contract-verify`.
 
 ---
 
