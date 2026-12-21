@@ -37,7 +37,8 @@ module Html2rss
               end
 
               # The one core run create makes: it yields the feed to serve and the first preview together, and
-              # leaves the page in {PageCache} for the first option change. Callers have the access checks behind
+              # leaves the page in {PageCache} for a first change that keeps the request (filters, selectors); a
+              # language or fetch-method change alters the request and fetches again. Callers have the access checks behind
               # them and Customize on. A zero +min_items+ keeps an empty extraction a feed result, as feed
               # serving treats it; the native-feed probe is left to the first live preview, since it costs requests.
               #
