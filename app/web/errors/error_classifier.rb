@@ -38,6 +38,7 @@ module Html2rss
         def classify(error)
           case error
           in DecidedError then error.decision
+          in Rack::BadRequest then Decisions::MALFORMED_REQUEST
           else classify_special_error(error) || classify_http_error(error) || Decisions::INTERNAL_SERVER_ERROR
           end
         end

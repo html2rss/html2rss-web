@@ -56,6 +56,25 @@ RSpec.describe Html2rss::Web::RequestContextMiddleware do
       expect(context.strategy).to be_nil
     end
 
+    it 'leaves a form body unread for the app', :aggregate_failures do
+      body = instance_double(StringIO)
+      allow(body).to receive(:read).and_raise(EOFError)
+      env = Rack::MockRequest.env_for('/?strategy=botasaurus', method: 'POST')
+      env.update('rack.input' => body, 'CONTENT_TYPE' => 'application/x-www-form-urlencoded')
+
+      expect(described_class.new(app).call(env).first).to eq(201)
+      expect(context.strategy).to eq('botasaurus')
+    end
+
+    ['a=%', 'a=1&a[b]=2', "a#{'[b]' * 200}=1"].each do |query|
+      it "serves the malformed query #{query[0, 12]} without a strategy", :aggregate_failures do
+        env = Rack::MockRequest.env_for('/').merge('QUERY_STRING' => query)
+
+        expect(described_class.new(app).call(env).first).to eq(201)
+        expect(context.strategy).to be_nil
+      end
+    end
+
     it 'upcases the request method', :aggregate_failures do
       described_class.new(app).call(Rack::MockRequest.env_for('/', 'REQUEST_METHOD' => 'get'))
 

@@ -856,6 +856,10 @@ export type RenderFeedByTokenData = {
 
 export type RenderFeedByTokenErrors = {
     /**
+     * returns bad request when the request cannot be parsed
+     */
+    400: string;
+    /**
      * returns unauthorized for invalid tokens
      */
     401: string;
