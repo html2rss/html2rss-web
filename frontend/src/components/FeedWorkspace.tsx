@@ -88,13 +88,15 @@ interface FeedSummaryProperties {
 }
 
 /**
-Copy feedback for one URL: `copied` shows for a moment after a successful write.
+Copy feedback for one URL: `copied` shows for a moment after a successful write. Where the clipboard API is missing
+or refuses (plain HTTP, restricted contexts), `isManual` is set and `onManual` runs so the caller can select the
+text for the reader to copy by hand.
 */
-function useCopyUrl(url: string) {
-  const [copied, setCopied] = useState(false);
+function useCopyUrl(url: string, onManual: () => void) {
+  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
   const resetReference = useRef<ReturnType<typeof globalThis.setTimeout> | undefined>(undefined);
 
-  useEffect(() => setCopied(false), [url]);
+  useEffect(() => setState('idle'), [url]);
   useEffect(
     () => () => {
       if (resetReference.current) clearTimeout(resetReference.current);
@@ -103,17 +105,18 @@ function useCopyUrl(url: string) {
   );
 
   const copy = async () => {
+    if (resetReference.current) clearTimeout(resetReference.current);
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
-      if (resetReference.current) clearTimeout(resetReference.current);
-      resetReference.current = setTimeout(() => setCopied(false), 2500);
+      setState('copied');
+      resetReference.current = setTimeout(() => setState('idle'), 2500);
     } catch {
-      // Clipboard may be unavailable in restricted contexts.
+      setState('manual');
+      onManual();
     }
   };
 
-  return { copied, copy };
+  return { copied: state === 'copied', isManual: state === 'manual', copy };
 }
 
 /**
@@ -132,8 +135,20 @@ export function FeedSummary({
   const feedUrl = absolute(feed.public_url);
   const jsonFeedUrl = absolute(feed.json_public_url);
   const subscribeUrl = /^https?:\/\//i.test(feedUrl) ? `feed:${feedUrl}` : undefined;
-  const rss = useCopyUrl(feedUrl);
-  const json = useCopyUrl(jsonFeedUrl);
+  const inputReference = useRef<HTMLInputElement>(null);
+  const jsonUrlReference = useRef<HTMLSpanElement>(null);
+  const rss = useCopyUrl(feedUrl, () => {
+    inputReference.current?.focus();
+    inputReference.current?.select();
+  });
+  // The JSON URL has no field: it appears in the status line, selected.
+  const json = useCopyUrl(jsonFeedUrl, () =>
+    setTimeout(() => {
+      if (jsonUrlReference.current) getSelection()?.selectAllChildren(jsonUrlReference.current);
+    }, 0)
+  );
+  const isManual = rss.isManual || json.isManual;
+  const status = rss.copied || json.copied ? COPY.copied : (isManual ? COPY.copyManually : notice);
 
   useEffect(() => {
     copyButtonReference.current?.focus();
@@ -158,7 +173,13 @@ export function FeedSummary({
         <label class="feed-summary__label" htmlFor="feed-url">
           {COPY.feedUrl}
         </label>
-        <input id="feed-url" class="input input--mono feed-summary__input" value={feedUrl} readOnly />
+        <input
+          id="feed-url"
+          class="input input--mono feed-summary__input"
+          ref={inputReference}
+          value={feedUrl}
+          readOnly
+        />
         <button
           type="button"
           class="btn btn--primary btn--block"
@@ -173,7 +194,15 @@ export function FeedSummary({
           </button>
         )}
         <p class="field-help feed-summary__status" role="status">
-          {notice}
+          {status}
+          {json.isManual && status === COPY.copyManually && (
+            <>
+              {' '}
+              <span class="feed-summary__manual-url" ref={jsonUrlReference}>
+                {jsonFeedUrl}
+              </span>
+            </>
+          )}
         </p>
         {subscribeUrl && (
           <div class="feed-summary__links">

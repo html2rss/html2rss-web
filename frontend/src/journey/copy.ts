@@ -35,6 +35,7 @@ export const COPY = {
   previewHidden: (count: number) => `${count} hidden by your filter`,
   copy: 'Copy',
   copied: 'Copied!',
+  copyManually: 'Press Ctrl/Cmd+C to copy.',
   creationDisabled: 'Feed creation is disabled on this instance.',
   /**
   Browse product name — SSOT with docs /feed-directory/ title.

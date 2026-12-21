@@ -24,6 +24,8 @@ const ITEMS = Array.from({ length: 9 }, (_, index) => ({
   summary: index === 0 ? 'First item summary.' : undefined,
 }));
 
+const copyStatus = () => document.querySelector('.feed-summary__status');
+
 function serveJsonFeed(respond: () => Response = () => HttpResponse.json({ items: ITEMS })) {
   const calls = { json: 0 };
   server.use(
@@ -55,7 +57,10 @@ describe('FeedWorkspace', () => {
     vi.clearAllMocks();
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('focuses Copy and offers no link that opens a raw feed', () => {
     serveJsonFeed();
@@ -127,7 +132,26 @@ describe('FeedWorkspace', () => {
     await waitFor(() => {
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://example.com/feed.xml');
     });
-    expect(await screen.findByText(COPY.copied)).toBeInTheDocument();
+    await waitFor(() => expect(copyStatus()).toHaveTextContent(COPY.copied));
+  });
+
+  describe.each([
+    ['rejects', () => vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))],
+    ['is missing', () => vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined as never)],
+  ])('when the clipboard API %s', (_name, breakClipboard) => {
+    it('selects the feed URL and says to press Ctrl/Cmd+C', async () => {
+      breakClipboard();
+      serveJsonFeed();
+      render(<FeedWorkspace feed={FEED} onCreateAnother={onCreateAnother} />);
+
+      fireEvent.click(screen.getByRole('button', { name: COPY.copyFeedUrl }));
+
+      await waitFor(() => expect(copyStatus()).toHaveTextContent(COPY.copyManually));
+      const field = screen.getByLabelText(COPY.feedUrl) as HTMLInputElement;
+      expect(document.activeElement).toBe(field);
+      expect(field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)).toBe(FEED.public_url);
+      expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toBeInTheDocument();
+    });
   });
 
   it('does not copy when Enter is pressed on the feed URL field', () => {
@@ -212,6 +236,19 @@ describe('PublicFeedPage', () => {
     await waitFor(() => {
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${location.origin}/some/feed`);
     });
+  });
+
+  it('shows the JSON Feed URL selected in the status line when copying it fails', async () => {
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+    server.use(http.get('/some/feed.json', () => HttpResponse.json({ title: 'Static Feed', items: ITEMS })));
+    render(<PublicFeedPage path="some/feed" />);
+    await screen.findByRole('heading', { name: 'Static Feed' });
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.copyJsonFeedUrl }));
+
+    await waitFor(() => expect(copyStatus()).toHaveTextContent(COPY.copyManually));
+    expect(copyStatus()).toHaveTextContent(`${location.origin}/some/feed.json`);
+    await waitFor(() => expect(getSelection()?.toString()).toBe(`${location.origin}/some/feed.json`));
   });
 
   it('keeps the URLs and offers a retry when the preview fails', async () => {

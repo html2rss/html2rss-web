@@ -564,6 +564,11 @@
   gap: var(--space-4);
 }
 
+.feed-summary__manual-url {
+  font-family: var(--font-family-mono);
+  overflow-wrap: anywhere;
+}
+
 /* Empty live regions stay rendered so later announcements are reliable, but leave the flow (and its gaps). */
 .preview-notices:empty,
 .feed-summary__status:empty {
