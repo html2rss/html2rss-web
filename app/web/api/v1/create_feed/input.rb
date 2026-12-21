@@ -29,6 +29,8 @@ module Html2rss
                 return request.params unless request.env['CONTENT_TYPE'].to_s.include?('application/json')
 
                 request.GET.merge(JsonBody.object(request))
+              rescue EOFError
+                raise BadRequestError, 'Incomplete request body'
               end
 
               # Selectors are authored through Customize, so its kill switch (mint and render) applies to them.

@@ -48,11 +48,14 @@ module Html2rss
 
             # @param request [Rack::Request]
             # @return [String]
+            # @raise [Html2rss::Web::BadRequestError] when the body ends before its declared length
             def read(request)
               request.body.read(MAX_BYTES + 1).to_s.tap do |raw|
                 request.body.rewind
                 raise BadRequestError, 'Payload too large' if raw.bytesize > MAX_BYTES
               end
+            rescue EOFError
+              raise BadRequestError, 'Incomplete request body'
             end
           end
         end

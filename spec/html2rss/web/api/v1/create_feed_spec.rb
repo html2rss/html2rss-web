@@ -467,4 +467,47 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       end
     end
   end
+
+  describe 'a request body that ends early' do
+    let(:cut_off_body) do
+      Class.new do
+        def read(*) = raise(EOFError, 'end of file reached')
+        def rewind = 0
+      end.new
+    end
+    let(:app) { Html2rss::Web::App.freeze.app }
+
+    def post_cut_off(content_type)
+      env = Rack::MockRequest.env_for('/api/v1/feeds', method: 'POST', 'CONTENT_TYPE' => content_type,
+                                                       'CONTENT_LENGTH' => '100',
+                                                       'HTTP_AUTHORIZATION' => 'Bearer tok',
+                                                       'REMOTE_ADDR' => '203.0.113.5')
+      env['rack.input'] = cut_off_body
+      Rack::MockResponse.new(*app.call(env))
+    end
+
+    it 'answers 400 for a JSON body', :aggregate_failures do
+      response = post_cut_off('application/json')
+
+      expect(response.status).to eq(400)
+      expect(JSON.parse(response.body)).to include('error' => include('message' => 'Incomplete request body'))
+    end
+
+    it 'raises a bad request from the form reader' do
+      request = Rack::Request.new(Rack::MockRequest.env_for('/', method: 'POST',
+                                                                 'CONTENT_TYPE' => 'application/x-www-form-urlencoded')
+                                    .merge('rack.input' => cut_off_body))
+
+      expect { Html2rss::Web::Api::V1::CreateFeed::Input.call(request, account) }
+        .to raise_error(Html2rss::Web::BadRequestError, 'Incomplete request body')
+    end
+
+    it 'raises a bad request from the JSON reader' do
+      request = Rack::Request.new(Rack::MockRequest.env_for('/', method: 'POST', 'CONTENT_TYPE' => 'application/json')
+                                    .merge('rack.input' => cut_off_body))
+
+      expect { Html2rss::Web::Api::V1::JsonBody.object(request) }
+        .to raise_error(Html2rss::Web::BadRequestError, 'Incomplete request body')
+    end
+  end
 end
