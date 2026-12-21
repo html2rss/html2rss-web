@@ -73,6 +73,86 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     expect(sanitized.length).to eq(200)
   end
 
+  it 'bounds long paths and feed names and marks the cut', :aggregate_failures do
+    long = "/#{'a' * 8_000}"
+    sanitized = described_class.sanitize_details(path: long, feed_name: long)
+
+    expect(sanitized.values.map(&:length)).to all(eq(300 + '...[truncated]'.length))
+    expect(sanitized.values).to all(end_with('...[truncated]'))
+  end
+
+  it 'keeps the feed.render and request.error log lines bounded for an 8,000-character path', :aggregate_failures do
+    long = "/#{'a' * 8_000}"
+    Html2rss::Web::Observability.emit(event_name: 'feed.render', outcome: 'failure', level: :warn,
+                                      details: { path: long, feed_name: long })
+    Html2rss::Web::Observability.emit(event_name: 'request.error', outcome: 'failure', level: :warn,
+                                      details: { path: long })
+
+    expect(io.string.lines.map(&:length)).to all(be < 1_000)
+    expect(io.string.scan('...[truncated]').length).to eq(3)
+  end
+
+  it 'redacts a feed token and everything after it', :aggregate_failures do
+    token = 'eyJwIjoiYS5iLmMifQ'
+
+    ["/#{token}/x", "/#{token}/", "/#{token}.json/x", "/#{token}.json/"].each do |suffix|
+      sanitized = described_class.sanitize_path("/api/v1/feeds#{suffix}")
+
+      expect(sanitized).to eq('/api/v1/feeds/[REDACTED]')
+    end
+  end
+
+  it 'redacts a feed token behind repeated slashes or another letter case', :aggregate_failures do
+    ['//api/v1/feeds/tok', '/api//v1//feeds//tok', '/API/v1/Feeds/tok', '///Api/V1/feeds/tok/x'].each do |path|
+      expect(described_class.sanitize_path(path)).to eq('/api/v1/feeds/[REDACTED]')
+    end
+    expect(described_class.sanitize_path('//API/v1/feeds/tok.json')).to eq('/api/v1/feeds/[REDACTED].json')
+  end
+
+  it 'redacts a token route in a feed name and keeps real names', :aggregate_failures do
+    ['//api/v1/feeds/tok', '/API/v1/feeds/tok', 'api/v1/feeds/tok'].each do |name|
+      expect(described_class.sanitize_details(feed_name: name)).to eq(feed_name: '/api/v1/feeds/[REDACTED]')
+    end
+    ['example', 'apple.com/newsroom.rss', 'a/b/c'].each do |name|
+      expect(described_class.sanitize_details(feed_name: name)).to eq(feed_name: name)
+    end
+  end
+
+  it 'bounds client-controlled request fields', :aggregate_failures do
+    long = 'z' * 5_000
+    sanitized = described_class.sanitize_details(
+      strategy: long, user_agent: long, reason: long, request_id: long, details: { user_agent: long }
+    )
+
+    expect(sanitized.values_at(:strategy, :user_agent, :reason, :request_id)).to all(end_with('...[truncated]'))
+    expect(sanitized[:details][:user_agent]).to end_with('...[truncated]')
+    expect(sanitized.to_json.length).to be < 2_000
+  end
+
+  it 'caps free-form text and scrubs invalid bytes', :aggregate_failures do
+    text = described_class.sanitize_text("bad \xFF\xFE #{'m' * 5_000}".b, limit: described_class::MESSAGE_LIMIT)
+
+    expect(text.length).to eq(described_class::MESSAGE_LIMIT)
+    expect(text).to start_with('bad ??')
+    expect(text).to be_valid_encoding
+  end
+
+  it 'scrubs invalid and binary bytes from paths', :aggregate_failures do
+    ["/\xFF\xFEab", "/api/v1/feeds/\xFF/x".b, "/ab\xC3".dup.force_encoding('UTF-8')].each do |path|
+      sanitized = described_class.sanitize_path(path)
+
+      expect(sanitized).to be_valid_encoding
+      expect { sanitized.to_json }.not_to raise_error
+    end
+  end
+
+  it 'keeps paths and feed names within the limit whole', :aggregate_failures do
+    name = "#{'a' * 255}.json"
+
+    expect(described_class.sanitize_path("/#{name}")).to eq("/#{name}")
+    expect(described_class.sanitize_details(feed_name: name)).to eq(feed_name: name)
+  end
+
   it 'falls back to a hash for malformed urls' do
     expect(described_class.sanitize_details(url: '://bad url')).to eq(
       url: { hash: Digest::SHA256.hexdigest('://bad url')[0..11] }
@@ -154,10 +234,10 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     expect(described_class.sanitize_path(:'/api/v1/feeds/tok')).to eq('/api/v1/feeds/[REDACTED]')
   end
 
-  it 'only redacts whole feed token paths', :aggregate_failures do
+  it 'redacts feed tokens only under the feeds route', :aggregate_failures do
     expect(described_class.sanitize_path('/api/v1/feeds/')).to eq('/api/v1/feeds/')
-    expect(described_class.sanitize_path('/api/v1/feeds/tok/extra')).to eq('/api/v1/feeds/tok/extra')
-    expect(described_class.sanitize_path('/api/v1/feeds/tok?x=1')).to eq('/api/v1/feeds/tok?x=1')
+    expect(described_class.sanitize_path('/api/v1/feeds/tok/extra')).to eq('/api/v1/feeds/[REDACTED]')
+    expect(described_class.sanitize_path('/api/v1/feeds/tok?x=1')).to eq('/api/v1/feeds/[REDACTED]')
     expect(described_class.sanitize_path('/x/api/v1/feeds/tok')).to eq('/x/api/v1/feeds/tok')
     expect(described_class.sanitize_path('/api/v1/feeds/tok.txt')).to eq('/api/v1/feeds/[REDACTED]')
   end

@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
@@ -23,6 +24,8 @@ const ITEMS = Array.from({ length: 9 }, (_, index) => ({
   summary: index === 0 ? 'First item summary.' : undefined,
 }));
 
+const copyStatus = () => document.querySelector('.feed-summary__status');
+
 function serveJsonFeed(respond: () => Response = () => HttpResponse.json({ items: ITEMS })) {
   const calls = { json: 0 };
   server.use(
@@ -34,6 +37,19 @@ function serveJsonFeed(respond: () => Response = () => HttpResponse.json({ items
   return calls;
 }
 
+const preview = (itemCount = 2) => ({
+  item_count: itemCount,
+  sample_items: [
+    {
+      title: 'Created one',
+      url: 'https://example.com/1',
+      published_at: '2024-01-05T10:00:00+00:00',
+      excerpt: 'Created teaser.',
+    },
+    { title: 'Created two', url: null, published_at: null, excerpt: null },
+  ],
+});
+
 describe('FeedWorkspace', () => {
   const onCreateAnother = vi.fn();
 
@@ -41,7 +57,10 @@ describe('FeedWorkspace', () => {
     vi.clearAllMocks();
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('focuses Copy and offers no link that opens a raw feed', () => {
     serveJsonFeed();
@@ -72,6 +91,27 @@ describe('FeedWorkspace', () => {
     expect(calls.json).toBe(1);
   });
 
+  describe('with the items creating the feed already extracted', () => {
+    it('lists them without reading the feed', async () => {
+      const calls = serveJsonFeed();
+      render(<FeedWorkspace feed={{ ...FEED, preview: preview() }} onCreateAnother={onCreateAnother} />);
+
+      expect(screen.getByText('Created one')).toBeInTheDocument();
+      expect(screen.getByText('Created teaser.')).toBeInTheDocument();
+      expect(screen.getByText(COPY.previewItemCount(2))).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(calls.json).toBe(0);
+    });
+
+    it('reads the feed when the extraction was cut short at the item cap', async () => {
+      const calls = serveJsonFeed();
+      render(<FeedWorkspace feed={{ ...FEED, preview: preview(150) }} onCreateAnother={onCreateAnother} />);
+
+      expect(await screen.findByText('Item 9')).toBeInTheDocument();
+      expect(calls.json).toBe(1);
+    });
+  });
+
   it('keeps Copy and the subscribe link available while the preview loads', () => {
     serveJsonFeed();
     render(<FeedWorkspace feed={FEED} onCreateAnother={onCreateAnother} />);
@@ -92,7 +132,26 @@ describe('FeedWorkspace', () => {
     await waitFor(() => {
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://example.com/feed.xml');
     });
-    expect(await screen.findByText(COPY.copied)).toBeInTheDocument();
+    await waitFor(() => expect(copyStatus()).toHaveTextContent(COPY.copied));
+  });
+
+  describe.each([
+    ['rejects', () => vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))],
+    ['is missing', () => vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined as never)],
+  ])('when the clipboard API %s', (_name, breakClipboard) => {
+    it('selects the feed URL and says to press Ctrl/Cmd+C', async () => {
+      breakClipboard();
+      serveJsonFeed();
+      render(<FeedWorkspace feed={FEED} onCreateAnother={onCreateAnother} />);
+
+      fireEvent.click(screen.getByRole('button', { name: COPY.copyFeedUrl }));
+
+      await waitFor(() => expect(copyStatus()).toHaveTextContent(COPY.copyManually));
+      const field = screen.getByLabelText(COPY.feedUrl) as HTMLInputElement;
+      expect(document.activeElement).toBe(field);
+      expect(field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)).toBe(FEED.public_url);
+      expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toBeInTheDocument();
+    });
   });
 
   it('does not copy when Enter is pressed on the feed URL field', () => {
@@ -179,7 +238,70 @@ describe('PublicFeedPage', () => {
     });
   });
 
-  it('keeps the URLs and offers a retry when the preview fails', async () => {
+  it('shows the JSON Feed URL selected beside the status line, and a later successful copy clears it', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+    server.use(http.get('/some/feed.json', () => HttpResponse.json({ title: 'Static Feed', items: ITEMS })));
+    render(<PublicFeedPage path="some/feed" />);
+    await screen.findByRole('heading', { name: 'Static Feed' });
+    const url = `${location.origin}/some/feed.json`;
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.copyJsonFeedUrl }));
+
+    await waitFor(() => expect(copyStatus()).toHaveTextContent(COPY.copyManually));
+    // The live region announces the instruction only, never the long URL.
+    expect(copyStatus()).not.toHaveTextContent(url);
+    expect(screen.getByText(url)).toBeInTheDocument();
+    await waitFor(() => expect(getSelection()?.toString()).toBe(url));
+
+    write.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole('button', { name: COPY.copyFeedUrl }));
+    await waitFor(() => expect(copyStatus()).toHaveTextContent(COPY.copied));
+    expect(screen.queryByText(url)).not.toBeInTheDocument();
+    // Once "Copied!" fades, the manual instruction does not come back.
+    await waitFor(() => expect(copyStatus()).toBeEmptyDOMElement(), { timeout: 4000 });
+  });
+
+  it.each([400, 401, 403, 404, 410])('shows Feed not found for the own-API answer %i', async (status) => {
+    server.use(
+      http.get('/bad.json', () => new HttpResponse('Failed to generate feed: Invalid token', { status }))
+    );
+    render(<PublicFeedPage path="bad" />);
+
+    expect(await screen.findByText(COPY.feedNotFoundTitle)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.copyFeedUrl })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['a proxy HTML page', 401, '<!DOCTYPE html><title>Sign in</title>', 'text/html'],
+    ['a proxy HTML page', 403, '<html><body>Forbidden</body></html>', 'text/html'],
+    ['a gate answering plain text', 401, 'Unauthorized', 'text/plain'],
+    ['a gate answering plain text', 403, 'Forbidden', 'text/plain'],
+  ])('keeps the URLs for %s (%i)', async (_name, status, body, contentType) => {
+    server.use(
+      http.get(
+        '/gated.json',
+        () => new HttpResponse(body, { status, headers: { 'Content-Type': contentType } })
+      )
+    );
+    render(<PublicFeedPage path="gated" />);
+
+    await waitFor(() => expect(document.querySelector('.preview-feedback--error')).not.toBeNull());
+    expect(screen.queryByText(COPY.feedNotFoundTitle)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toBeEnabled();
+  });
+
+  it('keeps the page and offers a retry for a temporary failure', async () => {
+    server.use(http.get('/busy.json', () => new HttpResponse('', { status: 503 })));
+    render(<PublicFeedPage path="busy" />);
+
+    expect(
+      await screen.findByRole('button', { name: COPY.checkAgain }, { timeout: 15_000 })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(COPY.feedNotFoundTitle)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toBeEnabled();
+  }, 20_000);
+
+  it('keeps the URLs and shows the server sentence for a link it cannot serve as written (422)', async () => {
     server.use(http.get('/flaky.json', () => new HttpResponse('', { status: 422 })));
     render(<PublicFeedPage path="flaky" />);
 

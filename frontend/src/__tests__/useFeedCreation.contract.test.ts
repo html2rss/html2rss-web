@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
 import { describe, it, expect } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
@@ -43,6 +44,29 @@ describe('useFeedCreation contract', () => {
     expect(result.current.error).toBeUndefined();
     expect(result.current.result?.feed_token).toBe('generated-token');
     expect(jsonReads).toBe(0);
+  });
+
+  it('keeps the preview of a plain create, and drops it for a create with Customize options', async () => {
+    const preview = {
+      item_count: 1,
+      sample_items: [{ title: 'Post', url: null, published_at: null, excerpt: null }],
+    };
+    server.use(
+      http.post('/api/v1/feeds', () => HttpResponse.json(buildFeedResponse({ preview }), { status: 201 }))
+    );
+
+    const { result } = renderHook(() => useFeedCreation());
+    let plain: unknown;
+    let customized: unknown;
+    await act(async () => {
+      plain = await result.current.createFeed('https://example.com/articles', 'token');
+      customized = await result.current.createFeed('https://example.com/articles', 'token', {
+        filters: { exclude: [{ field: 'title', contains: 'Ad' }] },
+      });
+    });
+
+    expect(plain).toMatchObject({ preview });
+    expect(customized).not.toHaveProperty('preview');
   });
 
   it('propagates structured auth failures without parsing the message text', async () => {

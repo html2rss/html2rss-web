@@ -27,7 +27,7 @@ module Html2rss
         blocked: Decisions::BLOCKED_SURFACE, private_network: Decisions::PRIVATE_NETWORK_DENIED,
         connection: Decisions::UPSTREAM_UNREACHABLE, scraper_unavailable: Decisions::SCRAPER_UNAVAILABLE,
         upstream_status: Decisions::UPSTREAM_ERROR, budget: Decisions::FETCH_LIMIT_EXCEEDED,
-        environment: Decisions::SCRAPER_UNCONFIGURED
+        environment: Decisions::SCRAPER_UNCONFIGURED, unresolvable_host: Decisions::UNRESOLVABLE_HOST
       }.freeze
 
       class << self

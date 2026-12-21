@@ -172,7 +172,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
             details[:error_code] == 'INTERNAL_SERVER_ERROR' &&
             details[:strategy_attempts] == attempts
         },
-        level: :warn
+        level: :error
       )
     end
   end
@@ -337,7 +337,7 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
             details[:error_code] == 'INTERNAL_SERVER_ERROR' &&
             details[:feed_name] == 'example'
         },
-        level: :warn
+        level: :error
       )
     end
   end
@@ -366,6 +366,20 @@ RSpec.describe Html2rss::Web::Feeds::Responder do
           error_message: decided.message, cacheable: true, strategy_attempts: attempts, feed_name: 'example'
         )
       )
+    end
+
+    it 'emits a server failure raised before rendering at error level' do
+      server_error = Html2rss::Web::ErrorClassifier::DecidedError.new(
+        Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR
+      )
+      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_raise(server_error)
+
+      expect do
+        described_class.call(request: request_for(path: '/example', accept: '*/*'),
+                             target_kind: :static, identifier: 'example')
+      end.to raise_error(server_error)
+
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(hash_including(level: :error))
     end
 
     it 'omits feed_name for token feeds', :aggregate_failures do

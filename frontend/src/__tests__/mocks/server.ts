@@ -42,6 +42,7 @@ export interface FeedResponseOverrides {
   json_public_url?: string;
   created_at?: string;
   updated_at?: string;
+  preview?: object;
 }
 
 export interface StructuredErrorOverrides {
@@ -68,6 +69,7 @@ export function buildFeedResponse(overrides: FeedResponseOverrides = {}) {
         created_at: timestamp,
         updated_at: overrides.updated_at ?? timestamp,
       },
+      ...(overrides.preview && { preview: overrides.preview }),
     },
     meta: { created: true },
   };

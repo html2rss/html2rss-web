@@ -78,6 +78,16 @@ RSpec.describe Html2rss::Web::AppLogger do
     end
   end
 
+  describe 'gem free-form message' do
+    it 'is capped and scrubbed', :aggregate_failures do
+      Logger.new(io).tap { it.formatter = described_class.gem_formatter }.warn("oops \xFF #{'m' * 5_000}".b)
+      message = JSON.parse(io.string)['message']
+
+      expect(message.length).to eq(Html2rss::Web::LogSanitizer::MESSAGE_LIMIT)
+      expect(message).to start_with('oops ?')
+    end
+  end
+
   describe '.format_entry' do
     it 'renders base fields and the message hash as one newline-terminated JSON line', :aggregate_failures do
       line = described_class.send(:format_entry, 'WARN', Time.utc(2026, 3, 21, 1, 2, 3), 'ignored', { a: 1 })

@@ -10,22 +10,24 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
   def json_feed_error = JSON.parse(last_response.body).slice('version', 'title')
 
   def feed_result
-    Html2rss::Web::Feeds::Contracts::RenderResult.new(
-      status: :ok,
-      payload: nil,
-      ttl_seconds: 600,
-      cache_key: 'feed_result:test',
-      error_message: nil,
-      empty_reason: nil
-    )
+    ok_render_result(feed: link_header_feed_double)
   end
 
   def feed_result_with_site_title(site_title)
     Html2rss::Web::Feeds::Contracts::RenderResult.new(
       status: :ok,
-      payload: Html2rss::Web::Feeds::Contracts::RenderPayload.new(feed: nil, site_title:, url: feed_url),
+      payload: Html2rss::Web::Feeds::Contracts::RenderPayload.new(feed: link_header_feed_double, site_title:,
+                                                                  url: feed_url),
       ttl_seconds: 600,
       cache_key: 'feed_result:with-title'
+    )
+  end
+
+  def execution_failure(error)
+    Html2rss::Curation::Test::Result.new(
+      success: false, item_count: 0, sample_items: [], channel_title: nil, channel_url: feed_url, strategy_used: nil,
+      duration_seconds: 0.0, validation_issues: nil, error_message: error.message,
+      failure_kind: Html2rss::Curation::Test::FailureKind[:execution], rss: nil, error:
     )
   end
 
@@ -914,6 +916,68 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.headers['Content-Type']).to include('application/json')
     end
 
+    describe 'the preview of what create extracted' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+      let(:items) do
+        [{ title: 'First post', url: 'https://example.com/1', date_published: '2024-01-05T10:00:00+00:00',
+           content_text: 'Teaser' }]
+      end
+      let(:scrape) do
+        instance_double(Html2rss::FeedResult, empty?: false, channel_title: 'Example', status: nil,
+                                              to_json_feed: { version: 'v', title: 'Example', items: })
+      end
+      let(:quality) do
+        Html2rss::Curation::Test::QualityReport.new(warnings: [:low_word_count], metrics: { item_count: 1 },
+                                                    native_feed: nil, defer_reason: nil)
+      end
+      let(:run) do
+        Html2rss::Curation::Test::Result.new(
+          success: true, item_count: 1, sample_items: [], channel_title: 'Example', channel_url: feed_url,
+          strategy_used: :faraday, duration_seconds: 0.1, validation_issues: nil, error_message: nil,
+          failure_kind: nil, rss: '<rss/>', quality_report: quality, feed_result: scrape
+        )
+      end
+
+      before do
+        Html2rss::Web::Feeds::Cache.clear!
+        allow(Html2rss::Web::Feeds::Service).to receive(:call).and_call_original
+        allow(Html2rss).to receive_messages(test: run, feed_result: scrape)
+        stub_feed_renderer
+      end
+
+      it 'carries the items and quality of the one extraction, which the feed then serves', :aggregate_failures,
+         openapi: false do
+        post_feed_request(url: feed_url)
+        token = JSON.parse(last_response.body).dig('data', 'feed', 'feed_token')
+        get "/api/v1/feeds/#{token}.json"
+
+        expect(last_response.status).to eq(200)
+        expect(Html2rss).to have_received(:test).once
+        expect(Html2rss).not_to have_received(:feed_result)
+      end
+
+      it 'answers with the data of POST /feeds/preview plus the excerpts', :aggregate_failures, openapi: false do
+        post_feed_request(url: feed_url)
+
+        expect(last_response.status).to eq(201)
+        expect(JSON.parse(last_response.body).dig('data', 'preview')).to include(
+          'item_count' => 1,
+          'sample_items' => [{ 'title' => 'First post', 'url' => 'https://example.com/1',
+                               'published_at' => '2024-01-05T10:00:00+00:00', 'excerpt' => 'Teaser' }],
+          'quality_report' => include('warnings' => ['low_word_count']), 'failure_kind' => nil, 'dom_outline' => []
+        )
+      end
+
+      it 'sends the items alone while Customize is off, from the scrape feed serving would run', :aggregate_failures,
+         openapi: false do
+        ClimateControl.modify(CUSTOMIZE_ENABLED: 'false') { post_feed_request(url: feed_url) }
+
+        expect(JSON.parse(last_response.body).dig('data', 'preview').keys).to contain_exactly('item_count',
+                                                                                              'sample_items')
+        expect(Html2rss).not_to have_received(:test)
+        expect(Html2rss).to have_received(:feed_result).once
+      end
+    end
+
     it 'answers 400 BAD_REQUEST when the query string cannot be parsed', :aggregate_failures, openapi: false do
       header 'Authorization', "Bearer #{admin_token}"
       header 'Content-Type', 'application/json'
@@ -943,13 +1007,17 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
     end
 
     {
+      Html2rss::RequestService::UnresolvableHost => [422, 'UNRESOLVABLE_HOST'],
       Html2rss::RequestService::MalformedResponse => [502, 'UPSTREAM_ERROR'],
       Html2rss::RequestService::UnsupportedResponseContentType => [502, 'UPSTREAM_ERROR'],
       Html2rss::RequestService::ResponseTooLarge => [422, 'FETCH_LIMIT_EXCEEDED']
     }.each do |error_class, (status, code)|
       it "answers #{status} #{code} when core raises #{error_class.name.split('::').last}", :aggregate_failures do
         allow(Html2rss::Web::Feeds::Service).to receive(:call).and_call_original
-        allow(Html2rss).to receive(:feed_result).and_raise(error_class.new('upstream response rejected'))
+        error = error_class.new('upstream response rejected')
+        # Customize on runs core's test, which reports the error on its result instead of raising it.
+        allow(Html2rss).to receive(:feed_result).and_raise(error)
+        allow(Html2rss).to receive(:test).and_return(execution_failure(error))
 
         post_feed_request(url: "#{feed_url}/#{error_class.name.split('::').last}")
 

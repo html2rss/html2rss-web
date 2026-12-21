@@ -158,4 +158,38 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
     expect { described_class.call(customize_request({ selectors: })) }
       .to raise_error(Html2rss::Web::BadRequestError, 'URL parameter is required')
   end
+
+  describe '.extract' do
+    it 'makes one run that keeps an empty extraction, skips the probe and caches the page', :aggregate_failures do
+      allow(Html2rss::Web::Api::V1::Customize::PageCache).to receive(:within).and_call_original
+
+      expect(described_class.extract({ channel: { url: } })).to be(result)
+      expect(Html2rss::Web::Api::V1::Customize::PageCache).to have_received(:within)
+      expect(Html2rss).to have_received(:test)
+        .with({ channel: { url: } }, min_items: 0, probe_native_feed: false, sample_limit: 0).once
+    end
+  end
+
+  describe '.created' do
+    let(:feed_result) do
+      instance_double(Html2rss::FeedResult,
+                      to_json_feed: { items: Array.new(101) { |i| { title: "T#{i}", content_text: 'c' * 300 } } })
+    end
+
+    it 'lists the feed items, capped, with the item count of the whole feed', :aggregate_failures do
+      preview = described_class.created(feed_result, nil)
+
+      expect(preview.keys).to contain_exactly(:item_count, :sample_items)
+      expect(preview[:item_count]).to eq(101)
+      expect(preview[:sample_items].size).to eq(described_class::SAMPLE_LIMIT)
+      expect(preview[:sample_items].first).to eq(title: 'T0', url: nil, published_at: nil, excerpt: 'c' * 240)
+    end
+
+    it 'adds the run\'s Customize fields beneath the feed items', :aggregate_failures do
+      preview = described_class.created(feed_result, result)
+
+      expect(preview).to include(quality_report: { score: 1 }, dom_outline: [], item_count: 101)
+      expect(preview[:sample_items].first[:title]).to eq('T0')
+    end
+  end
 end

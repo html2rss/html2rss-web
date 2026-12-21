@@ -8,10 +8,13 @@ module Html2rss
       module Service
         class << self
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
+          # @param extract [Proc, nil] block that runs the scrape itself and replaces core's +feed_result+
+          # @yieldparam config [Hash{Symbol=>Object}] the generator input
+          # @yieldreturn [Html2rss::FeedResult] the scrape, or it raises as {Html2rss.feed_result} would
           # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
-          def call(resolved_source)
+          def call(resolved_source, &extract)
             Cache.fetch(resolved_source.cache_key, ttl_seconds: resolved_source.ttl_seconds) do
-              result = scrape_result(resolved_source)
+              result = scrape_result(resolved_source, extract)
               record_directory_last_result(resolved_source, result)
               result
             end
@@ -20,10 +23,11 @@ module Html2rss
           private
 
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
+          # @param extract [#call, nil] the caller's scrape; core's +feed_result+ without one
           # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
-          def scrape_result(resolved_source)
-            feed_result = Html2rss.feed_result(GeneratorInput.with_caller(resolved_source.generator_input,
-                                                                          resolved_source.purpose))
+          def scrape_result(resolved_source, extract)
+            config = GeneratorInput.with_caller(resolved_source.generator_input, resolved_source.purpose)
+            feed_result = extract ? extract.call(config) : Html2rss.feed_result(config)
             payload = payload_for(resolved_source, feed_result:)
             return render_result(:ok, resolved_source, payload:) unless feed_result.empty?
 
@@ -59,7 +63,7 @@ module Html2rss
           # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
           def failure_result(error, resolved_source)
             decision = ErrorClassifier.classify(error)
-            empty = decision.status < 500
+            empty = !decision.server_error?
             fields = { decision:, error_message: error.message, error_class: error.class.name,
                        diagnostics: ErrorClassifier::Diagnostics.from_error(error) }
             fields = fields.merge(payload: payload_for(resolved_source), empty_reason: decision.empty_reason) if empty

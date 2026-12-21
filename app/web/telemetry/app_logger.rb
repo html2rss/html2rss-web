@@ -53,7 +53,7 @@ module Html2rss
           structured = gem_structured_payload(msg)
           return sanitize_gem_structured(structured) if structured
 
-          { message: LogSanitizer.sanitize_text(msg) }
+          { message: LogSanitizer.sanitize_text(msg, limit: LogSanitizer::MESSAGE_LIMIT) }
         end
 
         # @param msg [Object]
@@ -68,7 +68,7 @@ module Html2rss
         def sanitize_gem_structured(structured)
           details = LogSanitizer.sanitize_details(structured)
           case details
-          in { message: String => text } then details.merge(message: LogSanitizer.sanitize_text(text))
+          in { message: String => text } then details.merge(message: LogSanitizer.sanitize_text(text, limit: LogSanitizer::MESSAGE_LIMIT))
           else details
           end
         end

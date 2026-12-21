@@ -11,7 +11,9 @@ import {
   type CustomizeFailure,
   type CustomizeIssue,
   type CustomizePreview,
+  parsePreview,
 } from './customizeService';
+import type { CreatedPreview } from '../api/contracts';
 import {
   emptyDraft,
   optionsFromDraft,
@@ -35,7 +37,17 @@ interface UseCustomizeOptions {
   Called when the server rejects the access token, so the caller can ask for a new one.
   */
   readonly onAuthFailure: () => void;
+  /**
+  What creating the page's feed already extracted; stands for the preview of the empty draft, so mounting sends none.
+  Only a preview with its quality checks counts: the items alone leave the first preview to the live request.
+  */
+  readonly seed?: CreatedPreview;
 }
+
+// The options of the feed a plain create makes; the empty draft maps to them.
+const EMPTY_OPTIONS = optionsFromDraft(emptyDraft());
+const previewKey = (url: string, options: CustomizeFeedOptions) =>
+  JSON.stringify([url, JSON.stringify(options)]);
 
 /**
 Fills empty selector fields from the best suggestions so "Pick items yourself" opens almost right.
@@ -55,7 +67,7 @@ function seedSelectors(draft: CustomizeDraft, candidates: CustomizeCandidates | 
 const isRateLimited = (state: { status: string; failure?: CustomizeFailure }) =>
   state.status === 'failed' && state.failure?.kind === 'rate_limited';
 
-export function useCustomize({ url, token, onAuthFailure }: UseCustomizeOptions) {
+export function useCustomize({ url, token, onAuthFailure, seed }: UseCustomizeOptions) {
   type PreviewState =
     | { readonly status: 'loading' }
     | { readonly status: 'invalid' }
@@ -74,16 +86,25 @@ export function useCustomize({ url, token, onAuthFailure }: UseCustomizeOptions)
   const [issues, setIssues] = useState<readonly CustomizeIssue[]>([]);
   // Core's rejection of the channel language or time zone, shown on that control until the draft changes.
   const [channelIssues, setChannelIssues] = useState<ReturnType<typeof groupChannelIssues>>({});
-  const [preview, setPreview] = useState<PreviewState>({ status: 'loading' });
+  // The empty draft's preview from creating the feed, when it came with the quality checks.
+  const [seeded] = useState(() => (seed?.quality_report === undefined ? undefined : parsePreview(seed)));
+  const [preview, setPreview] = useState<PreviewState>(() =>
+    seeded ? { status: 'ready', preview: seeded } : { status: 'loading' }
+  );
   // The options the shown preview sent; saving sends exactly these, and only while the draft still maps to them.
-  const [previewed, setPreviewed] = useState<{
-    readonly key: string;
-    readonly options: CustomizeFeedOptions;
-  }>();
+  const [previewed, setPreviewed] = useState<
+    | {
+        readonly key: string;
+        readonly options: CustomizeFeedOptions;
+      }
+    | undefined
+  >(() => (seeded ? { key: JSON.stringify(EMPTY_OPTIONS), options: EMPTY_OPTIONS } : undefined));
   const [recheckCount, setRecheckCount] = useState(0);
   const hasStarted = useRef(false);
   // Previews already shown, by options, so returning to earlier options does not spend another preview.
-  const previews = useRef(new Map<string, CustomizePreview>()).current;
+  const previews = useRef(
+    new Map<string, CustomizePreview>(seeded ? [[previewKey(url, EMPTY_OPTIONS), seeded]] : [])
+  ).current;
 
   const fail = (error: unknown, onFailure: (failure: CustomizeFailure) => void) => {
     if (isAbortError(error)) return;
@@ -129,7 +150,7 @@ export function useCustomize({ url, token, onAuthFailure }: UseCustomizeOptions)
   const isBlocked = isRateLimited(preview);
   const options = optionsFromDraft(draft);
   const key = JSON.stringify(options);
-  const cacheKey = JSON.stringify([url, key]);
+  const cacheKey = previewKey(url, options);
   const hasRequestedSuggest = suggestAttempt > 0;
 
   useEffect(() => {
@@ -137,6 +158,8 @@ export function useCustomize({ url, token, onAuthFailure }: UseCustomizeOptions)
     if (isBlocked) return;
     const cached = previews.get(cacheKey);
     if (cached) {
+      // A first change after a seeded mount is the first live request, so it waits for a typing pause.
+      hasStarted.current = true;
       setIssues([]);
       setPreview({ status: 'ready', preview: cached });
       setPreviewed({ key, options });
