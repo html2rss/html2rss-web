@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
-import { cleanup } from '@testing-library/preact';
+import { cleanup, configure } from '@testing-library/preact';
 import { options } from 'preact';
 
 // Preact flushes effects after paint through rAF plus a fallback timer, and the
@@ -8,6 +8,11 @@ import { options } from 'preact';
 // throws "cancelAnimationFrame is not defined" and fails the run. A timer-only
 // scheduler needs no rAF globals.
 options.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+
+// findBy and waitFor return the moment they pass, so a larger budget costs nothing when green. The
+// 1 s default is smaller than one loaded render-and-fetch round trip, and under fake timers it also
+// bounds how many polling ticks run before a mocked request can settle.
+configure({ asyncUtilTimeout: 5000 });
 
 let server: typeof import('./mocks/server').server;
 
