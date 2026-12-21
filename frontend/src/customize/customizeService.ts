@@ -40,7 +40,7 @@ interface CustomizeSampleItem {
   readonly title: string;
   readonly url: string;
   /**
-  Locale date of `published_at`, empty when the item has none.
+  The item's `published_at` as the feed serves it, empty when it has none or it is no date.
   */
   readonly publishedLabel: string;
 }
@@ -245,10 +245,7 @@ function parseIssues(data: ValidateData | undefined): CustomizeIssue[] {
 }
 
 function dateLabel(value: string | null | undefined): string {
-  const date = value ? new Date(value) : undefined;
-  return date && !Number.isNaN(date.getTime())
-    ? date.toLocaleDateString(undefined, { dateStyle: 'medium' })
-    : '';
+  return value && !Number.isNaN(new Date(value).getTime()) ? value : '';
 }
 
 function count(value: unknown): number {

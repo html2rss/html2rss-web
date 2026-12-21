@@ -114,7 +114,7 @@ describe('customizeService', () => {
     expect(await previewOptions('https://example.com/a', { selectors }, 'tok')).toEqual({
       itemCount: 120,
       items: [
-        { title: 'A', url: 'https://example.com/1', publishedLabel: expect.stringContaining('2024') },
+        { title: 'A', url: 'https://example.com/1', publishedLabel: '2024-01-05T10:00:00Z' },
         { title: 'B', url: 'https://example.com/2', publishedLabel: '' },
         { title: 'C', url: '', publishedLabel: '' },
       ],
