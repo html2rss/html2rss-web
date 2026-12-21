@@ -676,6 +676,10 @@
   box-shadow: var(--focus-ring);
 }
 
+.feed-summary__customize svg {
+  flex: none;
+}
+
 .feed-summary__customize-text {
   display: flex;
   flex-direction: column;

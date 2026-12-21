@@ -17,7 +17,7 @@ export const COPY = {
   urlPlaceholder: 'example.com/articles',
   feedUrl: 'Feed URL',
   tokenTitle: 'Access token',
-  tokenHint: 'This server asks for an access token. Ask whoever runs it to give you one.',
+  tokenHint: 'Ask whoever runs this server for it.',
   tokenPlaceholder: 'Paste your access token',
   tokenRejected: 'Access token was rejected. Paste a valid token to continue.',
   /**
@@ -48,7 +48,7 @@ export const COPY = {
     count > 0 ? `Browse Feed Directory (${count})` : 'Browse Feed Directory',
   catalogFindHint: 'Matching feeds.',
   catalogFindHitsLabel: 'Matching feeds',
-  dockerSetup: 'Running this server yourself? The token is its HTML2RSS_ACCESS_TOKEN setting.',
+  dockerSetup: 'Hosting it yourself? Set HTML2RSS_ACCESS_TOKEN.',
   dockerInstall: 'Install from Docker Hub',
   bookmarkletTitle: 'Bookmarklet',
   bookmarkletHelp:
