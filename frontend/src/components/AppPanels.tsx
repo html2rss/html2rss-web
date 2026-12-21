@@ -317,7 +317,7 @@ function TokenGateSection({
         {tokenError ? <span class="field-error">{tokenError}</span> : undefined}
       </label>
       <a
-        href="https://html2rss.github.io/web-application/getting-started/"
+        href="https://html2rss.github.io/reference/web/env-variables/#html2rss_access_token"
         target="_blank"
         rel="noopener noreferrer"
         class="token-gate__nudge token-gate__nudge-link"

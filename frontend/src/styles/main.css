@@ -482,15 +482,14 @@
 }
 
 .token-gate__nudge-link {
-  text-decoration: none;
   color: var(--text-soft);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
 }
 
 .token-gate__nudge-link:hover,
 .token-gate__nudge-link:focus-visible {
   color: var(--text-body);
-  text-decoration: underline;
-  text-underline-offset: 0.16em;
 }
 
 .preview-feedback {
@@ -596,6 +595,11 @@
 }
 
 .pane-header__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   color: var(--text-strong);
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-bold);
@@ -670,6 +674,10 @@
 .feed-summary__customize:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+.feed-summary__customize svg {
+  flex: none;
 }
 
 .feed-summary__customize-text {

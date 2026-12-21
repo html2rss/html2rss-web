@@ -153,7 +153,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
         retryable: false,
         next_action: 'correct_input',
         retry_action: 'none',
-        message: a_string_including('could not extract feed items')
+        message: a_string_including('found no items')
       )
     end
 
