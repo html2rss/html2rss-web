@@ -279,7 +279,7 @@ Start from the newest `feed.create`, `feed.render`, and `request.error` lines. F
    - `SCRAPER_UNCONFIGURED` → this instance lacks a fetch dependency (for example `BOTASAURUS_SCRAPER_URL`)
    - `UPSTREAM_UNREACHABLE` → the target site could not be reached (retryable)
    - `UPSTREAM_ERROR` → the target site answered with a status or body that cannot become a feed
-   - `UNRESOLVABLE_HOST` → the target address does not resolve (typo or dead host; not retried)
+   - `UNRESOLVABLE_HOST` → the target address does not resolve (typo, dead host or a resolver outage; not retried)
    - `FETCH_LIMIT_EXCEEDED` → the page exceeds the size, redirect or request budget
    - `SERVICE_UNAVAILABLE` with queue/boot timeout wording in `details.error_message` → our capacity or Chromium boot, not the target site
    - `BLOCKED_SURFACE` → site blocked automation (product signal; cached for feed TTL with `details.cacheable=true` to avoid hammering challenge pages)

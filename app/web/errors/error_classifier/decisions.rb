@@ -64,8 +64,9 @@ module Html2rss
                                            'This instance is not configured to fetch this page.',
                                            kind: 'server', retryable: false, next_action: 'none', retry_action: 'none')
 
-        # The target host does not resolve (core kind +:unresolvable_host+); a temporary lookup failure arrives as
-        # +:connection+ instead.
+        # The target host cannot be looked up (core kind +:unresolvable_host+). Under Falcon's fiber scheduler every
+        # failed lookup arrives as this kind, a resolver outage included, hence "or try again later". Only the system
+        # resolver reports a temporary failure as +:connection+.
         UNRESOLVABLE_HOST = Decision.of(
           422, 'UNRESOLVABLE_HOST', 'That address could not be found. Check it for typos, or try again later.',
           **INPUT_META
