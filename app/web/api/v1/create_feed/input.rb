@@ -14,7 +14,6 @@ module Html2rss
               # @return [FeedMetadata::CreateParams]
               # @raise [BadRequestError, ForbiddenError] on malformed or disallowed input.
               def call(request, account)
-                JsonBody.enforce_limit!(request)
                 params = request_params(request)
                 selectors = validated_selectors(params['selectors'])
                 FeedMetadata::CreateParams.new(url: PageUrl.required(params['url'], account),
@@ -26,7 +25,7 @@ module Html2rss
               private
 
               def request_params(request)
-                return JsonBody.reading { request.params } unless json?(request)
+                return JsonBody.form(request) unless json?(request)
 
                 request.GET.merge(JsonBody.object(request))
               end
