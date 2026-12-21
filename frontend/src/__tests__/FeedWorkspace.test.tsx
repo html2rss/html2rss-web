@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
@@ -33,6 +34,19 @@ function serveJsonFeed(respond: () => Response = () => HttpResponse.json({ items
   );
   return calls;
 }
+
+const preview = (itemCount = 2) => ({
+  item_count: itemCount,
+  sample_items: [
+    {
+      title: 'Created one',
+      url: 'https://example.com/1',
+      published_at: '2024-01-05T10:00:00+00:00',
+      excerpt: 'Created teaser.',
+    },
+    { title: 'Created two', url: null, published_at: null, excerpt: null },
+  ],
+});
 
 describe('FeedWorkspace', () => {
   const onCreateAnother = vi.fn();
@@ -73,19 +87,6 @@ describe('FeedWorkspace', () => {
   });
 
   describe('with the items creating the feed already extracted', () => {
-    const preview = (itemCount = 2) => ({
-      item_count: itemCount,
-      sample_items: [
-        {
-          title: 'Created one',
-          url: 'https://example.com/1',
-          published_at: '2024-01-05T10:00:00+00:00',
-          excerpt: 'Created teaser.',
-        },
-        { title: 'Created two', url: null, published_at: null, excerpt: null },
-      ],
-    });
-
     it('lists them without reading the feed', async () => {
       const calls = serveJsonFeed();
       render(<FeedWorkspace feed={{ ...FEED, preview: preview() }} onCreateAnother={onCreateAnother} />);

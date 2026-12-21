@@ -321,7 +321,7 @@ describe('CustomizeWorkspace', () => {
 
     it('requests the first preview itself when create sent the items alone', async () => {
       const previews = stub();
-      const { quality_report: _quality, ...itemsOnly } = created;
+      const itemsOnly = { ...created, quality_report: undefined };
       renderWorkspace({ feed: { ...FEED, preview: itemsOnly } });
 
       expect(await screen.findByText('First post')).toBeInTheDocument();

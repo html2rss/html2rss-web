@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
 import { describe, it, expect } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
