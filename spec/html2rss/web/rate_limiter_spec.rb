@@ -210,6 +210,17 @@ RSpec.describe Html2rss::Web::RateLimiter do
       expect(request_builder.get('/api/v1/feeds', 'REMOTE_ADDR' => '10.0.0.2').status).to eq(200)
     end
 
+    it 'keys on the X-Forwarded-For address when Forwarded is also sent', :aggregate_failures do
+      headers = lambda do |forwarded_for|
+        { 'REMOTE_ADDR' => '10.0.0.1', 'HTTP_X_FORWARDED_FOR' => '203.0.113.7',
+          'HTTP_FORWARDED' => "for=#{forwarded_for}" }
+      end
+
+      3.times { |i| request_builder.get('/api/v1/feeds', headers.call("203.0.113.#{100 + i}")) }
+
+      expect(request_builder.get('/api/v1/feeds', headers.call('203.0.113.200')).status).to eq(429)
+    end
+
     it 'bypasses health sub-paths but not look-alike paths', :aggregate_failures do
       4.times { expect(request_builder.get('/api/v1/health/ready').status).to eq(200) }
       4.times { request_builder.get('/api/v1/healthy') }

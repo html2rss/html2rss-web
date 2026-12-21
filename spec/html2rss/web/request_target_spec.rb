@@ -4,7 +4,9 @@ require 'spec_helper'
 
 RSpec.describe Html2rss::Web::RequestTarget do
   describe 'RATE_LIMIT_EXEMPT' do
-    it 'exempts the root, assets and health probes' do
+    # `/` only serves the static index file, so each request is cheap, and clients behind one shared address
+    # would otherwise spend their feed budget on page loads. The exemption is deliberate.
+    it 'exempts the root, assets and health probes by choice' do
       %w[/ /assets/app.js /api/v1/health /api/v1/health/ready].each do |path|
         expect(described_class::RATE_LIMIT_EXEMPT.match?(path)).to be(true), path
       end

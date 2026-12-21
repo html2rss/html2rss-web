@@ -37,6 +37,7 @@ module Html2rss
             RuntimeEnv.capture!
             Sentry.configure!
             configure_gem_defaults!
+            configure_forwarded_headers!
             warn_about_config_migration!
             log_startup!
           end
@@ -75,6 +76,14 @@ module Html2rss
           # @return [void]
           def log_warning!(event_name, message)
             AppLogger.logger.warn({ component: 'boot', event_name:, message: }.to_json)
+          end
+
+          # The client address, host, scheme and port are read from the X-Forwarded-* headers the reverse proxy
+          # sends. The Forwarded header (RFC 7239) is not consulted.
+          #
+          # @return [void]
+          def configure_forwarded_headers!
+            Rack::Request.forwarded_priority = [:x_forwarded]
           end
 
           # @return [void]
