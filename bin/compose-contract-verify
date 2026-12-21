@@ -131,7 +131,15 @@ def assert_production_hardening!(web)
   assert_equal!(web['read_only'], true, 'production html2rss-web read_only')
   assert_equal!(web['cap_drop'], ['ALL'], 'production html2rss-web cap_drop')
   assert_equal!(web['security_opt'], ['no-new-privileges:true'], 'production html2rss-web security_opt')
-  assert_equal!(Array(web['tmpfs']).map { |entry| entry.split(':').first }, ['/tmp'], 'production html2rss-web tmpfs')
+  assert_tmp_tmpfs!(web['tmpfs'])
+end
+
+def assert_tmp_tmpfs!(tmpfs)
+  entries = Array(tmpfs)
+  assert_equal!(entries.map { |entry| entry.split(':').first }, ['/tmp'], 'production html2rss-web tmpfs')
+  options = entries.first.split(':', 2).last.to_s.split(',')
+  assert_equal!(options.include?('size=16m'), true, 'production html2rss-web tmpfs size=16m')
+  assert_equal!(options.include?('exec'), false, 'production html2rss-web tmpfs must not allow exec')
 end
 
 def verify_quickstart!
