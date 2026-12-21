@@ -493,6 +493,13 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       expect(JSON.parse(response.body)).to include('error' => include('message' => 'Incomplete request body'))
     end
 
+    it 'answers 400 for a form body', :aggregate_failures do
+      response = post_cut_off('application/x-www-form-urlencoded')
+
+      expect(response.status).to eq(400)
+      expect(JSON.parse(response.body)).to include('error' => include('message' => 'Incomplete request body'))
+    end
+
     it 'raises a bad request from the form reader' do
       request = Rack::Request.new(Rack::MockRequest.env_for('/', method: 'POST',
                                                                  'CONTENT_TYPE' => 'application/x-www-form-urlencoded')
