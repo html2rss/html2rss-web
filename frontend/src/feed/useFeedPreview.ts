@@ -21,14 +21,22 @@ export type FeedPreview =
       readonly code?: string;
     };
 
+const readyWith = (items: readonly FeedPreviewItem[] | undefined): FeedPreview =>
+  items ? { status: 'ready', items } : { status: 'idle' };
+
 /**
-Every item the created feed serves, read from its JSON Feed. Fetches only while `isEnabled`.
+Every item the created feed serves, read from its JSON Feed. Fetches only while `isEnabled`, and not at all when
+`seed` already lists them (what creating the feed extracted).
 */
-export function useFeedPreview(jsonFeedUrl: string, isEnabled: boolean) {
-  const [preview, setPreview] = useState<FeedPreview>({ status: 'idle' });
+export function useFeedPreview(jsonFeedUrl: string, isEnabled: boolean, seed?: readonly FeedPreviewItem[]) {
+  const [preview, setPreview] = useState<FeedPreview>(() => readyWith(seed));
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (seed) {
+      setPreview(readyWith(seed));
+      return;
+    }
     if (!isEnabled) return;
     const controller = new AbortController();
     setPreview({ status: 'loading' });
@@ -53,7 +61,7 @@ export function useFeedPreview(jsonFeedUrl: string, isEnabled: boolean) {
     };
     void load();
     return () => controller.abort();
-  }, [jsonFeedUrl, isEnabled, attempt]);
+  }, [jsonFeedUrl, isEnabled, attempt, seed]);
 
   return { preview, retry: () => setAttempt((count) => count + 1) };
 }

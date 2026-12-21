@@ -255,7 +255,10 @@ function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-function parsePreview(data: PreviewData | undefined): CustomizePreview {
+/**
+The preview a `POST /feeds/preview` answer, or the Customize part of a create answer, describes.
+*/
+export function parsePreview(data: Partial<PreviewData> | undefined): CustomizePreview {
   const report = data?.quality_report ?? undefined;
   const metrics = report?.metrics ?? {};
   return {

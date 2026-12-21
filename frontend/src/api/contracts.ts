@@ -1,4 +1,10 @@
-import type { GetApiMetadataResponses } from './generated';
+import type { CreateFeedResponses, GetApiMetadataResponses } from './generated';
+
+/**
+What creating a feed already extracted, as the API sends it: the feed's items, and with Customize on its quality
+checks, so the result page needs no preview request of its own.
+*/
+export type CreatedPreview = CreateFeedResponses[201]['data']['preview'];
 
 export interface FeedRecord {
   id: string;
@@ -9,6 +15,11 @@ export interface FeedRecord {
   json_public_url: string;
   created_at: string;
   updated_at: string;
+  /**
+  The extraction that created the feed; absent on feeds read back and on feeds created with Customize options,
+  whose preview the Customize workspace already holds.
+  */
+  preview?: CreatedPreview;
 }
 
 export type FeedPreviewStatus = 'preview_ready' | 'preview_failed';

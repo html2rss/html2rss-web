@@ -224,7 +224,7 @@ export function CustomizeWorkspace({
   onCreateAnother,
   onAuthFailure,
 }: CustomizeWorkspaceProperties) {
-  const customize = useCustomize({ url, token, onAuthFailure });
+  const customize = useCustomize({ url, token, onAuthFailure, seed: feed?.preview });
   const { draft, setDraft, setPick, suggestion, candidates, issues, preview, saveOptions } = customize;
   // The options the shown feed URL was created with; the landing feed is the empty draft.
   const [savedKey, setSavedKey] = useState(customize.key);
