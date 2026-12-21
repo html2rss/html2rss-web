@@ -12,7 +12,9 @@ export const WORKSPACE_TITLE_ID = 'feed-workspace-title';
 export const CUSTOMIZE_TOGGLE_ID = 'customize-toggle';
 
 // Statuses no retry fixes: a bad or revoked token, a missing feed. 422 keeps its own sentence (recreate the feed).
-const UNSERVABLE_CODES = new Set(['400', '401', '403', '404', '410'].map((status) => `PREVIEW_HTTP_${status}`));
+const UNSERVABLE_CODES = new Set(
+  ['400', '401', '403', '404', '410'].map((status) => `PREVIEW_HTTP_${status}`)
+);
 
 const absolute = (url: string) => (url.startsWith('http') ? url : `${location.origin}${url}`);
 
@@ -151,7 +153,8 @@ export function FeedSummary({
     }, 0)
   );
   const isManual = rss.isManual || json.isManual;
-  const status = rss.copied || json.copied ? COPY.copied : (isManual ? COPY.copyManually : notice);
+  const manualOrNotice = isManual ? COPY.copyManually : notice;
+  const status = rss.copied || json.copied ? COPY.copied : manualOrNotice;
 
   useEffect(() => {
     copyButtonReference.current?.focus();

@@ -50,20 +50,28 @@ function inZone<T>(zone: string, run: () => T): T {
 
 describe('PreviewItem dates', () => {
   it.each(ZONES)('shows the calendar day of a date without a time in %s', (zone) => {
-    for (const label of ['2024-03-05', '2024-03-05T00:00:00Z', '2024-03-05T00:00:00+00:00', '2024-03-05T00:00:00.000Z']) {
+    for (const label of [
+      '2024-03-05',
+      '2024-03-05T00:00:00Z',
+      '2024-03-05T00:00:00+00:00',
+      '2024-03-05T00:00:00.000Z',
+    ]) {
       expect(inZone(zone, () => formatPublished(label, 'en-US').text)).toBe('Mar 5, 2024');
     }
   });
 
-  it.each(ZONES)('renders the same date-only text through the row in %s, keeping the exact value in dateTime', (zone) => {
-    const iso = '2024-03-05T00:00:00Z';
-    inZone(zone, () => render(<PreviewItem title="T" publishedLabel={iso} />));
+  it.each(ZONES)(
+    'renders the same date-only text through the row in %s, keeping the exact value in dateTime',
+    (zone) => {
+      const iso = '2024-03-05T00:00:00Z';
+      inZone(zone, () => render(<PreviewItem title="T" publishedLabel={iso} />));
 
-    const time = document.querySelector('time');
-    expect(time).toHaveAttribute('datetime', iso);
-    expect(time?.textContent).toMatch(/^Mar 5, 2024$/);
-    expect(screen.queryByText(iso)).not.toBeInTheDocument();
-  });
+      const time = document.querySelector('time');
+      expect(time).toHaveAttribute('datetime', iso);
+      expect(time?.textContent).toMatch(/^Mar 5, 2024$/);
+      expect(screen.queryByText(iso)).not.toBeInTheDocument();
+    }
+  );
 
   it('shows a timestamp as the date it falls on in the reader zone, without the time', () => {
     const label = '2024-03-05T14:30:00Z';
