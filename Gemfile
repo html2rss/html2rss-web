@@ -5,7 +5,7 @@ source 'https://rubygems.org'
 git_source(:github) { |repo_name| "https://github.com/#{repo_name}" }
 
 # Pinned to the core commit whose Html2rss.test carries the FeedResult; the release bump replaces this ref.
-gem 'html2rss', github: 'html2rss/html2rss', ref: '8aa8d6f37370e36f71c55731bda5dd5ab7749c0b'
+gem 'html2rss', github: 'html2rss/html2rss', ref: '20bcbb8a44c79c3ceeae924f292d8c696d076740'
 gem 'html2rss-configs', github: 'html2rss/html2rss-configs'
 
 # Use these instead of the two above (uncomment them) when developing locally:

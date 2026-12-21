@@ -558,6 +558,16 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class::Decisions::PRIVATE_NETWORK_DENIED).to have_attributes(status: 403, cacheable: true)
     end
 
+    it 'maps an unresolvable host to an uncached 422 without retry', :aggregate_failures do
+      expect(decision(Html2rss::RequestService::UnresolvableHost.new('x'))).to eq(
+        described_class::Decisions::UNRESOLVABLE_HOST
+      )
+      expect(described_class::Decisions::UNRESOLVABLE_HOST).to have_attributes(
+        status: 422, code: 'UNRESOLVABLE_HOST', cacheable: false, retryable: false, retry_action: 'none',
+        message: 'That address could not be found. Check it for typos, or try again later.'
+      )
+    end
+
     it 'finds a core timeout through the cause chain' do
       outer = begin
         begin
