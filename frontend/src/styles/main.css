@@ -482,15 +482,14 @@
 }
 
 .token-gate__nudge-link {
-  text-decoration: none;
   color: var(--text-soft);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
 }
 
 .token-gate__nudge-link:hover,
 .token-gate__nudge-link:focus-visible {
   color: var(--text-body);
-  text-decoration: underline;
-  text-underline-offset: 0.16em;
 }
 
 .preview-feedback {
