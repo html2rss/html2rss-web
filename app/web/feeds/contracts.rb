@@ -32,7 +32,7 @@ module Html2rss
                 target_kind:,
                 feed_name: target_kind == :static ? normalized : nil,
                 token: target_kind == :token ? normalized : nil,
-                params: request.params.to_h
+                params: request.GET.to_h
               )
             end
           end

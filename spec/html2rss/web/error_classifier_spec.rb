@@ -41,6 +41,13 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class.classify(other)).to eq(described_class::Decisions::EXTRACTION_EMPTY)
     end
 
+    it 'reports a request Rack cannot parse as a client error', :aggregate_failures do
+      decision = described_class.classify(Rack::QueryParser::InvalidParameterError.new('invalid %-encoding'))
+
+      expect(decision).to eq(described_class::Decisions::MALFORMED_REQUEST)
+      expect(decision).to have_attributes(status: 400, code: 'BAD_REQUEST', kind: 'input', retryable: false)
+    end
+
     it 'reports generic HttpErrors as server failures' do
       expect(described_class.classify(Html2rss::Web::HttpError.new).kind).to eq('server')
     end

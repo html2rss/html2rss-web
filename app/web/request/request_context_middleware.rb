@@ -41,6 +41,16 @@ module Html2rss
         SecureRandom.hex(8)
       end
 
+      # Reads the query only: parsing the body here would fail on uploads the client cut short.
+      #
+      # @param request [Rack::Request]
+      # @return [String, nil] nil when the query is absent or malformed
+      def strategy_for(request)
+        request.GET['strategy']
+      rescue Rack::BadRequest
+        nil
+      end
+
       # @param path [String]
       # @param http_method [String]
       # @return [String]
@@ -74,7 +84,7 @@ module Html2rss
           path: LogSanitizer.sanitize_path(path),
           http_method:,
           route_group: route_group_for(path, http_method),
-          actor: nil, strategy: request.params['strategy'], started_at: Time.now.utc.iso8601,
+          actor: nil, strategy: strategy_for(request), started_at: Time.now.utc.iso8601,
           monotonic_start: Process.clock_gettime(Process::CLOCK_MONOTONIC)
         )
       end
