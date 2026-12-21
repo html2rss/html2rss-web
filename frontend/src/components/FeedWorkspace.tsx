@@ -66,7 +66,7 @@ export function PaneHeader({
   return (
     <header class="pane-header">
       <p class="ui-eyebrow pane-header__eyebrow">{eyebrow}</p>
-      <h1 id={WORKSPACE_TITLE_ID} class="pane-header__title">
+      <h1 id={WORKSPACE_TITLE_ID} class="pane-header__title" title={title}>
         {title}
       </h1>
       {source && <p class="pane-header__source">{source}</p>}
