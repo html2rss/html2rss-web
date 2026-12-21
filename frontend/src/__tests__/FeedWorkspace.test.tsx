@@ -251,7 +251,24 @@ describe('PublicFeedPage', () => {
     await waitFor(() => expect(getSelection()?.toString()).toBe(`${location.origin}/some/feed.json`));
   });
 
-  it('keeps the URLs and offers a retry when the preview fails', async () => {
+  it.each([400, 401, 403, 404, 410])('shows Feed not found for a link the server rejects with %i', async (status) => {
+    server.use(http.get('/bad.json', () => new HttpResponse('Invalid token', { status })));
+    render(<PublicFeedPage path="bad" />);
+
+    expect(await screen.findByText(COPY.feedNotFoundTitle)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.copyFeedUrl })).not.toBeInTheDocument();
+  });
+
+  it('keeps the page and offers a retry for a temporary failure', async () => {
+    server.use(http.get('/busy.json', () => new HttpResponse('', { status: 503 })));
+    render(<PublicFeedPage path="busy" />);
+
+    expect(await screen.findByRole('button', { name: COPY.checkAgain }, { timeout: 15_000 })).toBeInTheDocument();
+    expect(screen.queryByText(COPY.feedNotFoundTitle)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toBeEnabled();
+  }, 20_000);
+
+  it('keeps the URLs and shows the server sentence for a link it cannot serve as written (422)', async () => {
     server.use(http.get('/flaky.json', () => new HttpResponse('', { status: 422 })));
     render(<PublicFeedPage path="flaky" />);
 

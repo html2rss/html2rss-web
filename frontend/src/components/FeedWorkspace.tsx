@@ -11,6 +11,9 @@ import { PreviewItem } from './PreviewItem';
 export const WORKSPACE_TITLE_ID = 'feed-workspace-title';
 export const CUSTOMIZE_TOGGLE_ID = 'customize-toggle';
 
+// Statuses no retry fixes: a bad or revoked token, a missing feed. 422 keeps its own sentence (recreate the feed).
+const UNSERVABLE_CODES = new Set(['400', '401', '403', '404', '410'].map((status) => `PREVIEW_HTTP_${status}`));
+
 const absolute = (url: string) => (url.startsWith('http') ? url : `${location.origin}${url}`);
 
 interface WorkbenchProperties {
@@ -318,7 +321,7 @@ export function PublicFeedPage({ path }: { path: string }) {
   const jsonPath = `${rssPath}.json`;
   const { preview, retry } = useFeedPreview(jsonPath, true);
 
-  if (preview.status === 'failed' && preview.code === 'PREVIEW_HTTP_404') {
+  if (preview.status === 'failed' && UNSERVABLE_CODES.has(preview.code ?? '')) {
     return (
       <div class="layout-grid page-loading">
         <Notice className="layout-center" tone="error" title={COPY.feedNotFoundTitle}>
