@@ -161,11 +161,103 @@ RSpec.describe Html2rss::Web::CLI do
       expect(out.string + err.string).not_to match(/account|header|stylesheet|dropped|not migrated/i)
     end
 
-    it 'writes nothing when one feed is invalid', :aggregate_failures do
-      path = source_file("feeds:\n  ok:\n    channel: { url: 'https://a.test/x' }\n  broken:\n    channel: nope\n")
+    context 'with an invalid feed among valid ones' do
+      def feeds_file(broken_channel) = source_file(<<~YAML)
+        feeds:
+          ok: { channel: { url: 'https://a.test/x' }, selectors: { items: { selector: li } } }
+          broken: { channel: #{broken_channel}, selectors: { items: { selector: li } } }
+          dup: { channel: { url: 'https://a.test/x' }, selectors: { items: { selector: li } } }
+      YAML
+
+      def first_run = @first_run ||= source_file(<<~YAML)
+        feeds:
+          first: { channel: { url: 'https://a.test/x' }, selectors: nope }
+          second: { channel: { url: 'https://a.test/x' }, selectors: { items: { selector: li } } }
+      YAML
+
+      def only_fixed = @only_fixed ||= source_file(<<~YAML)
+        feeds:
+          first: { channel: { url: 'https://a.test/x' }, selectors: { items: { selector: li } } }
+      YAML
+
+      def path = @path ||= feeds_file('nope')
+      def fixed = @fixed ||= feeds_file("{ url: 'https://c.test/z' }")
+
+      it 'previews the invalid feed as skipped with its error and exits 0', :aggregate_failures do
+        expect(run('registry', 'import-feeds-yml', path)).to eq(0)
+        expect(out.string).to include('ok -> a.test/x', 'broken: SKIPPED invalid', 'stays in feeds:')
+      end
+
+      it 'writes the valid feeds, lists the invalid one and exits 1', :aggregate_failures do
+        expect(run('registry', 'import-feeds-yml', path, '--apply')).to eq(1)
+        expect(Html2rss::Web::LocalFeeds.configs.keys).to contain_exactly('a.test/x', 'dup')
+        expect(out.string).to include('Imported 2 feeds', 'broken: SKIPPED invalid')
+        expect(err.string).to include('1 invalid feed was not imported. Fix it in the config file')
+      end
+
+      it 'keeps the ids stable when the invalid feed is fixed and imported with --force', :aggregate_failures do
+        run('registry', 'import-feeds-yml', path, '--apply')
+        err.truncate(0)
+
+        expect(run('registry', 'import-feeds-yml', fixed, '--apply', '--force')).to eq(0)
+        expect(Html2rss::Web::LocalFeeds.configs.keys).to contain_exactly('a.test/x', 'dup', 'c.test/z')
+      end
+
+      it 'imports the fixed feed alone without --force and leaves stored feeds untouched', :aggregate_failures do
+        run('registry', 'import-feeds-yml', first_run, '--apply')
+        stored = File.join(configs_dir, 'second.yml')
+        File.write(stored, edited = File.read(stored).sub('selector: li', 'selector: article'))
+
+        expect(run('registry', 'import-feeds-yml', only_fixed, '--apply')).to eq(0)
+        expect(Html2rss::Web::LocalFeeds.configs.keys).to contain_exactly('a.test/x', 'second')
+        expect(File.read(stored)).to eq(edited)
+      end
+
+      it 'refuses the rerun without --force while the stored feeds are still in feeds:', :aggregate_failures do
+        run('registry', 'import-feeds-yml', path, '--apply')
+        err.truncate(0)
+
+        expect(run('registry', 'import-feeds-yml', fixed, '--apply')).to eq(1)
+        expect(err.string).to include('already exist', '--force')
+        expect(Html2rss::Web::LocalFeeds.find('c.test/z')).to be_nil
+      end
+
+      it 'reserves the id of an invalid feed for the first feed of that URL', :aggregate_failures do
+        taken = source_file(<<~YAML)
+          feeds:
+            first:
+              channel: { url: 'https://a.test/x' }
+              selectors: nope
+            second:
+              channel: { url: 'https://a.test/x' }
+              selectors: { items: { selector: li } }
+        YAML
+
+        run('registry', 'import-feeds-yml', taken, '--apply')
+
+        expect(Html2rss::Web::LocalFeeds.configs.keys).to eq(['second'])
+        expect(out.string).to include('first: SKIPPED invalid')
+      end
+
+      it 'writes nothing on a collision even with an invalid feed', :aggregate_failures do
+        run('registry', 'import-feeds-yml', config_file, '--apply')
+        stored = source_file("feeds:\n  ok: { channel: { url: 'https://example.com/news' }, " \
+                             "selectors: { items: { selector: li } } }\n")
+        clash = source_file(File.read(path).sub("'https://a.test/x'", "'https://example.com/news'"))
+        err.truncate(0)
+        run('registry', 'import-feeds-yml', stored, '--apply', '--force')
+
+        expect(run('registry', 'import-feeds-yml', clash, '--apply')).to eq(1)
+        expect(err.string).to include('already exist')
+        expect(Html2rss::Web::LocalFeeds.find('dup')).to be_nil
+      end
+    end
+
+    it 'writes nothing and exits 1 when every feed is invalid', :aggregate_failures do
+      path = source_file("feeds:\n  broken:\n    channel: nope\n")
 
       expect(run('registry', 'import-feeds-yml', path, '--apply')).to eq(1)
-      expect(err.string).to include('Nothing written')
+      expect(out.string).to include('broken: SKIPPED invalid', 'Nothing to import')
       expect(File).not_to exist(configs_dir)
     end
 
