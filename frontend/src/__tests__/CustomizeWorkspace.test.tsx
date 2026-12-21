@@ -939,6 +939,45 @@ describe('CustomizeWorkspace', () => {
       expect(screen.queryByLabelText(COPY.customizeHideTitleLabel)).not.toBeInTheDocument();
     });
 
+    it('names an active filter and the sponsored choice on the row once they differ from the default', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      stub();
+      const { onSave, view } = renderWorkspace({ feed: FEED });
+      await screen.findByText('First post');
+
+      fireEvent.input(screen.getByLabelText(COPY.customizeHideTitleLabel), {
+        target: { value: 'Anzeige, heise' },
+      });
+      fireEvent.click(keepSponsored());
+      await pastTypingPause();
+      await waitFor(() => expect(updateButton()).toBeEnabled());
+      fireEvent.click(updateButton());
+      await waitFor(() => expect(onSave).toHaveBeenCalled());
+      view.rerender(
+        <CustomizeWorkspace
+          url={URL_UNDER_CUSTOMIZE}
+          token="tok"
+          feed={{ ...FEED, feed_token: 'next-token' }}
+          isSaving={false}
+          onSave={onSave}
+          onCancel={vi.fn()}
+          onCreateAnother={vi.fn()}
+          onAuthFailure={vi.fn()}
+        />
+      );
+
+      await waitFor(() => expect(customizeToggle()).toHaveAttribute('aria-expanded', 'false'));
+      expect(customizeToggle()).toHaveTextContent(
+        [
+          COPY.customizeAutomaticItems,
+          COPY.customizeFilterSummary(2),
+          COPY.customizeKeepSponsoredSummary,
+          COPY.customizeFetchDefaultSummary,
+          COPY.customizeAutoLanguage,
+        ].join(' · ')
+      );
+    });
+
     it('offers Create another feed instead of Back', () => {
       stub();
       const onCreateAnother = vi.fn();

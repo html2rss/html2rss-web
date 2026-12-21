@@ -101,6 +101,8 @@ export const COPY = {
   customizeTitle: 'Customize feed',
   customize: 'Customize',
   customizeAutomaticItems: 'Automatic items',
+  customizeFilterSummary: (words: number) => `Hiding ${words} ${words === 1 ? 'word' : 'words'}`,
+  customizeKeepSponsoredSummary: 'Keeping sponsored items',
   customizeChangeLocale: 'Change',
   discardChanges: 'Discard changes',
   customizeHint: 'Start from the automatic feed and adjust it. The preview updates as you change things.',
