@@ -12,7 +12,7 @@ RSpec.describe Html2rss::Web::ErrorReporter do
   let(:internal) { Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR }
 
   before do
-    allow(Html2rss::Web::Observability).to receive(:failure)
+    allow(Html2rss::Web::Observability).to receive(:emit)
     allow(Html2rss::Web::RuntimeEnv).to receive(:sentry_enabled?).and_return(true)
     stub_const('Sentry', Module.new { def self.capture_exception(_error) = nil })
     allow(Sentry).to receive(:capture_exception)
@@ -22,7 +22,7 @@ RSpec.describe Html2rss::Web::ErrorReporter do
     it 'runs the event, rack log and sentry side effects once each', :aggregate_failures do
       described_class.report(request:, error:, decision: internal)
 
-      expect(Html2rss::Web::Observability).to have_received(:failure).once
+      expect(Html2rss::Web::Observability).to have_received(:emit).once
       expect(errors_io.string).to eq("boom\n")
       expect(Sentry).to have_received(:capture_exception).with(error).once
     end
@@ -35,11 +35,10 @@ RSpec.describe Html2rss::Web::ErrorReporter do
 
       described_class.send(:emit_event, error, internal)
 
-      expect(Html2rss::Web::Observability).to have_received(:failure).with(
-        'request.error',
-        { error_class: 'RuntimeError', error_code: 'INTERNAL_SERVER_ERROR', error_message: 'boom', status: 500,
-          strategy_used: 'faraday' },
-        level: :error
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(
+        event_name: 'request.error', outcome: 'failure', level: :error,
+        details: { error_class: 'RuntimeError', error_code: 'INTERNAL_SERVER_ERROR', error_message: 'boom', status: 500,
+                   strategy_used: 'faraday' }
       )
     end
 
@@ -48,22 +47,32 @@ RSpec.describe Html2rss::Web::ErrorReporter do
 
       described_class.send(:emit_event, error, Html2rss::Web::ErrorClassifier.classify(error))
 
-      expect(Html2rss::Web::Observability).to have_received(:failure).with('request.error', anything, level: :warn)
+      expect(Html2rss::Web::Observability).to have_received(:emit)
+        .with(hash_including(event_name: 'request.error', level: :warn))
     end
   end
 
   describe '.log_internal' do
     it 'writes the bare message without a request id' do
-      described_class.send(:log_internal, request, error)
+      described_class.send(:log_internal, request, error, internal)
 
       expect(errors_io.string).to eq("boom\n")
+    end
+
+    it 'writes nothing for a decision below 500', :aggregate_failures do
+      client = Html2rss::Web::ErrorClassifier.classify(Html2rss::Web::BadRequestError.new('bad input'))
+
+      described_class.send(:log_internal, request, StandardError.new('client input'), client)
+
+      expect(client.status).to be < 500
+      expect(errors_io.string).to be_empty
     end
 
     it 'prefixes the id from the request context' do
       env['html2rss.request_context'] = Struct.new(:request_id).new('ctx-1')
       env['HTTP_X_REQUEST_ID'] = 'hdr-1'
 
-      described_class.send(:log_internal, request, error)
+      described_class.send(:log_internal, request, error, internal)
 
       expect(errors_io.string).to eq("[request_id=ctx-1] boom\n")
     end
@@ -71,7 +80,7 @@ RSpec.describe Html2rss::Web::ErrorReporter do
     it 'falls back to the X-Request-Id header' do
       env['HTTP_X_REQUEST_ID'] = 'hdr-1'
 
-      described_class.send(:log_internal, request, error)
+      described_class.send(:log_internal, request, error, internal)
 
       expect(errors_io.string).to eq("[request_id=hdr-1] boom\n")
     end
@@ -80,13 +89,14 @@ RSpec.describe Html2rss::Web::ErrorReporter do
       env['html2rss.request_context'] = Struct.new(:request_id).new(nil)
       env['HTTP_X_REQUEST_ID'] = 'hdr-1'
 
-      described_class.send(:log_internal, request, error)
+      described_class.send(:log_internal, request, error, internal)
 
       expect(errors_io.string).to eq("[request_id=hdr-1] boom\n")
     end
 
     it 'skips HTTP errors' do
-      described_class.send(:log_internal, request, Html2rss::Web::NotFoundError.new('nope'))
+      not_found = Html2rss::Web::NotFoundError.new('nope')
+      described_class.send(:log_internal, request, not_found, Html2rss::Web::ErrorClassifier.classify(not_found))
 
       expect(errors_io.string).to be_empty
     end

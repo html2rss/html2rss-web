@@ -143,14 +143,19 @@ module Html2rss
           def emit_failure(target_kind:, identifier:, error:)
             decision = ErrorClassifier.classify(error)
             details = failure_details(
-              error_code: decision.code,
-              error_class: error.class.name,
-              error_message: error.message,
-              cacheable: decision.cacheable,
-              diagnostics: ErrorClassifier::Diagnostics.from_error(error)
+              error_code: decision.code, error_class: error.class.name, error_message: error.message,
+              cacheable: decision.cacheable, diagnostics: ErrorClassifier::Diagnostics.from_error(error)
             )
             details[:feed_name] = identifier if target_kind == :static
-            Observability.failure('feed.render', details, level: Observability.failure_level(decision.status))
+            emit_failure_event(details, decision)
+          end
+
+          # @param details [Hash{Symbol=>Object}]
+          # @param decision [Html2rss::Web::ErrorClassifier::Decision]
+          # @return [void]
+          def emit_failure_event(details, decision)
+            level = Observability.failure_level(decision.status)
+            Observability.emit(event_name: 'feed.render', outcome: 'failure', level:, details:)
           end
         end
       end

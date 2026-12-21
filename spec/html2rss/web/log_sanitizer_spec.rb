@@ -85,7 +85,8 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     long = "/#{'a' * 8_000}"
     Html2rss::Web::Observability.emit(event_name: 'feed.render', outcome: 'failure', level: :warn,
                                       details: { path: long, feed_name: long })
-    Html2rss::Web::Observability.failure('request.error', { path: long }, level: :warn)
+    Html2rss::Web::Observability.emit(event_name: 'request.error', outcome: 'failure', level: :warn,
+                                      details: { path: long })
 
     expect(io.string.lines.map(&:length)).to all(be < 1_000)
     expect(io.string.scan('...[truncated]').length).to eq(3)
