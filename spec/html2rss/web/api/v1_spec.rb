@@ -692,6 +692,20 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.body).to include('Invalid token')
     end
 
+    it 'returns bad request when the query string cannot be parsed', :aggregate_failures, openapi: false do
+      get "/api/v1/feeds/#{valid_feed_token}", {}, { 'HTTP_ACCEPT' => 'application/xml', 'QUERY_STRING' => 'q=%zz' }
+
+      expect(last_response.status).to eq(400)
+    end
+
+    it 'returns bad request when the request cannot be parsed', :aggregate_failures do
+      allow_any_instance_of(Rack::Request).to receive(:GET).and_raise(Rack::QueryParser::InvalidParameterError) # rubocop:disable RSpec/AnyInstance
+
+      get "/api/v1/feeds/#{valid_feed_token}", {}, { 'HTTP_ACCEPT' => 'application/xml' }
+
+      expect(last_response.status).to eq(400)
+    end
+
     it 'does not expose a feed status endpoint', :aggregate_failures, openapi: false do
       get "/api/v1/feeds/#{valid_feed_token}/status"
 
@@ -898,6 +912,15 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect_feed_payload(json)
       expect(json.fetch('data')).not_to have_key('conversion')
       expect(last_response.headers['Content-Type']).to include('application/json')
+    end
+
+    it 'answers 400 BAD_REQUEST when the query string cannot be parsed', :aggregate_failures, openapi: false do
+      header 'Authorization', "Bearer #{admin_token}"
+      header 'Content-Type', 'application/json'
+      post '/api/v1/feeds', request_params.to_json, { 'QUERY_STRING' => 'q=%zz' }
+
+      expect(last_response.status).to eq(400)
+      expect(JSON.parse(last_response.body).dig('error', 'code')).to eq('BAD_REQUEST')
     end
 
     it 'emits error_code, url, and diagnostics on create failure', openapi: false do # rubocop:disable RSpec/ExampleLength

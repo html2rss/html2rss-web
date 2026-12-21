@@ -1851,6 +1851,12 @@ paths:
               schema:
                 type: string
           description: renders feed for a valid token
+        '400':
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: returns bad request when the request cannot be parsed
         '401':
           content:
             text/plain:

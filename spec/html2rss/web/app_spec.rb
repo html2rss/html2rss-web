@@ -142,6 +142,13 @@ RSpec.describe Html2rss::Web::App do
       expect(last_response.body).to eq('<rss/>')
     end
 
+    it 'answers 400 for a static feed route with an unparseable query string' do
+      stub_static_feed
+      get '/legacy', {}, { 'QUERY_STRING' => 'q=%zz' }
+
+      expect(last_response.status).to eq(400)
+    end
+
     it 'serves static json feed routes when json is requested by extension' do
       stub_static_feed
       get '/legacy.json'
