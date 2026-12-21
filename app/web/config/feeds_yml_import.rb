@@ -8,16 +8,21 @@ module Html2rss
     # +registry.aliases+. Accounts, headers and stylesheets stay in the file.
     #
     # The file is read as raw text, never through ERB, so evaluated secrets cannot reach the feeds directory.
-    # A feed that cannot be imported faithfully is skipped: it stays in +feeds:+ and keeps working. Skipped
-    # are feeds containing ERB tags and feeds whose key cannot be kept as a +registry.aliases+ entry.
+    # A feed that cannot be imported faithfully is skipped: it stays in +feeds:+, untouched. Skipped are
+    # feeds containing ERB tags, feeds whose key cannot be kept as a +registry.aliases+ entry (both keep
+    # working there) and invalid feeds (core rejects them in +feeds:+ too, so they are not served until fixed).
     module FeedsYmlImport
-      # One feed of the file. +error+ is nil when the feed can be stored; +skip+ is nil when it is imported.
-      Item = Data.define(:key, :config, :error, :skip) do
+      # One feed of the file. +skip+ is nil when the feed is imported, else why it is not; +invalid+ tells
+      # whether that reason is a validation error (the feed needs fixing) and not a structural limit.
+      Item = Data.define(:key, :config, :skip, :invalid) do
         # @return [String]
         def id = config.dig(:registry, :id).to_s
 
         # @return [Boolean] whether the feed stays in +feeds:+ and is not imported
         def skipped? = !skip.nil?
+
+        # @return [Boolean] whether the feed is skipped because it does not validate
+        def invalid? = invalid
       end
 
       class << self
@@ -33,19 +38,16 @@ module Html2rss
         end
 
         ##
-        # Writes every non-skipped item or, when one is invalid or already stored (without +force+), none:
-        # core validates every text, checks collisions and writes all under one lock.
+        # Writes every non-skipped item or, when one is already stored (without +force+), none: core
+        # validates every text, checks collisions and writes all under one lock. Invalid items are skipped.
         #
         # @param items [Array<Item>]
         # @param force [Boolean] replace feeds that already exist
         # @return [Array<String>] the stored ids
-        # @raise [ArgumentError] when an item is invalid
         # @raise [Html2rss::FeedsDirectory::IdCollision] when an id exists and +force+ is false
         # :reek:BooleanParameter
         def apply(items, force: false)
           importable = items.reject(&:skipped?)
-          invalid = importable.select(&:error)
-          raise ArgumentError, invalid.map { "#{it.key}: #{it.error}" }.join('; ') if invalid.any?
           return [] if importable.empty?
 
           texts = importable.map { Html2rss::Config.to_yaml(it.config) }
@@ -77,11 +79,26 @@ module Html2rss
           skip = erb?(key, feed) ? 'contains ERB tags; it stays in feeds: and keeps working' : nil
           config = registered(key, feed, taken)
           skip ||= no_id_reason(feed, config) || unkept_reason(key, config)
+          # An invalid feed keeps its id taken, so a later feed's id does not change once it is fixed.
           taken << config.dig(:registry, :id) unless skip
-          Item.new(key:, config:, error: skip ? nil : validation_error(config), skip:)
+          build(key, config, skip)
         rescue StandardError => error
-          Item.new(key:, config: { registry: { id: key } }, error: error.message, skip:)
+          Item.new(key:, config: { registry: { id: key } }, skip: skip || invalid_reason(error.message),
+                   invalid: skip.nil?)
         end
+
+        # @param key [String]
+        # @param config [Hash{Symbol=>Object}]
+        # @param skip [String, nil] why the feed cannot be imported, if known
+        # @return [Item] skipped as invalid when it does not validate
+        def build(key, config, skip)
+          error = validation_error(config) unless skip
+          Item.new(key:, config:, skip: error ? invalid_reason(error) : skip, invalid: !error.nil?)
+        end
+
+        # @param message [String]
+        # @return [String]
+        def invalid_reason(message) = "invalid, #{message}; it stays in feeds: and is not served until fixed"
 
         # @param key [String]
         # @param feed [Object]

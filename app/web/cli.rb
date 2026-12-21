@@ -164,10 +164,18 @@ module Html2rss
       # @param err [IO]
       # @return [Integer]
       def apply_import(items, force:, out:, err:)
-        return import_failed(err, items) if items.reject(&:skipped?).any?(&:error)
-
         out.puts imported_lines(FeedsYmlImport.apply(items, force:), items)
-        0
+        return 0 unless items.any?(&:invalid?)
+
+        err.puts invalid_left(items)
+        1
+      end
+
+      # @param items [Array<FeedsYmlImport::Item>]
+      # @return [String]
+      def invalid_left(items)
+        "#{items.count(&:invalid?)} invalid feed(s) were not imported; the valid ones were written. " \
+          'Fix them in the config file, then import again with --force (the stored feeds already exist).'
       end
 
       # @param err [IO]
@@ -192,7 +200,7 @@ module Html2rss
         return ['Nothing to import: every feed was skipped and stays in feeds:.'] if ids.empty?
 
         ["Imported #{ids.size} feeds into #{LocalFeeds.directory}; their old URLs keep working as aliases.",
-         *("Skipped #{skipped.join(', ')}: they stay in feeds: and keep working." if skipped.any?),
+         *("Skipped #{skipped.join(', ')}: they stay in feeds:, unchanged; see above." if skipped.any?),
          'Remove the imported entries from feeds:; keep the skipped ones.']
       end
 
@@ -200,17 +208,8 @@ module Html2rss
       # @return [String]
       def describe(item)
         return "  #{item.key}: SKIPPED #{item.skip}" if item.skipped?
-        return "  #{item.key}: INVALID #{item.error}" if item.error
 
         "  #{item.key} -> #{item.id}"
-      end
-
-      # @param err [IO]
-      # @param items [Array<FeedsYmlImport::Item>]
-      # @return [Integer]
-      def import_failed(err, items)
-        err.puts "Nothing written: #{items.count(&:error)} feed(s) are invalid. Fix them in the config file first."
-        1
       end
 
       # @param err [IO]
