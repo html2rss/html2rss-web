@@ -4,6 +4,7 @@ require 'json'
 require 'protocol/http'
 require 'rack/request'
 require 'stringio'
+require 'timeout'
 
 module Html2rss
   module Web
@@ -17,6 +18,11 @@ module Html2rss
           # or its framing is malformed. They are mapped here, at the body read, and not in ErrorClassifier,
           # because a failed upstream fetch raises some of them too.
           READ_FAILURES = [IOError, Protocol::HTTP::BadRequest, Protocol::HTTP::RemoteError].freeze
+
+          # How far past the limit a rejected body is read and discarded: a client still sending sees the 400
+          # only if its body is taken to the end, and a longer one is not worth the connection.
+          DISCARD_BYTES = 1024 * 1024
+          DISCARD_CHUNK_BYTES = 16 * 1024
 
           class << self
             ##
@@ -65,7 +71,6 @@ module Html2rss
             def enforce_limit!(request)
               return unless request.content_length.to_i > MAX_BYTES
 
-              request.body&.close
               raise BadRequestError, 'Payload too large'
             end
 
@@ -88,13 +93,42 @@ module Html2rss
             # @return [String]
             def read(request)
               raw = reading { request.body&.read(MAX_BYTES + 1).to_s }
-              if raw.bytesize > MAX_BYTES
-                request.body&.close
-                raise BadRequestError, 'Payload too large'
-              end
+              reject_oversized!(request) if raw.bytesize > MAX_BYTES
 
               request.body&.rewind
               raw
+            end
+
+            # Reads on and discards up to {DISCARD_BYTES} in small chunks, so the connection stays usable when the
+            # body ends there; a body that goes on, breaks, or outlasts the request timeout is closed.
+            # Then answers too large.
+            #
+            # @param request [Rack::Request]
+            # @raise [Html2rss::Web::BadRequestError] always
+            def reject_oversized!(request)
+              discard(request.body)
+              raise BadRequestError, 'Payload too large'
+            end
+
+            # @param body [#read, #close, nil]
+            # @return [void]
+            def discard(body)
+              return unless body
+
+              Timeout.timeout(RuntimeEnv.request_timeout_seconds) { return if drained?(body) }
+              body.close
+            rescue Timeout::Error, *READ_FAILURES
+              body.close
+            end
+
+            # @return [Boolean] whether the body ended within {DISCARD_BYTES}
+            def drained?(body)
+              remaining = DISCARD_BYTES
+              while remaining.positive?
+                chunk = body.read([DISCARD_CHUNK_BYTES, remaining].min) or return true
+                remaining -= chunk.bytesize
+              end
+              false
             end
 
             # A tempfile factory that records each file as it is created, so files of a parse that raises are

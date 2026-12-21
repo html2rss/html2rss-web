@@ -304,7 +304,7 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
         expect(input.call(req, account).url).to eq('https://form.example.com/')
       end
 
-      it 'reads at most JsonBody::MAX_BYTES + 1 bytes of a JSON body and closes it', :aggregate_failures do
+      it 'reads JsonBody::MAX_BYTES + 1 bytes of a JSON body, then discards the rest', :aggregate_failures do
         limit = Html2rss::Web::Api::V1::JsonBody::MAX_BYTES
         io = StringIO.new("{\"url\":\"https://example.com/\",\"pad\":\"#{'a' * (limit * 2)}\"}")
         allow(io).to receive(:read).and_call_original
@@ -312,7 +312,7 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
 
         expect { input.call(req, account) }.to raise_error(Html2rss::Web::BadRequestError, 'Payload too large')
         expect(io).to have_received(:read).with(limit + 1)
-        expect(io).to be_closed
+        expect(io).not_to be_closed
       end
     end
 

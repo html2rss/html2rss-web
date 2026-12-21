@@ -73,12 +73,13 @@ RSpec.describe 'request body limit', type: :request do
     "--XBOUNDARY\r\nContent-Disposition: form-data; name=\"f#{index}\"; filename=\"f#{index}.bin\"\r\n\r\nabc\r\n"
   end
 
-  def post_feed(input, kind, auth: true)
+  def post_feed(input, kind, auth: true, declared: nil)
     env = Rack::MockRequest.env_for('/api/v1/feeds', method: 'POST', 'CONTENT_TYPE' => content_type(kind),
                                                      'REMOTE_ADDR' => '203.0.113.9')
     env['HTTP_AUTHORIZATION'] = "Bearer #{token}" if auth
     env['rack.input'] = input
     env.delete('CONTENT_LENGTH')
+    env['CONTENT_LENGTH'] = declared.to_s if declared
     Rack::MockResponse.new(*app.call(env))
   end
 
@@ -91,15 +92,26 @@ RSpec.describe 'request body limit', type: :request do
 
         expect(response.status).to eq(400)
         expect(JSON.parse(response.body).dig('error', 'message')).to eq('Payload too large')
-        expect(input.consumed).to be <= limit + 1
+        expect(input.consumed).to be <= limit + 1 + Html2rss::Web::Api::V1::JsonBody::DISCARD_BYTES
         expect(created).to all(satisfy { it.path.nil? })
+        expect(input).to be_closed
       end
 
-      it 'closes the input it stops reading when the body is over the limit' do
-        input = counting_input.new(body_for(kind, 'x' * (limit * 4)))
-        post_feed(input, kind)
+      it 'reads a body just over the limit to its end and leaves it open', :aggregate_failures do
+        data = body_for(kind, 'x' * limit)
+        input = counting_input.new(data)
 
-        expect(input).to be_closed
+        expect(post_feed(input, kind).status).to eq(400)
+        expect(input.consumed).to eq(data.bytesize)
+        expect(input).not_to be_closed
+      end
+
+      it 'reads nothing of a body whose declared length is over the limit', :aggregate_failures do
+        input = counting_input.new(body_for(kind, 'x' * (limit * 4)))
+
+        expect(post_feed(input, kind, declared: limit + 1).status).to eq(400)
+        expect(input.consumed).to eq(0)
+        expect(input).not_to be_closed
       end
 
       it 'answers 401 without reading the body when credentials are missing', :aggregate_failures do
@@ -142,6 +154,20 @@ RSpec.describe 'request body limit', type: :request do
       expect(response.status).to eq(400)
       expect(created).not_to be_empty
       expect(created).to all(satisfy { it.path.nil? })
+    end
+  end
+
+  describe 'a body that stalls after the limit' do
+    it 'is closed once the request timeout passes, and answers 400', :aggregate_failures do
+      allow(Html2rss::Web::RuntimeEnv).to receive(:request_timeout_seconds).and_return(0.2)
+      stalled = Class.new(counting_input) do
+        def read(length = nil, buffer = nil) = @consumed.positive? ? sleep(5) : super
+      end
+      input = stalled.new(body_for('JSON', 'x' * limit))
+      response = post_feed(input, 'JSON')
+
+      expect(response.status).to eq(400)
+      expect(input).to be_closed
     end
   end
 end
