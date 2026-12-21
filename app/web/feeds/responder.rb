@@ -63,7 +63,7 @@ module Html2rss
               event_name: 'feed.render',
               outcome: result.status == :ok ? 'success' : 'failure',
               details: render_details(resolved_source, cache: result.cache_status.to_s, **status_details(result)),
-              level: result.status == :ok ? :info : Observability.failure_level(result.decision.status)
+              level: result.status == :ok ? :info : result.decision.log_level
             )
           end
 
@@ -154,8 +154,7 @@ module Html2rss
           # @param decision [Html2rss::Web::ErrorClassifier::Decision]
           # @return [void]
           def emit_failure_event(details, decision)
-            level = Observability.failure_level(decision.status)
-            Observability.emit(event_name: 'feed.render', outcome: 'failure', level:, details:)
+            Observability.emit(event_name: 'feed.render', outcome: 'failure', level: decision.log_level, details:)
           end
         end
       end

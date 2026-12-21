@@ -59,6 +59,24 @@ RSpec.describe Html2rss::Web::ErrorReporter do
       expect(errors_io.string).to eq("boom\n")
     end
 
+    it 'writes nothing for an HTTP error even at 500 and above', :aggregate_failures do
+      unhealthy = Html2rss::Web::HealthCheckFailedError.new('down')
+      decision = Html2rss::Web::ErrorClassifier.classify(unhealthy)
+
+      described_class.send(:log_internal, request, unhealthy, decision)
+
+      expect(decision.server_error?).to be(true)
+      expect(errors_io.string).to be_empty
+    end
+
+    it 'bounds the request id it writes' do
+      env['HTTP_X_REQUEST_ID'] = 'r' * 5_000
+
+      described_class.send(:log_internal, request, error, internal)
+
+      expect(errors_io.string.length).to be < 500
+    end
+
     it 'writes nothing for a decision below 500', :aggregate_failures do
       client = Html2rss::Web::ErrorClassifier.classify(Html2rss::Web::BadRequestError.new('bad input'))
 

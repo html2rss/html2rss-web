@@ -39,12 +39,6 @@ module Html2rss
         # @param details [Hash{Symbol=>Object}]
         # @return [void]
         def failure(event_name, details = {}) = emit(event_name:, outcome: 'failure', details:, level: :error)
-
-        # Log level for a failure with this HTTP status: client mistakes (below 500) warn, server faults error.
-        #
-        # @param status [Integer]
-        # @return [Symbol]
-        def failure_level(status) = status >= 500 ? :error : :warn
       end
     end
   end

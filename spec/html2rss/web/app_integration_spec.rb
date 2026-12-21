@@ -70,6 +70,17 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
       expect(last_response.status).to eq(404)
     end
 
+    it 'answers a path with invalid bytes and still logs the request', :aggregate_failures do
+      io = StringIO.new
+      Html2rss::Web::AppLogger.log_to(io)
+      get '/', {}, { 'PATH_INFO' => "/\xFF\xFE/x".b }
+
+      expect(last_response.status).to be < 500
+      expect(io.string).to include('"level":"WARN"').or include('"level":"INFO"')
+    ensure
+      Html2rss::Web::AppLogger.reset_logger!
+    end
+
     it 'returns not found for token route', :aggregate_failures do
       get '/token'
 

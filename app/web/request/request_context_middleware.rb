@@ -35,7 +35,7 @@ module Html2rss
       # @param request [Rack::Request]
       # @return [String]
       def request_id_for(request)
-        incoming = request.get_header('HTTP_X_REQUEST_ID').to_s.strip
+        incoming = LogSanitizer.truncate(request.get_header('HTTP_X_REQUEST_ID').to_s.strip)
         return incoming unless incoming.empty?
 
         SecureRandom.hex(8)
@@ -44,9 +44,10 @@ module Html2rss
       # Reads the query only: parsing the body here would fail on uploads the client cut short.
       #
       # @param request [Rack::Request]
-      # @return [String, nil] nil when the query is absent or malformed
+      # @return [String, nil] nil when the query is absent, malformed, or not a single value
       def strategy_for(request)
-        request.GET['strategy']
+        strategy = request.GET['strategy']
+        LogSanitizer.truncate(strategy) if strategy.is_a?(String)
       rescue Rack::BadRequest
         nil
       end
@@ -77,7 +78,7 @@ module Html2rss
       # @param request [Rack::Request]
       # @return [Html2rss::Web::RequestContext::Context]
       def build_context(request)
-        path = request.path_info
+        path = LogSanitizer.scrub(request.path_info)
         http_method = request.request_method.to_s.upcase
         RequestContext::Context.new(
           request_id: request_id_for(request),
