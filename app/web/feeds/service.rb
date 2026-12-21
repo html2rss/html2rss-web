@@ -62,7 +62,7 @@ module Html2rss
           # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
           def failure_result(error, resolved_source)
             decision = ErrorClassifier.classify(error)
-            empty = decision.status < 500
+            empty = !decision.server_error?
             fields = { decision:, error_message: error.message, error_class: error.class.name,
                        diagnostics: ErrorClassifier::Diagnostics.from_error(error) }
             fields = fields.merge(payload: payload_for(resolved_source), empty_reason: decision.empty_reason) if empty

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'json'
+require 'protocol/http'
 
 module Html2rss
   module Web
@@ -10,6 +11,10 @@ module Html2rss
         # Size-bounded JSON object reader shared by create and customize requests.
         module JsonBody
           MAX_BYTES = 64 * 1024
+          # Failures of reading a request body: it ended early (EOFError is an IOError), the connection dropped,
+          # or its framing is malformed. They are mapped here, at the body read, and not in ErrorClassifier,
+          # because a failed upstream fetch raises some of them too.
+          READ_FAILURES = [IOError, Protocol::HTTP::BadRequest, Protocol::HTTP::RemoteError].freeze
 
           class << self
             ##
@@ -44,15 +49,29 @@ module Html2rss
               raise BadRequestError, 'Payload too large'
             end
 
+            ##
+            # Runs a request-body read and answers its failures with a bad request. Wrap the read only, so a
+            # failure in parsing or validation still surfaces.
+            #
+            # @yield the read of the request body
+            # @return [Object] the block's value
+            # @raise [Html2rss::Web::BadRequestError] when the body cannot be read
+            def reading
+              yield
+            rescue *READ_FAILURES
+              raise BadRequestError, 'Incomplete request body'
+            end
+
             private
 
             # @param request [Rack::Request]
             # @return [String]
             def read(request)
-              request.body.read(MAX_BYTES + 1).to_s.tap do |raw|
-                request.body.rewind
-                raise BadRequestError, 'Payload too large' if raw.bytesize > MAX_BYTES
-              end
+              raw = reading { request.body.read(MAX_BYTES + 1).to_s }
+              request.body.rewind
+              raise BadRequestError, 'Payload too large' if raw.bytesize > MAX_BYTES
+
+              raw
             end
           end
         end

@@ -63,7 +63,7 @@ module Html2rss
               event_name: 'feed.render',
               outcome: result.status == :ok ? 'success' : 'failure',
               details: render_details(resolved_source, cache: result.cache_status.to_s, **status_details(result)),
-              level: result.status == :ok ? :info : :warn
+              level: result.status == :ok ? :info : result.decision.log_level
             )
           end
 
@@ -143,14 +143,18 @@ module Html2rss
           def emit_failure(target_kind:, identifier:, error:)
             decision = ErrorClassifier.classify(error)
             details = failure_details(
-              error_code: decision.code,
-              error_class: error.class.name,
-              error_message: error.message,
-              cacheable: decision.cacheable,
-              diagnostics: ErrorClassifier::Diagnostics.from_error(error)
+              error_code: decision.code, error_class: error.class.name, error_message: error.message,
+              cacheable: decision.cacheable, diagnostics: ErrorClassifier::Diagnostics.from_error(error)
             )
             details[:feed_name] = identifier if target_kind == :static
-            Observability.emit(event_name: 'feed.render', outcome: 'failure', level: :warn, details:)
+            emit_failure_event(details, decision)
+          end
+
+          # @param details [Hash{Symbol=>Object}]
+          # @param decision [Html2rss::Web::ErrorClassifier::Decision]
+          # @return [void]
+          def emit_failure_event(details, decision)
+            Observability.emit(event_name: 'feed.render', outcome: 'failure', level: decision.log_level, details:)
           end
         end
       end

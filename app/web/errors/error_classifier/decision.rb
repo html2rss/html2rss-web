@@ -24,6 +24,12 @@ module Html2rss
         # @return [Decision]
         def self.of(status, code, message, attrs = {}) = new(status:, code:, message:, cacheable: false, **attrs)
 
+        # @return [Boolean] true for a server fault (status 500 and above)
+        def server_error? = status >= 500
+
+        # @return [Symbol] +:error+ for server faults, +:warn+ for client errors
+        def log_level = server_error? ? :error : :warn
+
         # Maps <500 classified decisions to their empty RenderResult reason.
         #
         # @return [String]
