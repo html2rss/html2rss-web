@@ -17,8 +17,8 @@ export const COPY = {
   urlPlaceholder: 'example.com/articles',
   feedUrl: 'Feed URL',
   tokenTitle: 'Access token',
-  tokenHint: 'Instance access token (HTML2RSS_ACCESS_TOKEN).',
-  tokenPlaceholder: 'Paste HTML2RSS_ACCESS_TOKEN',
+  tokenHint: 'Ask whoever runs this server for it.',
+  tokenPlaceholder: 'Paste your access token',
   tokenRejected: 'Access token was rejected. Paste a valid token to continue.',
   /**
   Non-retryable / correct_input create failures (blocked, empty extract, …).
@@ -48,7 +48,7 @@ export const COPY = {
     count > 0 ? `Browse Feed Directory (${count})` : 'Browse Feed Directory',
   catalogFindHint: 'Matching feeds.',
   catalogFindHitsLabel: 'Matching feeds',
-  dockerSetup: 'Set up your own instance with Docker.',
+  dockerSetup: 'Hosting it yourself? Set HTML2RSS_ACCESS_TOKEN.',
   dockerInstall: 'Install from Docker Hub',
   bookmarkletTitle: 'Bookmarklet',
   bookmarkletHelp:
@@ -101,6 +101,8 @@ export const COPY = {
   customizeTitle: 'Customize feed',
   customize: 'Customize',
   customizeAutomaticItems: 'Automatic items',
+  customizeFilterSummary: (words: number) => `Hiding ${words} ${words === 1 ? 'word' : 'words'}`,
+  customizeKeepSponsoredSummary: 'Keeping sponsored items',
   customizeChangeLocale: 'Change',
   discardChanges: 'Discard changes',
   customizeHint: 'Start from the automatic feed and adjust it. The preview updates as you change things.',
