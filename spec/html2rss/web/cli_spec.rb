@@ -169,6 +169,17 @@ RSpec.describe Html2rss::Web::CLI do
           dup: { channel: { url: 'https://a.test/x' }, selectors: { items: { selector: li } } }
       YAML
 
+      def first_run = @first_run ||= source_file(<<~YAML)
+        feeds:
+          first: { channel: { url: 'https://a.test/x' }, selectors: nope }
+          second: { channel: { url: 'https://a.test/x' }, selectors: { items: { selector: li } } }
+      YAML
+
+      def only_fixed = @only_fixed ||= source_file(<<~YAML)
+        feeds:
+          first: { channel: { url: 'https://a.test/x' }, selectors: { items: { selector: li } } }
+      YAML
+
       def path = @path ||= feeds_file('nope')
       def fixed = @fixed ||= feeds_file("{ url: 'https://c.test/z' }")
 
@@ -181,7 +192,7 @@ RSpec.describe Html2rss::Web::CLI do
         expect(run('registry', 'import-feeds-yml', path, '--apply')).to eq(1)
         expect(Html2rss::Web::LocalFeeds.configs.keys).to contain_exactly('a.test/x', 'dup')
         expect(out.string).to include('Imported 2 feeds', 'broken: SKIPPED invalid')
-        expect(err.string).to include('1 invalid feed(s) were not imported; the valid ones were written')
+        expect(err.string).to include('1 invalid feed was not imported. Fix it in the config file')
       end
 
       it 'keeps the ids stable when the invalid feed is fixed and imported with --force', :aggregate_failures do
@@ -190,6 +201,16 @@ RSpec.describe Html2rss::Web::CLI do
 
         expect(run('registry', 'import-feeds-yml', fixed, '--apply', '--force')).to eq(0)
         expect(Html2rss::Web::LocalFeeds.configs.keys).to contain_exactly('a.test/x', 'dup', 'c.test/z')
+      end
+
+      it 'imports the fixed feed alone without --force and leaves stored feeds untouched', :aggregate_failures do
+        run('registry', 'import-feeds-yml', first_run, '--apply')
+        stored = File.join(configs_dir, 'second.yml')
+        File.write(stored, edited = File.read(stored).sub('selector: li', 'selector: article'))
+
+        expect(run('registry', 'import-feeds-yml', only_fixed, '--apply')).to eq(0)
+        expect(Html2rss::Web::LocalFeeds.configs.keys).to contain_exactly('a.test/x', 'second')
+        expect(File.read(stored)).to eq(edited)
       end
 
       it 'refuses the rerun without --force while the stored feeds are still in feeds:', :aggregate_failures do

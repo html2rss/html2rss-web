@@ -174,8 +174,10 @@ module Html2rss
       # @param items [Array<FeedsYmlImport::Item>]
       # @return [String]
       def invalid_left(items)
-        "#{items.count(&:invalid?)} invalid feed(s) were not imported; the valid ones were written. " \
-          'Fix them in the config file, then import again with --force (the stored feeds already exist).'
+        count = items.count(&:invalid?)
+        "#{count} invalid feed#{'s were' if count > 1}#{' was' if count == 1} not imported. " \
+          "Fix #{count == 1 ? 'it' : 'them'} in the config file, remove the imported entries from feeds:, " \
+          'then run the import again.'
       end
 
       # @param err [IO]
