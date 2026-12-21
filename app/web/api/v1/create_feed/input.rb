@@ -26,10 +26,12 @@ module Html2rss
               private
 
               def request_params(request)
-                return request.params unless request.env['CONTENT_TYPE'].to_s.include?('application/json')
+                return JsonBody.reading { request.params } unless json?(request)
 
                 request.GET.merge(JsonBody.object(request))
               end
+
+              def json?(request) = request.env['CONTENT_TYPE'].to_s.include?('application/json')
 
               # Selectors are authored through Customize, so its kill switch (mint and render) applies to them.
               def validated_selectors(raw)

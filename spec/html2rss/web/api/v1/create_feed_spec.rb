@@ -2,6 +2,9 @@
 
 require 'spec_helper'
 require 'rack/mock'
+require 'protocol/rack'
+require 'protocol/http1'
+require 'io/stream'
 
 # rubocop:disable-next RSpec/MultipleMemoizedHelpers, RSpec/MultipleExpectations, Layout/LineLength
 RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
@@ -465,6 +468,74 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
 
         expect(req.body.read).to include('example.com')
       end
+    end
+  end
+
+  describe 'a request body that cannot be read' do
+    let(:app) { Html2rss::Web::App.freeze.app }
+    let(:json) { 'application/json' }
+    let(:form) { 'application/x-www-form-urlencoded' }
+    let(:failing_body) do
+      Class.new do
+        def initialize(error) = @error = error
+        def read(*) = raise(@error)
+        def rewind = 0
+      end
+    end
+
+    # A body read by the server's own HTTP/1 parser, as Falcon hands it to the app.
+    def wire_input(headers, payload)
+      reader, writer = IO.pipe
+      writer.write("POST /api/v1/feeds HTTP/1.1\r\nHost: a.example\r\n#{headers}\r\n#{payload}")
+      writer.close
+      connection = Protocol::HTTP1::Connection.new(IO::Stream::Buffered.wrap(reader))
+      Protocol::Rack::Input.new(connection.read_request.last)
+    end
+
+    def post_with(input, content_type)
+      env = Rack::MockRequest.env_for('/api/v1/feeds', method: 'POST', 'CONTENT_TYPE' => content_type,
+                                                       'HTTP_AUTHORIZATION' => 'Bearer tok',
+                                                       'REMOTE_ADDR' => '203.0.113.5')
+      env['rack.input'] = input
+      Rack::MockResponse.new(*app.call(env))
+    end
+
+    def expect_incomplete(response)
+      expect(response.status).to eq(400)
+      expect(JSON.parse(response.body)).to include('error' => include('message' => 'Incomplete request body'))
+    end
+
+    kinds = %w[json form]
+    {
+      'ends before its declared length' => ["Content-Length: 100\r\n", 'url=x'],
+      'ends inside a chunk' => ["Transfer-Encoding: chunked\r\n", "5\r\nabc"],
+      'has a malformed chunk size' => ["Transfer-Encoding: chunked\r\n", "zz\r\nabc"],
+      'has a malformed chunk end' => ["Transfer-Encoding: chunked\r\n", "3\r\nabcXX"]
+    }.each do |name, (headers, payload)|
+      kinds.each do |kind|
+        it "answers 400 for a #{kind} body that #{name}" do
+          post_response = post_with(wire_input(headers, payload), public_send(kind.to_sym))
+
+          expect_incomplete(post_response)
+        end
+      end
+    end
+
+    [IOError, EOFError, Protocol::HTTP::RemoteError, Protocol::HTTP1::BadRequest].each do |error|
+      kinds.each do |kind|
+        it "answers 400 for a #{kind} body whose read raises #{error}" do
+          expect_incomplete(post_with(failing_body.new(error), public_send(kind.to_sym)))
+        end
+      end
+    end
+
+    it 'lets a failure outside the body read surface' do
+      allow(Html2rss::Web::Api::V1::PageUrl).to receive(:required).and_raise(IOError, 'not a body read')
+
+      env = Rack::MockRequest.env_for('/api/v1/feeds', method: 'POST', input: '{"url":"https://example.com/"}',
+                                                       'CONTENT_TYPE' => json)
+
+      expect { described_class.call(Rack::Request.new(env)) }.to raise_error(IOError, 'not a body read')
     end
   end
 end
