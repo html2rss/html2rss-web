@@ -8,7 +8,8 @@ module Html2rss
       module Service
         class << self
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @yieldparam config [Hash{Symbol=>Object}] the generator input, when the caller runs the scrape itself
+          # @param extract [Proc, nil] block that runs the scrape itself and replaces core's +feed_result+
+          # @yieldparam config [Hash{Symbol=>Object}] the generator input
           # @yieldreturn [Html2rss::FeedResult] the scrape, or it raises as {Html2rss.feed_result} would
           # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
           def call(resolved_source, &extract)
