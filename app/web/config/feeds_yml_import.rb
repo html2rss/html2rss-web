@@ -10,7 +10,7 @@ module Html2rss
     # The file is read as raw text, never through ERB, so evaluated secrets cannot reach the feeds directory.
     # A feed that cannot be imported faithfully is skipped: it stays in +feeds:+, untouched. Skipped are
     # feeds containing ERB tags, feeds whose key cannot be kept as a +registry.aliases+ entry (both keep
-    # working there) and invalid feeds (core rejects them in +feeds:+ too, so they are not served until fixed).
+    # working there) and invalid feeds (listed with their error; they are left in +feeds:+ unchanged).
     module FeedsYmlImport
       # One feed of the file. +skip+ is nil when the feed is imported, else why it is not; +invalid+ tells
       # whether that reason is a validation error (the feed needs fixing) and not a structural limit.
@@ -98,7 +98,7 @@ module Html2rss
 
         # @param message [String]
         # @return [String]
-        def invalid_reason(message) = "invalid, #{message}; it stays in feeds: and is not served until fixed"
+        def invalid_reason(message) = "invalid, #{message}; it stays in feeds: unchanged"
 
         # @param key [String]
         # @param feed [Object]
