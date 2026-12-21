@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
@@ -33,6 +34,19 @@ function serveJsonFeed(respond: () => Response = () => HttpResponse.json({ items
   );
   return calls;
 }
+
+const preview = (itemCount = 2) => ({
+  item_count: itemCount,
+  sample_items: [
+    {
+      title: 'Created one',
+      url: 'https://example.com/1',
+      published_at: '2024-01-05T10:00:00+00:00',
+      excerpt: 'Created teaser.',
+    },
+    { title: 'Created two', url: null, published_at: null, excerpt: null },
+  ],
+});
 
 describe('FeedWorkspace', () => {
   const onCreateAnother = vi.fn();
@@ -70,6 +84,27 @@ describe('FeedWorkspace', () => {
     expect(screen.getByText(COPY.previewItemCount(9))).toBeInTheDocument();
     expect(screen.getByText('First item summary.')).toBeInTheDocument();
     expect(calls.json).toBe(1);
+  });
+
+  describe('with the items creating the feed already extracted', () => {
+    it('lists them without reading the feed', async () => {
+      const calls = serveJsonFeed();
+      render(<FeedWorkspace feed={{ ...FEED, preview: preview() }} onCreateAnother={onCreateAnother} />);
+
+      expect(screen.getByText('Created one')).toBeInTheDocument();
+      expect(screen.getByText('Created teaser.')).toBeInTheDocument();
+      expect(screen.getByText(COPY.previewItemCount(2))).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(calls.json).toBe(0);
+    });
+
+    it('reads the feed when the extraction was cut short at the item cap', async () => {
+      const calls = serveJsonFeed();
+      render(<FeedWorkspace feed={{ ...FEED, preview: preview(150) }} onCreateAnother={onCreateAnother} />);
+
+      expect(await screen.findByText('Item 9')).toBeInTheDocument();
+      expect(calls.json).toBe(1);
+    });
   });
 
   it('keeps Copy and the subscribe link available while the preview loads', () => {

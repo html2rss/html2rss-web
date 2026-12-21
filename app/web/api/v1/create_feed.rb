@@ -20,11 +20,11 @@ module Html2rss
               params = nil
               account = require_account(request)
               params = Input.call(request, account)
-              feed_data = create_feed(params, account)
+              feed_data, preview = create_feed(params, account)
 
               emit_create(status: :success, details: { url: params.url })
               Response.success(response: request.response, status: 201,
-                               data: { feed: feed_attributes(feed_data) }, meta: { created: true })
+                               data: { feed: feed_attributes(feed_data), preview: }, meta: { created: true })
             rescue StandardError => error
               emit_create(status: :failure, details: create_failure_details(error, params))
               raise
@@ -39,19 +39,52 @@ module Html2rss
               account
             end
 
-            # Extracts via {Feeds::Service} before minting so create and serve share one expansion path.
+            # Extracts via {Feeds::Service} before minting so create and serve share one expansion path. That one
+            # scrape also fills the result page's preview, so the page makes no request of its own.
             #
             # @param params [Html2rss::Web::Api::V1::FeedMetadata::CreateParams]
             # @param account [Hash]
-            # @return [Html2rss::Web::Api::V1::FeedMetadata::Metadata]
+            # @return [Array(Html2rss::Web::Api::V1::FeedMetadata::Metadata, Hash{Symbol=>Object})] the feed and
+            #   its {Customize::Preview.created} preview
             def create_feed(params, account)
               raise AutoSourceDisabledError unless Flags.auto_source_enabled?
 
               feed_token = mint_token(params, account)
-              result = Feeds::Service.call(resolved_source_for(feed_token))
+              result, run = scrape(resolved_source_for(feed_token))
               ensure_extractable!(result)
               name = resolve_feed_name(params.name, result, params.url)
-              FeedMetadata.build(account:, name:, url: params.url, feed_token:)
+              [FeedMetadata.build(account:, name:, url: params.url, feed_token:),
+               Customize::Preview.created(result.payload.feed, run)]
+            end
+
+            # With Customize on, core's +test+ runs the one extraction (its quality report feeds the preview);
+            # the scrape it carries is what {Feeds::Service} caches and serves, so creating costs no second run.
+            #
+            # @param source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
+            # @return [Array(Html2rss::Web::Feeds::Contracts::RenderResult, Html2rss::Curation::Test::Result, nil)]
+            #   the result, and the run, which is nil without Customize or when the feed cache answered
+            def scrape(source)
+              return [Feeds::Service.call(source), nil] unless Flags.customize_enabled?
+
+              run = nil
+              result = Feeds::Service.call(source) do |config|
+                run = Customize::Preview.extract(config)
+                served_feed(run, config)
+              end
+              [result, run]
+            end
+
+            # The scrape a +test+ run carries, or the failure +Html2rss.feed_result+ would have raised.
+            #
+            # @param run [Html2rss::Curation::Test::Result]
+            # @param config [Hash{Symbol=>Object}]
+            # @return [Html2rss::FeedResult]
+            def served_feed(run, config)
+              return run.feed_result if run.feed_result
+              raise run.error if run.error
+
+              # A schema failure carries no error object; core raises its own error before any fetch.
+              Html2rss.feed_result(config)
             end
 
             # Signs the validated Customize claims (strategy, selectors, options) beside the URL.

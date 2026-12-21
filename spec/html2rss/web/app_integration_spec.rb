@@ -40,14 +40,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
   let(:json_body) { JSON.parse(last_response.body) }
   let(:json_feed_error) { JSON.parse(last_response.body).slice('version', 'title') }
   let(:feed_result) do
-    Html2rss::Web::Feeds::Contracts::RenderResult.new(
-      status: :ok,
-      payload: nil,
-      ttl_seconds: 600,
-      cache_key: 'feed_result:test',
-      error_message: nil,
-      empty_reason: nil
-    )
+    ok_render_result(feed: link_header_feed_double)
   end
 
   after do

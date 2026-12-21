@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FeedPreviewItem, FeedRecord } from '../api/contracts';
+import { createdPreviewItems } from '../feeds/feedsService';
 import { useFeedPreview, type FeedPreview } from '../feed/useFeedPreview';
 import { COPY } from '../journey/copy';
 import { CheckIcon, ChevronIcon, SpinnerIcon } from './icons';
@@ -253,10 +254,12 @@ export function CreateAnotherLink({ onCreateAnother }: { onCreateAnother: () => 
 }
 
 /**
-The created feed on an instance without Customize: the feed and every item it serves.
+The created feed on an instance without Customize: the feed and every item it serves, as creating it listed them
+when they fit, else read from its JSON Feed.
 */
 export function FeedWorkspace({ feed, onCreateAnother }: { feed: FeedRecord; onCreateAnother: () => void }) {
-  const { preview, retry } = useFeedPreview(feed.json_public_url, true);
+  const seed = useMemo(() => createdPreviewItems(feed.preview), [feed.preview]);
+  const { preview, retry } = useFeedPreview(feed.json_public_url, true, seed);
   return (
     <Workbench
       side={<FeedSummary feed={feed} footer={<CreateAnotherLink onCreateAnother={onCreateAnother} />} />}

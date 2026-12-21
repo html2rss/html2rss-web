@@ -15,6 +15,8 @@ module Html2rss
             SAMPLE_LIMIT = 100
             # Item fields the preview publishes.
             ITEM_KEYS = %i[title url published_at].freeze
+            # Longest excerpt a created feed's item carries, the length the result page shows.
+            EXCERPT_LIMIT = 240
 
             class << self
               # @param request [Rack::Request]
@@ -32,6 +34,32 @@ module Html2rss
                 raise result.error if fetch_failure?(result)
 
                 Response.success(response: request.response, data: fields(result))
+              end
+
+              # The one core run create makes: it yields the feed to serve and the first preview together, and
+              # leaves the page in {PageCache} for a first change that keeps the request (filters, selectors); a
+              # language or fetch-method change alters the request and fetches again. Callers have the access checks
+              # behind them and Customize on. A zero +min_items+ keeps an empty extraction a feed result, as feed
+              # serving treats it; the native-feed probe is left to the first live preview, since it costs requests.
+              #
+              # @param config [Hash{Symbol=>Object}] the generator input serving would run
+              # @return [Html2rss::Curation::Test::Result]
+              def extract(config)
+                PageCache.within { Html2rss.test(config, min_items: 0, probe_native_feed: false, sample_limit: 0) }
+              end
+
+              # What the result page shows for a feed create just made, in the shape {.call} answers, so it needs
+              # no further request. The list is the feed's own JSON Feed items, the ones the page would read.
+              # With the +run+ behind the feed, the Customize fields (quality, suggestions) come along.
+              #
+              # @param feed_result [Html2rss::FeedResult] the created feed's scrape
+              # @param run [Html2rss::Curation::Test::Result, nil] {.extract}'s result, nil without Customize or
+              #   when the scrape came from the feed cache
+              # @return [Hash{Symbol=>Object}]
+              def created(feed_result, run)
+                items = feed_result.to_json_feed.fetch(:items)
+                shown = { item_count: items.size, sample_items: items.first(SAMPLE_LIMIT).map { created_item(it) } }
+                run ? fields(run).merge(shown) : shown
               end
 
               private
@@ -73,6 +101,13 @@ module Html2rss
                   failure: failure(result.error),
                   dom_outline: result.dom_outline
                 }
+              end
+
+              # @param item [Hash{Symbol=>Object}] a JSON Feed item
+              # @return [Hash{Symbol=>Object}]
+              def created_item(item)
+                { title: item[:title], url: item[:url], published_at: item[:date_published],
+                  excerpt: item[:content_text]&.slice(0, EXCERPT_LIMIT) }
               end
 
               # Why a run that reached the page extracted nothing, in the classifier's words.

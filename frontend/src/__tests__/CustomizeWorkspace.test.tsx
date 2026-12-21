@@ -269,6 +269,66 @@ describe('CustomizeWorkspace', () => {
     expect(previews[1]).toHaveProperty('filters.exclude', [{ field: 'title', contains: 'Anzeige' }]);
   });
 
+  describe('with the preview creating the feed already ran', () => {
+    const created = {
+      item_count: 1,
+      sample_items: [
+        { title: 'Created post', url: 'https://example.com/c', published_at: null, excerpt: null },
+      ],
+      quality_report: { warnings: [], metrics: { item_count: 1 } },
+      failure_kind: null,
+      validation_issues: null,
+      failure: null,
+      dom_outline: [],
+    };
+
+    it('shows it at once and sends no preview or feed read until an option changes', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const previews = stub();
+      const feedReads = stubJsonFeed();
+      renderWorkspace({ feed: { ...FEED, preview: created } });
+
+      expect(screen.getByText('Created post')).toBeInTheDocument();
+      expect(screen.queryByText(COPY.previewChecking)).not.toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(previews).toHaveLength(0);
+      expect(feedReads.json).toBe(0);
+
+      fireEvent.input(screen.getByLabelText(COPY.customizeHideTitleLabel), { target: { value: 'Anzeige' } });
+      // The first live request still waits for a typing pause.
+      await vi.advanceTimersByTimeAsync(300);
+      expect(previews).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1000);
+      await waitFor(() => expect(previews).toHaveLength(1));
+      expect(previews[0]).toHaveProperty('filters.exclude', [{ field: 'title', contains: 'Anzeige' }]);
+    });
+
+    it('lets the person save the shown feed options after returning to them without a request', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const previews = stub();
+      renderWorkspace({ feed: { ...FEED, preview: created } });
+
+      const field = screen.getByLabelText(COPY.customizeHideTitleLabel);
+      fireEvent.input(field, { target: { value: 'Anzeige' } });
+      await pastTypingPause();
+      await waitFor(() => expect(previews).toHaveLength(1));
+      fireEvent.input(field, { target: { value: '' } });
+      await pastTypingPause();
+
+      expect(screen.getByText('Created post')).toBeInTheDocument();
+      expect(previews).toHaveLength(1);
+    });
+
+    it('requests the first preview itself when create sent the items alone', async () => {
+      const previews = stub();
+      const itemsOnly = { ...created, quality_report: undefined };
+      renderWorkspace({ feed: { ...FEED, preview: itemsOnly } });
+
+      expect(await screen.findByText('First post')).toBeInTheDocument();
+      expect(previews).toHaveLength(1);
+    });
+  });
+
   it('reuses a preview already shown when the options return to it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const previews = stub();
