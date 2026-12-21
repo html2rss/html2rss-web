@@ -50,6 +50,45 @@ RSpec.describe Html2rss::Web::RequestContextMiddleware do
       )
     end
 
+    it 'bounds the strategy and drops a non-string one', :aggregate_failures do
+      mock = Rack::MockRequest.new(described_class.new(app))
+
+      mock.get("/?strategy=#{'s' * 5_000}")
+      expect(context.strategy).to end_with('...[truncated]')
+
+      mock.get('/?strategy[]=a&strategy[]=b')
+      expect(context.strategy).to be_nil
+
+      mock.get('/?strategy[a]=b')
+      expect(context.strategy).to be_nil
+    end
+
+    it 'bounds the request id and returns the same value that is logged', :aggregate_failures do
+      response = Rack::MockRequest.new(described_class.new(app)).get('/', 'HTTP_X_REQUEST_ID' => 'r' * 5_000)
+
+      expect(context.request_id).to end_with('...[truncated]')
+      expect(response['X-Request-Id']).to eq(context.request_id)
+    end
+
+    it 'keeps printable characters only in the request id', :aggregate_failures do
+      mock = Rack::MockRequest.new(described_class.new(app))
+
+      response = mock.get('/', 'HTTP_X_REQUEST_ID' => "ab\r\ncd\te\x00f")
+      expect(context.request_id).to eq('abcdef')
+      expect(response['X-Request-Id']).to eq('abcdef')
+
+      response = mock.get('/', 'HTTP_X_REQUEST_ID' => "\r\n\t")
+      expect(context.request_id).to match(/\A\h{16}\z/)
+      expect(response['X-Request-Id']).to eq(context.request_id)
+    end
+
+    it 'survives a path with invalid bytes', :aggregate_failures do
+      response = Rack::MockRequest.new(described_class.new(app)).get('/', 'PATH_INFO' => "/\xFF\xFEab".b)
+
+      expect(response.status).to eq(201)
+      expect(context.path).to eq('/??ab')
+    end
+
     it 'leaves the strategy empty when none is requested' do
       Rack::MockRequest.new(described_class.new(app)).get('/')
 

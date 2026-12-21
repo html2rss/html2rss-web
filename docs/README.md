@@ -236,6 +236,10 @@ Stdout is one JSON object per line. Operators join app lines to proxy access log
 | `request_id` | Correlation id; same value as `X-Request-Id` |
 | `route_group` | `health`, `catalog`, `feed_create`, `customize`, `feed_render`, or `static` |
 
+Level rule: a failure with a status below 500 (a client mistake) logs at `warn`; 500 and above logs at `error`. Only 500 and above, other than the app's own HTTP errors, also write to `rack.errors`.
+
+Length limit: a logged `path`, `feed_name`, `strategy`, `user_agent`, `reason` and `request_id` is cut at 300 characters and ends with `...[truncated]`. Free-form gem `message` text is capped at 1,000 characters and `details.error_message` at 200. Feed tokens are redacted in the path, and so is anything after them. Invalid UTF-8 bytes appear as `?`. A client-supplied `X-Request-Id` is cut the same way, and the shortened value is the one returned in the response header.
+
 ### Sentry DSN separation
 
 Use separate Sentry projects for html2rss-web and botasaurus-scrape-api. Never share a DSN.

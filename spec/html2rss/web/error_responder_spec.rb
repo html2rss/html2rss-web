@@ -324,7 +324,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       respond_with(error: Html2rss::Web::BadRequestError.new('bad'), path: '/x')
 
       expect(Html2rss::Web::Observability).to have_received(:emit).with(
-        event_name: 'request.error', outcome: 'failure', level: :error,
+        event_name: 'request.error', outcome: 'failure', level: :warn,
         details: hash_including(error_class: 'Html2rss::Web::BadRequestError', error_code: 'BAD_REQUEST',
                                 error_message: 'bad', status: 400)
       )

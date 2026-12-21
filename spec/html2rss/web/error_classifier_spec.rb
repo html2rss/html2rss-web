@@ -703,4 +703,17 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class.new(decision).diagnostics).to equal(Html2rss::Web::ErrorClassifier::Diagnostics::EMPTY)
     end
   end
+
+  describe 'Decision#log_level' do
+    it 'warns below 500 and errors from 500', :aggregate_failures do
+      meta = { kind: :k, retryable: false, next_action: nil, retry_action: nil }
+      decision = ->(status) { Html2rss::Web::ErrorClassifier::Decision.of(status, 'X', 'm', **meta) }
+
+      client = [404, 499].map { decision.call(it) }
+      server = [500, 503].map { decision.call(it) }
+
+      expect(client).to all(have_attributes(server_error?: false, log_level: :warn))
+      expect(server).to all(have_attributes(server_error?: true, log_level: :error))
+    end
+  end
 end
