@@ -188,7 +188,10 @@ const sendTimeZone = async () => {
 };
 
 describe('CustomizeWorkspace', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    sessionStorage.clear();
+  });
 
   it('opens on the automatic feed, and previews and creates it without selectors or a strategy', async () => {
     const previews = stub();
@@ -648,6 +651,36 @@ describe('CustomizeWorkspace', () => {
     await waitFor(() =>
       expect(document.querySelector('.customize-feedback')).toHaveTextContent(COPY.customizePreviewFailed)
     );
+  });
+
+  it('keeps unsaved edits per feed across a remount, and drops them on Discard and on save', async () => {
+    stub();
+    const draftKey = 'html2rss_customize_draft:feed-token';
+    const first = renderWorkspace({ feed: FEED });
+    const hide = () => screen.getByLabelText(COPY.customizeHideTitleLabel);
+    fireEvent.input(hide(), { target: { value: 'ad' } });
+    fireEvent.keyDown(hide(), { key: 'Enter' });
+    await screen.findByText(COPY.unsavedChanges);
+    expect(JSON.parse(sessionStorage.getItem(draftKey) ?? '{}')).toMatchObject({
+      hideTitle: expect.stringContaining('ad'),
+    });
+    first.view.unmount();
+
+    const { onSave, view } = renderWorkspace({ feed: FEED }, false);
+    expect(await screen.findByText('ad')).toBeInTheDocument();
+    expect(screen.getByText(COPY.unsavedChanges)).toBeInTheDocument();
+
+    await waitFor(() => expect(updateButton()).toBeEnabled());
+    fireEvent.click(updateButton());
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    await waitFor(() => expect(sessionStorage.getItem(draftKey)).toBeNull());
+    view.unmount();
+
+    sessionStorage.setItem(draftKey, JSON.stringify({ hideTitle: 'promo, ' }));
+    renderWorkspace({ feed: FEED }, false);
+    expect(await screen.findByText('promo')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: COPY.discardChanges }));
+    expect(sessionStorage.getItem(draftKey)).toBeNull();
   });
 
   it('keeps the draft unchanged when Show unfolds the group, and keeps selectors when it folds', async () => {

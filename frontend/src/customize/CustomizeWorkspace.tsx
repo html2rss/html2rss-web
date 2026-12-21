@@ -48,6 +48,7 @@ import {
   TextField,
 } from './CustomizeFields';
 import { canonicalLanguage, canonicalTimeZone, languageOptions, timeZoneOptions } from './channelChoices';
+import { clearCustomizeDraft, loadCustomizeDraft, saveCustomizeDraft } from './draftStorage';
 import { useCustomize } from './useCustomize';
 
 const PULSE_MS = 1200;
@@ -325,6 +326,21 @@ export function CustomizeWorkspace({
 
   // Refresh, close and leaving the page would drop edits the feed URL does not carry yet; the browser asks first.
   const hasUnsavedEdits = isCustomizing && feed !== undefined && isDirty;
+  // The same edits also survive in-app Back and a reload: kept per feed while dirty, restored on mount (opening
+  // Customize onto them), dropped once saved or discarded.
+  const feedToken = feed?.feed_token;
+  useEffect(() => {
+    if (!feedToken) return;
+    const kept = loadCustomizeDraft(feedToken);
+    if (!kept) return;
+    setDraft(kept);
+    setOpenFor(feedKey);
+  }, [feedToken]);
+  useEffect(() => {
+    if (!feedToken) return;
+    if (hasUnsavedEdits) saveCustomizeDraft(feedToken, draft);
+    else if (isCustomizing) clearCustomizeDraft(feedToken);
+  }, [feedToken, hasUnsavedEdits, isCustomizing, draft]);
   useEffect(() => {
     if (!hasUnsavedEdits) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -339,6 +355,7 @@ export function CustomizeWorkspace({
 
   const discard = () => {
     wasDiscarded.current = true;
+    if (feedToken) clearCustomizeDraft(feedToken);
     withViewTransition(() => {
       setDraft(savedDraft);
       setOpenFor(undefined);
@@ -351,6 +368,7 @@ export function CustomizeWorkspace({
     // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the draft the save started from, not the one after the await
     const savedFromDraft = draft;
     if (!(await onSave(savedOptions))) return;
+    if (feedToken) clearCustomizeDraft(feedToken);
     setSavedKey(JSON.stringify(savedOptions));
     setSavedDraft(savedFromDraft);
     // Only replacing a feed this render showed leaves a previous link behind; a first save has none.
