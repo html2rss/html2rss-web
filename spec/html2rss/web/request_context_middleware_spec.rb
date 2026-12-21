@@ -70,6 +70,18 @@ RSpec.describe Html2rss::Web::RequestContextMiddleware do
       expect(response['X-Request-Id']).to eq(context.request_id)
     end
 
+    it 'keeps printable characters only in the request id', :aggregate_failures do
+      mock = Rack::MockRequest.new(described_class.new(app))
+
+      response = mock.get('/', 'HTTP_X_REQUEST_ID' => "ab\r\ncd\te\x00f")
+      expect(context.request_id).to eq('abcdef')
+      expect(response['X-Request-Id']).to eq('abcdef')
+
+      response = mock.get('/', 'HTTP_X_REQUEST_ID' => "\r\n\t")
+      expect(context.request_id).to match(/\A\h{16}\z/)
+      expect(response['X-Request-Id']).to eq(context.request_id)
+    end
+
     it 'survives a path with invalid bytes', :aggregate_failures do
       response = Rack::MockRequest.new(described_class.new(app)).get('/', 'PATH_INFO' => "/\xFF\xFEab".b)
 

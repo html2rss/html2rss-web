@@ -102,6 +102,13 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     end
   end
 
+  it 'redacts a feed token behind repeated slashes or another letter case', :aggregate_failures do
+    ['//api/v1/feeds/tok', '/api//v1//feeds//tok', '/API/v1/Feeds/tok', '///Api/V1/feeds/tok/x'].each do |path|
+      expect(described_class.sanitize_path(path)).to eq('/api/v1/feeds/[REDACTED]')
+    end
+    expect(described_class.sanitize_path('//API/v1/feeds/tok.json')).to eq('/api/v1/feeds/[REDACTED].json')
+  end
+
   it 'bounds client-controlled request fields', :aggregate_failures do
     long = 'z' * 5_000
     sanitized = described_class.sanitize_details(

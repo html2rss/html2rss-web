@@ -8,8 +8,8 @@ module Html2rss
     ##
     # Sanitizes request paths and log payloads before they are emitted.
     module LogSanitizer
-      FEED_TOKEN_ROUTE = %r{\A(/api/v1/feeds/)([^/?]+?)(\.(?:json|xml|rss))?\z}
-      FEED_TOKEN_PREFIX = %r{\A(/api/v1/feeds/)[^/?].*\z}m
+      FEED_TOKEN_ROUTE = %r{\A/+api/+v1/+feeds/+([^/?]+?)(\.(?:json|xml|rss))?\z}i
+      FEED_TOKEN_PREFIX = %r{\A/+api/+v1/+feeds/+[^/?].*\z}mi
       PATH_KEYS = Set['endpoint', 'path'].freeze
       BOUNDED_KEYS = Set['feed_name', 'strategy', 'user_agent', 'reason', 'request_id'].freeze
       MESSAGE_LIMIT = 1_000
@@ -93,9 +93,9 @@ module Html2rss
         # @param path [String]
         # @return [String]
         def redact_feed_token(path)
-          return path.sub(FEED_TOKEN_ROUTE, '\1[REDACTED]\3') if FEED_TOKEN_ROUTE.match?(path)
+          return path.sub(FEED_TOKEN_ROUTE, '/api/v1/feeds/[REDACTED]\2') if FEED_TOKEN_ROUTE.match?(path)
 
-          path.sub(FEED_TOKEN_PREFIX, '\1[REDACTED]')
+          path.sub(FEED_TOKEN_PREFIX, '/api/v1/feeds/[REDACTED]')
         end
 
         # @param url [String]
