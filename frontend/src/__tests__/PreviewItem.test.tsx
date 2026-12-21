@@ -73,6 +73,20 @@ describe('PreviewItem dates', () => {
     }
   );
 
+  it.each(['UTC', 'America/Los_Angeles', 'Asia/Tokyo'])(
+    'shows the calendar day of a midnight with any offset in %s',
+    (zone) => {
+      for (const label of [
+        '2024-03-04T00:00:00+02:00',
+        '2024-03-04T00:00:00-05:00',
+        '2024-03-04 00:00:00-0500',
+      ]) {
+        expect(inZone(zone, () => formatPublished(label, 'en-US').text)).toBe('Mar 4, 2024');
+        expect(inZone(zone, () => formatPublished(label, 'en-US', zone).dateTime)).toBe(label);
+      }
+    }
+  );
+
   it('shows a timestamp as the date it falls on in the reader zone, without the time', () => {
     const label = '2024-03-05T14:30:00Z';
     expect(formatPublished(label, 'en-US', 'UTC')).toEqual({ text: 'Mar 5, 2024', dateTime: label });

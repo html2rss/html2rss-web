@@ -4,6 +4,10 @@ import { buildPreviewWarning } from './feedErrors';
 import { normalizeRenderableItems, normalizeString } from './feedParsers';
 
 export const PREVIEW_RETRY_DELAYS_MS = [260, 620, 1180, 1800] as const;
+/**
+How this app's feed route opens its plain-text error bodies (`Feeds::Renderer.call_error`).
+*/
+export const FEED_ERROR_PREFIX = 'Failed to generate feed:';
 export const PREVIEW_UNAVAILABLE_MESSAGE = COPY.previewUnavailable;
 /**
 Reject HTML error pages and other dumps; Decision#message bodies stay well under this.

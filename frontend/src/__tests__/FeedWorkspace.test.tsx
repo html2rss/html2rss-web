@@ -238,29 +238,57 @@ describe('PublicFeedPage', () => {
     });
   });
 
-  it('shows the JSON Feed URL selected in the status line when copying it fails', async () => {
-    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+  it('shows the JSON Feed URL selected beside the status line, and a later successful copy clears it', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
     server.use(http.get('/some/feed.json', () => HttpResponse.json({ title: 'Static Feed', items: ITEMS })));
     render(<PublicFeedPage path="some/feed" />);
     await screen.findByRole('heading', { name: 'Static Feed' });
+    const url = `${location.origin}/some/feed.json`;
 
     fireEvent.click(screen.getByRole('button', { name: COPY.copyJsonFeedUrl }));
 
     await waitFor(() => expect(copyStatus()).toHaveTextContent(COPY.copyManually));
-    expect(copyStatus()).toHaveTextContent(`${location.origin}/some/feed.json`);
-    await waitFor(() => expect(getSelection()?.toString()).toBe(`${location.origin}/some/feed.json`));
+    // The live region announces the instruction only, never the long URL.
+    expect(copyStatus()).not.toHaveTextContent(url);
+    expect(screen.getByText(url)).toBeInTheDocument();
+    await waitFor(() => expect(getSelection()?.toString()).toBe(url));
+
+    write.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole('button', { name: COPY.copyFeedUrl }));
+    await waitFor(() => expect(copyStatus()).toHaveTextContent(COPY.copied));
+    expect(screen.queryByText(url)).not.toBeInTheDocument();
+    // Once "Copied!" fades, the manual instruction does not come back.
+    await waitFor(() => expect(copyStatus()).toBeEmptyDOMElement(), { timeout: 4000 });
   });
 
-  it.each([400, 401, 403, 404, 410])(
-    'shows Feed not found for a link the server rejects with %i',
-    async (status) => {
-      server.use(http.get('/bad.json', () => new HttpResponse('Invalid token', { status })));
-      render(<PublicFeedPage path="bad" />);
+  it.each([400, 401, 403, 404, 410])('shows Feed not found for the own-API answer %i', async (status) => {
+    server.use(
+      http.get('/bad.json', () => new HttpResponse('Failed to generate feed: Invalid token', { status }))
+    );
+    render(<PublicFeedPage path="bad" />);
 
-      expect(await screen.findByText(COPY.feedNotFoundTitle)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: COPY.copyFeedUrl })).not.toBeInTheDocument();
-    }
-  );
+    expect(await screen.findByText(COPY.feedNotFoundTitle)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COPY.copyFeedUrl })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['a proxy HTML page', 401, '<!DOCTYPE html><title>Sign in</title>', 'text/html'],
+    ['a proxy HTML page', 403, '<html><body>Forbidden</body></html>', 'text/html'],
+    ['a gate answering plain text', 401, 'Unauthorized', 'text/plain'],
+    ['a gate answering plain text', 403, 'Forbidden', 'text/plain'],
+  ])('keeps the URLs for %s (%i)', async (_name, status, body, contentType) => {
+    server.use(
+      http.get(
+        '/gated.json',
+        () => new HttpResponse(body, { status, headers: { 'Content-Type': contentType } })
+      )
+    );
+    render(<PublicFeedPage path="gated" />);
+
+    await waitFor(() => expect(document.querySelector('.preview-feedback--error')).not.toBeNull());
+    expect(screen.queryByText(COPY.feedNotFoundTitle)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toBeEnabled();
+  });
 
   it('keeps the page and offers a retry for a temporary failure', async () => {
     server.use(http.get('/busy.json', () => new HttpResponse('', { status: 503 })));
