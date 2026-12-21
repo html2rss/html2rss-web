@@ -12,7 +12,7 @@ module Html2rss
         # @return [void]
         def report(request:, error:, decision:)
           emit_event(error, decision)
-          log_internal(request, error)
+          log_internal(request, error, decision)
           capture_unexpected(error, decision)
         end
 
@@ -24,17 +24,18 @@ module Html2rss
         def emit_event(error, decision)
           details = { error_class: error.class.name, error_code: decision.code, error_message: error.message,
                       status: decision.status, **ErrorClassifier::Diagnostics.from_error(error).to_h }
-          Observability.failure('request.error', details)
+          Observability.emit(event_name: 'request.error', outcome: 'failure', details:, level: decision.log_level)
         end
 
         # @param request [Rack::Request]
         # @param error [StandardError]
+        # @param decision [ErrorClassifier::Decision]
         # @return [void]
-        def log_internal(request, error)
-          return if error.is_a?(HttpError)
+        def log_internal(request, error, decision)
+          return if error.is_a?(HttpError) || !decision.server_error?
 
           id = request.env['html2rss.request_context']&.request_id || request.get_header('HTTP_X_REQUEST_ID')
-          prefix = "[request_id=#{id}] " if id
+          prefix = "[request_id=#{LogSanitizer.truncate(id)}] " if id
           request.env.fetch('rack.errors').puts("#{prefix}#{error}")
         end
 

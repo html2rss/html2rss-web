@@ -41,6 +41,13 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class.classify(other)).to eq(described_class::Decisions::EXTRACTION_EMPTY)
     end
 
+    it 'reports a request Rack cannot parse as a client error', :aggregate_failures do
+      decision = described_class.classify(Rack::QueryParser::InvalidParameterError.new('invalid %-encoding'))
+
+      expect(decision).to eq(described_class::Decisions::MALFORMED_REQUEST)
+      expect(decision).to have_attributes(status: 400, code: 'BAD_REQUEST', kind: 'input', retryable: false)
+    end
+
     it 'reports generic HttpErrors as server failures' do
       expect(described_class.classify(Html2rss::Web::HttpError.new).kind).to eq('server')
     end
@@ -146,7 +153,7 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
         retryable: false,
         next_action: 'correct_input',
         retry_action: 'none',
-        message: a_string_including('could not extract feed items')
+        message: a_string_including('found no items')
       )
     end
 
@@ -551,6 +558,16 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(described_class::Decisions::PRIVATE_NETWORK_DENIED).to have_attributes(status: 403, cacheable: true)
     end
 
+    it 'maps an unresolvable host to an uncached 422 without retry', :aggregate_failures do
+      expect(decision(Html2rss::RequestService::UnresolvableHost.new('x'))).to eq(
+        described_class::Decisions::UNRESOLVABLE_HOST
+      )
+      expect(described_class::Decisions::UNRESOLVABLE_HOST).to have_attributes(
+        status: 422, code: 'UNRESOLVABLE_HOST', cacheable: false, retryable: false, retry_action: 'none',
+        message: 'That address could not be found. Check it for typos, or try again later.'
+      )
+    end
+
     it 'finds a core timeout through the cause chain' do
       outer = begin
         begin
@@ -694,6 +711,19 @@ RSpec.describe Html2rss::Web::ErrorClassifier do
       expect(error.decision).to equal(decision)
       expect(error.diagnostics).to equal(diagnostics)
       expect(described_class.new(decision).diagnostics).to equal(Html2rss::Web::ErrorClassifier::Diagnostics::EMPTY)
+    end
+  end
+
+  describe 'Decision#log_level' do
+    it 'warns below 500 and errors from 500', :aggregate_failures do
+      meta = { kind: :k, retryable: false, next_action: nil, retry_action: nil }
+      decision = ->(status) { Html2rss::Web::ErrorClassifier::Decision.of(status, 'X', 'm', **meta) }
+
+      client = [404, 499].map { decision.call(it) }
+      server = [500, 503].map { decision.call(it) }
+
+      expect(client).to all(have_attributes(server_error?: false, log_level: :warn))
+      expect(server).to all(have_attributes(server_error?: true, log_level: :error))
     end
   end
 end

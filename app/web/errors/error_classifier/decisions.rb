@@ -12,9 +12,12 @@ module Html2rss
         INPUT_META = { kind: 'input', retryable: false, next_action: 'correct_input', retry_action: 'none' }.freeze
         RETRY_META = { retryable: true, next_action: 'retry', retry_action: 'primary' }.freeze
 
+        # Rack could not parse the request, such as a query with broken percent-encoding.
+        MALFORMED_REQUEST = Decision.of(400, 'BAD_REQUEST', 'The request is malformed.', **INPUT_META)
+
         EXTRACTION_EMPTY = Decision.of(
           422, 'EXTRACTION_EMPTY',
-          'We could not extract feed items from this page yet. Try a more specific listing URL or explicit selectors.',
+          'We found no items on this page. Try a page that lists them, such as a blog front page or an archive.',
           cacheable: true, **INPUT_META
         )
 
@@ -60,6 +63,13 @@ module Html2rss
         SCRAPER_UNCONFIGURED = Decision.of(503, 'SCRAPER_UNCONFIGURED',
                                            'This instance is not configured to fetch this page.',
                                            kind: 'server', retryable: false, next_action: 'none', retry_action: 'none')
+
+        # The target host does not resolve (core kind +:unresolvable_host+); a temporary lookup failure arrives as
+        # +:connection+ instead.
+        UNRESOLVABLE_HOST = Decision.of(
+          422, 'UNRESOLVABLE_HOST', 'That address could not be found. Check it for typos, or try again later.',
+          **INPUT_META
+        )
 
         PRIVATE_NETWORK_DENIED = Decision.of(
           403, 'FORBIDDEN', 'Requests to private or loopback networks are forbidden.', cacheable: true, **INPUT_META

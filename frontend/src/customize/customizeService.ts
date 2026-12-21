@@ -40,7 +40,7 @@ interface CustomizeSampleItem {
   readonly title: string;
   readonly url: string;
   /**
-  Locale date of `published_at`, empty when the item has none.
+  The item's `published_at` as the feed serves it, empty when it has none or it is no date.
   */
   readonly publishedLabel: string;
 }
@@ -245,17 +245,17 @@ function parseIssues(data: ValidateData | undefined): CustomizeIssue[] {
 }
 
 function dateLabel(value: string | null | undefined): string {
-  const date = value ? new Date(value) : undefined;
-  return date && !Number.isNaN(date.getTime())
-    ? date.toLocaleDateString(undefined, { dateStyle: 'medium' })
-    : '';
+  return value && !Number.isNaN(new Date(value).getTime()) ? value : '';
 }
 
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-function parsePreview(data: PreviewData | undefined): CustomizePreview {
+/**
+The preview a `POST /feeds/preview` answer, or the Customize part of a create answer, describes.
+*/
+export function parsePreview(data: Partial<PreviewData> | undefined): CustomizePreview {
   const report = data?.quality_report ?? undefined;
   const metrics = report?.metrics ?? {};
   return {

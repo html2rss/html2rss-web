@@ -52,6 +52,17 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       expect(result.status).to eq(:ok)
     end
 
+    it "runs the caller's scrape with the config in place of core's, and caches its result", :aggregate_failures do
+      own = instance_double(Html2rss::FeedResult, empty?: false, channel_title: nil)
+      configs = []
+      scraped = described_class.call(resolved_source) { |config| own.tap { configs << config } }
+      cached = described_class.call(resolved_source) { raise 'ran again' }
+
+      expect(configs).to eq([fetched(resolved_source)])
+      expect([scraped.payload.feed, cached.payload.feed]).to all(be(own))
+      expect(Html2rss).not_to have_received(:feed_result)
+    end
+
     it 'preserves the source ttl' do
       expect(result.ttl_seconds).to eq(900)
     end

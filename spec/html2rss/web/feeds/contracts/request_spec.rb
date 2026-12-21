@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Html2rss::Web::Feeds::Contracts::Request do
-  let(:request) { instance_double(Rack::Request, params: { 'page' => '2' }) }
+  let(:request) { Rack::Request.new(Rack::MockRequest.env_for('/legacy.json?page=2')) }
 
   def request_tuple(parsed)
     [parsed.target_kind, parsed.feed_name, parsed.token, parsed.params]
@@ -23,5 +23,12 @@ RSpec.describe Html2rss::Web::Feeds::Contracts::Request do
     expect(request_tuple(parsed)).to eq(
       [:token, nil, 'token', { 'page' => '2' }]
     )
+  end
+
+  it 'takes params from the query, never the body' do
+    env = Rack::MockRequest.env_for('/legacy.json?page=2', method: 'POST', params: { 'page' => '3' })
+    parsed = described_class.from_rack_request(Rack::Request.new(env), target_kind: :static, identifier: 'legacy')
+
+    expect(parsed.params).to eq('page' => '2')
   end
 end

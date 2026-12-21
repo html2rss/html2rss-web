@@ -223,6 +223,28 @@ if ENV['OPENAPI']
                                      'description' => 'Fixes by warning code, from core; absent when none applies.'
                                    } },
                                  required: %w[warnings metrics])
+    preview_properties = {
+      'item_count' => { 'type' => 'integer', 'description' => 'Full number of extracted items.' },
+      'sample_items' => list.call(sample_item).merge(
+        'maxItems' => 100, 'description' => 'Extracted items, truncated at 100; item_count is the full count.'
+      ),
+      'quality_report' => nullable.call(quality_report),
+      'failure_kind' => nullable.call({ 'enum' => %w[schema execution min_items quality] }),
+      'validation_issues' => nullable.call(list.call(issue)),
+      'failure' => nullable.call(failure),
+      'dom_outline' => dom_outline
+    }.freeze
+    # What create already extracted: the feed's own items, plus the fields above while Customize is on and this
+    # request ran the scrape. Absent fields mean the page needs its own preview request.
+    created_item = object.call({ 'title' => string, 'url' => nullable.call(string),
+                                 'published_at' => nullable.call({ 'type' => 'string', 'format' => 'date-time' }),
+                                 'excerpt' => nullable.call(string) })
+    created_preview = object.call(
+      preview_properties.merge('sample_items' => list.call(created_item).merge(
+        'maxItems' => 100, 'description' => 'The feed\'s first 100 items; item_count is the full count.'
+      )),
+      required: %w[item_count sample_items]
+    ).merge('description' => 'The extraction create ran, so the result page makes no request of its own.')
     candidate_buckets = %w[items title link published].to_h { |bucket| [bucket, list.call(selector_entry)] }
     customize_contracts = {
       '/feeds/validate' => {
@@ -237,19 +259,7 @@ if ENV['OPENAPI']
       '/feeds/preview' => {
         request: object.call({ 'url' => string, 'selectors' => selectors_ref, 'strategy' => preview_strategy,
                                **customize_option_properties }, required: %w[url]),
-        data: object.call({
-                            'item_count' => { 'type' => 'integer',
-                                              'description' => 'Full number of extracted items.' },
-                            'sample_items' => list.call(sample_item).merge(
-                              'maxItems' => 100,
-                              'description' => 'Extracted items, truncated at 100; item_count is the full count.'
-                            ),
-                            'quality_report' => nullable.call(quality_report),
-                            'failure_kind' => nullable.call({ 'enum' => %w[schema execution min_items quality] }),
-                            'validation_issues' => nullable.call(list.call(issue)),
-                            'failure' => nullable.call(failure),
-                            'dom_outline' => dom_outline
-                          })
+        data: object.call(preview_properties)
       },
       '/feeds/suggestions' => {
         request: object.call({ 'url' => string, 'items_selector' => string }, required: %w[url]),
@@ -310,6 +320,9 @@ if ENV['OPENAPI']
               'description' => 'Optional customize selectors, validated against the html2rss config schema.' }
           )
           body_properties&.merge!(customize_option_properties, 'strategy' => strategy_property)
+          normalized_paths[normalized][verb]
+            .dig('responses', '201', 'content', 'application/json', 'schema', 'properties', 'data', 'properties')
+            &.store('preview', created_preview)
         end
 
         if normalized == '/configs' && verb == 'get'

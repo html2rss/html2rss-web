@@ -27,7 +27,7 @@ module Html2rss
         blocked: Decisions::BLOCKED_SURFACE, private_network: Decisions::PRIVATE_NETWORK_DENIED,
         connection: Decisions::UPSTREAM_UNREACHABLE, scraper_unavailable: Decisions::SCRAPER_UNAVAILABLE,
         upstream_status: Decisions::UPSTREAM_ERROR, budget: Decisions::FETCH_LIMIT_EXCEEDED,
-        environment: Decisions::SCRAPER_UNCONFIGURED
+        environment: Decisions::SCRAPER_UNCONFIGURED, unresolvable_host: Decisions::UNRESOLVABLE_HOST
       }.freeze
 
       class << self
@@ -38,6 +38,7 @@ module Html2rss
         def classify(error)
           case error
           in DecidedError then error.decision
+          in Rack::BadRequest then Decisions::MALFORMED_REQUEST
           else classify_special_error(error) || classify_http_error(error) || Decisions::INTERNAL_SERVER_ERROR
           end
         end

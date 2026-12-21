@@ -1,4 +1,4 @@
-import type { FeedRecord } from '../api/contracts';
+import type { CreatedPreview, FeedRecord } from '../api/contracts';
 import { COPY } from '../journey/copy';
 import {
   buildStructuredError,
@@ -26,6 +26,7 @@ interface RawFeedRecord {
 
 interface RawFeedPayload {
   feed?: RawFeedRecord;
+  preview?: CreatedPreview;
 }
 
 interface RawFeedApiResponse extends RawApiResponse {
@@ -62,7 +63,9 @@ export async function requestFeedCreation(
     );
   }
 
-  return feed;
+  // With options the Customize workspace already holds the preview it sent; only a plain create seeds one.
+  const { preview } = payload?.data ?? {};
+  return customizeOptions || !preview ? feed : { ...feed, preview };
 }
 
 export function normalizeFeedRecord(raw?: RawFeedRecord): FeedRecord | undefined {

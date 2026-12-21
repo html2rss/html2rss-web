@@ -34,6 +34,7 @@ import {
   withField,
   withItems,
   withPatch,
+  terms,
   type CustomizeDraft,
   type CustomizeFeedOptions,
 } from './customizeDraft';
@@ -224,7 +225,7 @@ export function CustomizeWorkspace({
   onCreateAnother,
   onAuthFailure,
 }: CustomizeWorkspaceProperties) {
-  const customize = useCustomize({ url, token, onAuthFailure });
+  const customize = useCustomize({ url, token, onAuthFailure, seed: feed?.preview });
   const { draft, setDraft, setPick, suggestion, candidates, issues, preview, saveOptions } = customize;
   // The options the shown feed URL was created with; the landing feed is the empty draft.
   const [savedKey, setSavedKey] = useState(customize.key);
@@ -264,9 +265,12 @@ export function CustomizeWorkspace({
   const sponsoredHidden = draft.keepSponsored ? 0 : (candidates?.sponsoredDropped ?? 0);
   const gains = shown && draft.enhance && customize.isUsingSelectors ? describeGains(shown) : '';
   const dateGain = shown && draft.enhance && customize.isUsingSelectors ? describeDateGain(shown) : '';
+  const filterWords = terms(draft.hideTitle).length + terms(draft.hideLink).length;
   const hasChannelIssues = Object.keys(customize.channelIssues).length > 0;
   const summary = [
     customize.isUsingSelectors ? COPY.customizePickCustom(draft.items.trim()) : COPY.customizeAutomaticItems,
+    filterWords > 0 ? COPY.customizeFilterSummary(filterWords) : undefined,
+    !customize.isUsingSelectors && draft.keepSponsored ? COPY.customizeKeepSponsoredSummary : undefined,
     draft.fetchMethod ? COPY.customizeFetchBrowserSummary : COPY.customizeFetchDefaultSummary,
     draft.language || COPY.customizeAutoLanguage,
     draft.timeZone || undefined,
