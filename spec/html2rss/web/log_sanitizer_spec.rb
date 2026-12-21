@@ -109,6 +109,15 @@ RSpec.describe Html2rss::Web::LogSanitizer do
     expect(described_class.sanitize_path('//API/v1/feeds/tok.json')).to eq('/api/v1/feeds/[REDACTED].json')
   end
 
+  it 'redacts a token route in a feed name and keeps real names', :aggregate_failures do
+    ['//api/v1/feeds/tok', '/API/v1/feeds/tok', 'api/v1/feeds/tok'].each do |name|
+      expect(described_class.sanitize_details(feed_name: name)).to eq(feed_name: '/api/v1/feeds/[REDACTED]')
+    end
+    ['example', 'apple.com/newsroom.rss', 'a/b/c'].each do |name|
+      expect(described_class.sanitize_details(feed_name: name)).to eq(feed_name: name)
+    end
+  end
+
   it 'bounds client-controlled request fields', :aggregate_failures do
     long = 'z' * 5_000
     sanitized = described_class.sanitize_details(

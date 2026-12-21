@@ -79,13 +79,28 @@ module Html2rss
           in Hash then sanitize_details(value)
           in Array then value.map { sanitize_value(key, it) }
           in String if key.to_s == 'error_message' then sanitize_text(value, limit: 200)
-          in String if BOUNDED_KEYS.include?(key.to_s) then truncate(value)
+          in String if BOUNDED_KEYS.include?(key.to_s) then sanitize_bounded(key, value)
           else
             return sanitize_url(value) if url_key?(key)
             return sanitize_path(value) if path_key?(key)
 
             value
           end
+        end
+
+        # @param key [Object]
+        # @param value [String]
+        # @return [String]
+        def sanitize_bounded(key, value) = key.to_s == 'feed_name' ? sanitize_feed_name(value) : truncate(value)
+
+        # A static feed name is a request path without its leading slash, so a token route is redacted like a path.
+        #
+        # @param name [String]
+        # @return [String]
+        def sanitize_feed_name(name)
+          text = scrub(name)
+          redacted = redact_feed_token("/#{text}")
+          truncate(redacted == "/#{text}" ? text : redacted)
         end
 
         # Replaces a feed token, and anything after it, with a placeholder; a known extension stays.
