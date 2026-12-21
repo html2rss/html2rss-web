@@ -564,6 +564,11 @@
   gap: var(--space-4);
 }
 
+.feed-summary__manual-url {
+  font-family: var(--font-family-mono);
+  overflow-wrap: anywhere;
+}
+
 /* Empty live regions stay rendered so later announcements are reliable, but leave the flow (and its gaps). */
 .preview-notices:empty,
 .feed-summary__status:empty {
@@ -741,6 +746,7 @@
   gap: var(--space-1) var(--space-2);
   align-items: baseline;
   padding-inline-end: var(--space-5);
+  border-radius: var(--radius-md);
   cursor: pointer;
   list-style: none;
 }
@@ -794,6 +800,12 @@ details[open] > .customize-group__summary::after {
 .customize-check input {
   margin-block-start: var(--space-1);
   accent-color: var(--accent);
+}
+
+.customize-check input:focus-visible,
+.customize-group__summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .customize-check .field-help {

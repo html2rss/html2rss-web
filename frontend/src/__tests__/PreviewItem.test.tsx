@@ -35,40 +35,64 @@ describe('PreviewItem row', () => {
   });
 });
 
+const ZONES = ['UTC', 'America/Los_Angeles', 'Pacific/Auckland', 'Asia/Tokyo'];
+
+function inZone<T>(zone: string, run: () => T): T {
+  const original = process.env.TZ;
+  process.env.TZ = zone;
+  try {
+    return run();
+  } finally {
+    if (original === undefined) delete process.env.TZ;
+    else process.env.TZ = original;
+  }
+}
+
 describe('PreviewItem dates', () => {
-  it('renders ISO timestamps formatted, with a machine-readable datetime', () => {
-    const iso = '2024-03-05T14:30:00Z';
-    const original = process.env.TZ;
-    process.env.TZ = 'UTC';
-    try {
-      render(<PreviewItem title="T" publishedLabel={iso} />);
-    } finally {
-      if (original === undefined) delete process.env.TZ;
-      else process.env.TZ = original;
+  it.each(ZONES)('shows the calendar day of a date without a time in %s', (zone) => {
+    for (const label of [
+      '2024-03-05',
+      '2024-03-05T00:00:00Z',
+      '2024-03-05T00:00:00+00:00',
+      '2024-03-05T00:00:00.000Z',
+    ]) {
+      expect(inZone(zone, () => formatPublished(label, 'en-US').text)).toBe('Mar 5, 2024');
     }
-
-    const time = document.querySelector('time');
-    expect(time).toHaveAttribute('datetime', iso);
-    expect(time?.textContent).toMatch(/^Mar 5, 2024, 2:30\s?PM$/);
-    expect(screen.queryByText(iso)).not.toBeInTheDocument();
   });
 
-  it('formats timestamps with date and short time', () => {
-    expect(formatPublished('2024-03-05T14:30:00Z', 'en-US', 'UTC').text).toMatch(/^Mar 5, 2024, 2:30\s?PM$/);
-    expect(formatPublished('2024-03-05T14:30:00Z', 'en-US', 'America/Los_Angeles').text).toMatch(
-      /^Mar 5, 2024, 6:30\s?AM$/
-    );
-  });
+  it.each(ZONES)(
+    'renders the same date-only text through the row in %s, keeping the exact value in dateTime',
+    (zone) => {
+      const iso = '2024-03-05T00:00:00Z';
+      inZone(zone, () => render(<PreviewItem title="T" publishedLabel={iso} />));
 
-  it('keeps the calendar day of date-only labels west of UTC', () => {
-    const original = process.env.TZ;
-    process.env.TZ = 'America/Los_Angeles';
-    try {
-      expect(formatPublished('2024-03-05', 'en-US')).toEqual({ text: 'Mar 5, 2024', dateTime: '2024-03-05' });
-    } finally {
-      if (original === undefined) delete process.env.TZ;
-      else process.env.TZ = original;
+      const time = document.querySelector('time');
+      expect(time).toHaveAttribute('datetime', iso);
+      expect(time?.textContent).toMatch(/^Mar 5, 2024$/);
+      expect(screen.queryByText(iso)).not.toBeInTheDocument();
     }
+  );
+
+  it.each(['UTC', 'America/Los_Angeles', 'Asia/Tokyo'])(
+    'shows the calendar day of a midnight with any offset in %s',
+    (zone) => {
+      for (const label of [
+        '2024-03-04T00:00:00+02:00',
+        '2024-03-04T00:00:00-05:00',
+        '2024-03-04 00:00:00-0500',
+      ]) {
+        expect(inZone(zone, () => formatPublished(label, 'en-US').text)).toBe('Mar 4, 2024');
+        expect(inZone(zone, () => formatPublished(label, 'en-US', zone).dateTime)).toBe(label);
+      }
+    }
+  );
+
+  it('shows a timestamp as the date it falls on in the reader zone, without the time', () => {
+    const label = '2024-03-05T14:30:00Z';
+    expect(formatPublished(label, 'en-US', 'UTC')).toEqual({ text: 'Mar 5, 2024', dateTime: label });
+    expect(formatPublished(label, 'en-US', 'America/Los_Angeles').text).toBe('Mar 5, 2024');
+    expect(formatPublished('2024-03-05T23:30:00Z', 'en-US', 'Asia/Tokyo').text).toBe('Mar 6, 2024');
+    expect(formatPublished('2024-03-05T01:00:00Z', 'en-US', 'America/Los_Angeles').text).toBe('Mar 4, 2024');
   });
 
   it('leaves non-ISO labels untouched and without a <time> element', () => {
