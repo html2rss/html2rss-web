@@ -26,7 +26,7 @@ GIT
 
 GIT
   remote: https://github.com/html2rss/html2rss-configs
-  revision: 42b6d83b9a41f533d263ceacb0ba4bf7e65592ae
+  revision: 48d5bbeecbf5e9121b34a97d7499843dd880aefe
   specs:
     html2rss-configs (0.3.0)
       html2rss (~> 0.37)
@@ -168,7 +168,7 @@ GEM
     hana (1.3.7)
     hashdiff (1.3.0)
     http-2 (1.3.2)
-    httpx (1.9.5)
+    httpx (1.10.0)
       http-2 (>= 1.3.1)
     i18n (1.15.2)
       concurrent-ruby (~> 1.0)
@@ -205,6 +205,7 @@ GEM
       logger
       mime-types-data (~> 3.2025, >= 3.2025.0507)
     mime-types-data (3.2026.1216)
+    mini_portile2 (2.8.9)
     minitest (6.1.0)
       drb (~> 2.0)
       prism (>= 1.5, < 3)
@@ -219,6 +220,9 @@ GEM
     mutant-rspec (0.17.1)
       mutant (= 0.17.1)
       rspec-core (>= 3.8.0, < 5.0.0)
+    nokogiri (1.19.7)
+      mini_portile2 (~> 2.8.2)
+      racc (~> 1.4)
     nokogiri (1.19.7-aarch64-linux-gnu)
       racc (~> 1.4)
     nokogiri (1.19.7-aarch64-linux-musl)
@@ -294,7 +298,7 @@ GEM
     regexp_parser (2.13.4)
     reline (0.7.0)
       io-console (~> 0.5)
-    rexml (3.4.8)
+    rexml (3.5.1)
     roda (3.111.0)
       rack
     rspec (3.13.2)
@@ -469,7 +473,7 @@ CHECKSUMS
   html2rss (0.39.0)
   html2rss-configs (0.3.0)
   http-2 (1.3.2) sha256=6d02fcd67b92980d325b72d2d9c349c80fba49a0c363b0e0e35001b1c040578d
-  httpx (1.9.5) sha256=c21b8c8f2f5dffcb22a4cd42de79263e1f17b70cb96cc57b083cde40bc1ddb0a
+  httpx (1.10.0) sha256=85d230931052be0625c8d46c2b778035303c45b0b38118ef27ac7848e3cf05dd
   i18n (1.15.2) sha256=00f9eb62412fe593b2a65a97daa75300d37abb8f7202ec748e94b6d46a9dd1b5
   io-console (0.9.5) sha256=83dd9bbf4c4680416629245b39cd4212eb5f4d9a4ea91804870c1f6b846414d5
   io-endpoint (0.19.0) sha256=547aaefe9a78bc57fe25f9f7661b460395ebdfda506f70fdf4cc71d2ae5ca578
@@ -487,9 +491,11 @@ CHECKSUMS
   mcp (1.14.0) sha256=957baa22ead8a9cfd05bb9e27d1be2f1208804f24ee876ed96bad7884c4a3674
   mime-types (3.7.1) sha256=9b985a987dc09f3ff2c6ad9ca61a8f4eea7b75ff33c55c101ae7251198590064
   mime-types-data (3.2026.1216) sha256=23321585d9ac227920c65052adfca4ddab66e8efad189f00b8a99ad6701a4610
+  mini_portile2 (2.8.9) sha256=0cd7c7f824e010c072e33f68bc02d85a00aeb6fce05bb4819c03dfd3c140c289
   minitest (6.1.0) sha256=ff373595aa8888631e8a5463986a76b3845346ae6d7fa46e139c1633d418076e
   mutant (0.17.1) sha256=24c7ceecae0b4efe550ab88ff06017a93828c73cd9569bda1b2689575b120e6c
   mutant-rspec (0.17.1) sha256=1be683271e0d7c0847b3340a3a49266bbb72d58a60991ce5725752706f086da5
+  nokogiri (1.19.7) sha256=abe94507c54cb18f872777b16bdca4aad32b1abdc4c52fe843f1c80fbdf992b8
   nokogiri (1.19.7-aarch64-linux-gnu) sha256=8f5e15d299602456406e1f03a9f3456cceb33a0722811e818d2ee2214eb4c84a
   nokogiri (1.19.7-aarch64-linux-musl) sha256=efe0c3602e6e54521bc21c681930ce5568e2d11203de17400710b2b3ca2e4cb4
   nokogiri (1.19.7-arm-linux-gnu) sha256=7fd1907125691aa89e838cc91161761c758b4e17bb32f0dd9b5515a82cc759af
@@ -525,7 +531,7 @@ CHECKSUMS
   reek (6.6.0) sha256=5e55592c98adc7d4f6815d69e8783b6eab00797d3fdcbd0327c876ec3893c2fd
   regexp_parser (2.13.4) sha256=1d0547814f57e6f00946957bd0ca201bc42f42cfb08eee89df60998aedcd8a3b
   reline (0.7.0) sha256=5b012d8e55dbf9d450f12bde2cf7d15ff546ae80b3f8f3b30e570d431815583d
-  rexml (3.4.8) sha256=bea035564803d2b68ec88d389c0adfc04f425ce1367b10e50b6eda70622ad5ee
+  rexml (3.5.1) sha256=4403168ff667e7506ed1f325a5ac4da95ba674fd340c578635337ef84571c4fc
   roda (3.111.0) sha256=15b3c48e52d563b1ab621cab314231be3b5dcb39afc87a718481ec18bd2b200e
   rspec (3.13.2) sha256=206284a08ad798e61f86d7ca3e376718d52c0bc944626b2349266f239f820587
   rspec-core (3.13.7) sha256=c64ff16d9788119805cbc6a3f4b6d87cc22417c2d25976a3330de136896b5469
