@@ -2046,8 +2046,8 @@ paths:
         '422':
           content:
             text/plain:
-              example: We could not extract feed items from this page yet. Try a more
-                specific listing URL or explicit selectors.
+              example: We found no items on this page. Try a page that lists them,
+                such as a blog front page or an archive.
               schema:
                 type: string
           description: returns 422 for empty extraction, or FEED_RECREATE_REQUIRED

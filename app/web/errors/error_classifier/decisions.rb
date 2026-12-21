@@ -17,7 +17,7 @@ module Html2rss
 
         EXTRACTION_EMPTY = Decision.of(
           422, 'EXTRACTION_EMPTY',
-          'We could not extract feed items from this page yet. Try a more specific listing URL or explicit selectors.',
+          'We found no items on this page. Try a page that lists them, such as a blog front page or an archive.',
           cacheable: true, **INPUT_META
         )
 
