@@ -41,7 +41,8 @@ module Html2rss
 
             ##
             # Parses a urlencoded or multipart form from at most {MAX_BYTES} of the body, so no framing or
-            # encoding lets a form parse more. Temporary files of uploaded parts are removed once parsed.
+            # encoding lets a form parse more. The request input is replaced by the bounded copy it parsed from.
+            # Temporary files of uploaded parts are removed when parsing ends, whether it returns or raises.
             #
             # @param request [Rack::Request]
             # @return [Hash{String=>Object}] query and form parameters
@@ -49,9 +50,10 @@ module Html2rss
             def form(request)
               enforce_limit!(request)
               request.env[Rack::RACK_INPUT] = StringIO.new(read(request))
+              request.env[Rack::RACK_MULTIPART_TEMPFILE_FACTORY] = tracking_factory(tempfiles = [])
               reading { request.params }
             ensure
-              request.env[Rack::RACK_TEMPFILES]&.each(&:close!)
+              tempfiles&.each(&:close!)
             end
 
             ##
@@ -63,6 +65,7 @@ module Html2rss
             def enforce_limit!(request)
               return unless request.content_length.to_i > MAX_BYTES
 
+              request.body&.close
               raise BadRequestError, 'Payload too large'
             end
 
@@ -85,10 +88,24 @@ module Html2rss
             # @return [String]
             def read(request)
               raw = reading { request.body&.read(MAX_BYTES + 1).to_s }
-              request.body&.rewind
-              raise BadRequestError, 'Payload too large' if raw.bytesize > MAX_BYTES
+              if raw.bytesize > MAX_BYTES
+                request.body&.close
+                raise BadRequestError, 'Payload too large'
+              end
 
+              request.body&.rewind
               raw
+            end
+
+            # A tempfile factory that records each file as it is created, so files of a parse that raises are
+            # known too.
+            #
+            # @param files [Array<Tempfile>] receives every created file
+            # @return [#call]
+            def tracking_factory(files)
+              lambda do |filename, content_type|
+                Rack::Multipart::Parser::TEMPFILE_FACTORY.call(filename, content_type).tap { files << it }
+              end
             end
           end
         end

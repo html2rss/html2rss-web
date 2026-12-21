@@ -1132,7 +1132,9 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       header 'Content-Type', 'application/json'
 
       oversized_payload = { url: 'https://example.com/articles', padding: 'x' * 100_000 }.to_json
-      post '/api/v1/feeds', oversized_payload
+      # The API closes the input it stops reading; the OpenAPI recorder reads the request body afterwards.
+      reopenable = Class.new(StringIO) { def close = nil }
+      post '/api/v1/feeds', oversized_payload, { 'rack.input' => reopenable.new(oversized_payload) }
 
       expect(last_response.status).to eq(400)
       json = JSON.parse(last_response.body)

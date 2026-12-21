@@ -29,7 +29,8 @@ RSpec.describe 'request body limit', type: :request do
       def gets(*) = @io.gets(*).tap { @consumed += it.to_s.bytesize }
       def each(&) = @io.each(&)
       def rewind = @io.rewind
-      def close = nil
+      def close = @closed = true
+      def closed? = @closed == true
     end
   end
 
@@ -61,7 +62,16 @@ RSpec.describe 'request body limit', type: :request do
     end
   end
 
-  def tempfiles = Dir.glob(File.join(Dir.tmpdir, 'RackMultipart*'))
+  # Records the tempfiles Rack creates during the example, so only this example's files are checked.
+  def track_tempfiles
+    created = []
+    allow(Tempfile).to(receive(:new).and_wrap_original { |original, *args| original.call(*args).tap { created << it } })
+    created
+  end
+
+  def file_part(index)
+    "--XBOUNDARY\r\nContent-Disposition: form-data; name=\"f#{index}\"; filename=\"f#{index}.bin\"\r\n\r\nabc\r\n"
+  end
 
   def post_feed(input, kind, auth: true)
     env = Rack::MockRequest.env_for('/api/v1/feeds', method: 'POST', 'CONTENT_TYPE' => content_type(kind),
@@ -75,14 +85,21 @@ RSpec.describe 'request body limit', type: :request do
   %w[JSON urlencoded multipart].each do |kind|
     describe "a #{kind} body without a declared length" do
       it 'answers 400 once over the limit and reads at most one byte past it', :aggregate_failures do
-        known = tempfiles
+        created = track_tempfiles
         input = counting_input.new(body_for(kind, 'x' * (30 * 1024 * 1024)))
         response = post_feed(input, kind)
 
         expect(response.status).to eq(400)
         expect(JSON.parse(response.body).dig('error', 'message')).to eq('Payload too large')
         expect(input.consumed).to be <= limit + 1
-        expect(tempfiles - known).to be_empty
+        expect(created).to all(satisfy { it.path.nil? })
+      end
+
+      it 'closes the input it stops reading when the body is over the limit' do
+        input = counting_input.new(body_for(kind, 'x' * (limit * 4)))
+        post_feed(input, kind)
+
+        expect(input).to be_closed
       end
 
       it 'answers 401 without reading the body when credentials are missing', :aggregate_failures do
@@ -94,14 +111,37 @@ RSpec.describe 'request body limit', type: :request do
       end
 
       it 'creates the feed just under the limit and leaves no temporary file', :aggregate_failures do
-        known = tempfiles
+        created = track_tempfiles
         input = counting_input.new(body_for(kind, 'x' * (limit - body_for(kind, '').bytesize - 64)))
         response = post_feed(input, kind)
 
         expect(response.status).to eq(201)
         expect(input.consumed).to be <= limit + 1
-        expect(tempfiles - known).to be_empty
+        expect(created).to all(satisfy { it.path.nil? })
       end
+    end
+  end
+
+  describe 'a multipart body that fails to parse' do
+    it 'answers 400 and removes the files of a truncated body', :aggregate_failures do
+      created = track_tempfiles
+      cut = "--XBOUNDARY\r\nContent-Disposition: form-data; name=\"g\"; filename=\"g.bin\"\r\n\r\nab"
+      truncated = "#{file_part(1)}#{cut}"
+      response = post_feed(counting_input.new(truncated), 'multipart')
+
+      expect(response.status).to eq(400)
+      expect(created).not_to be_empty
+      expect(created).to all(satisfy { it.path.nil? })
+    end
+
+    it 'answers 400 and removes the files of a body with too many parts', :aggregate_failures do
+      created = track_tempfiles
+      parts = "#{(1..130).map { file_part(it) }.join}--XBOUNDARY--\r\n"
+      response = post_feed(counting_input.new(parts), 'multipart')
+
+      expect(response.status).to eq(400)
+      expect(created).not_to be_empty
+      expect(created).to all(satisfy { it.path.nil? })
     end
   end
 end
