@@ -42,28 +42,28 @@ make dev
 
 ### Common Commands
 
-| Command                        | Purpose                                                                                                   |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `make setup`                   | Install Ruby and Node dependencies.                                                                       |
-| `make dev`                     | Run Ruby (port 4000) and frontend (port 4001) dev servers.                                                |
+| Command                        | Purpose                                                    |
+| ------------------------------ | ---------------------------------------------------------- |
+| `make setup`                   | Install Ruby and Node dependencies.                        |
+| `make dev`                     | Run Ruby (port 4000) and frontend (port 4001) dev servers. |
 | `make ready`                   | Pre-commit gate: `make quick-check` + `make test-frontend` + `bundle exec rspec` + `make openapi-verify`. |
-| `make ci-ready`                | CI parity gate: `make ready` + frontend e2e smoke.                                                        |
-| `make test`                    | Run Ruby and frontend test suites.                                                                        |
-| `make lint`                    | Run all linters.                                                                                          |
-| `make yard-verify-public-docs` | Enforce typed YARD docs for public methods in `app/`.                                                     |
-| `make openapi`                 | Regenerate `public/openapi.yaml` from request specs.                                                      |
-| `make openapi-verify`          | Verify generated OpenAPI and frontend client artifacts are current.                                       |
-| `make openapi-lint`            | Lint OpenAPI with Redocly + Spectral.                                                                     |
+| `make ci-ready`                | CI parity gate: `make ready` + frontend e2e smoke. |
+| `make test`                    | Run Ruby and frontend test suites.                         |
+| `make lint`                    | Run all linters.                                           |
+| `make yard-verify-public-docs` | Enforce typed YARD docs for public methods in `app/`.      |
+| `make openapi`                 | Regenerate `public/openapi.yaml` from request specs.       |
+| `make openapi-verify`          | Verify generated OpenAPI and frontend client artifacts are current. |
+| `make openapi-lint`            | Lint OpenAPI with Redocly + Spectral.                      |
 
 ### Frontend pnpm Scripts
 
-| Command                  | Purpose                                      |
-| ------------------------ | -------------------------------------------- |
-| `pnpm run dev`           | Vite dev server with hot reload (port 4001). |
-| `pnpm run build`         | Build static assets into `frontend/dist/`.   |
-| `pnpm run lint`          | Run ESLint across the frontend workspace.    |
-| `pnpm run test:run`      | Unit tests (Vitest).                         |
-| `pnpm run test:contract` | Contract tests with MSW.                     |
+| Command                 | Purpose                                      |
+| ----------------------- | -------------------------------------------- |
+| `pnpm run dev`          | Vite dev server with hot reload (port 4001). |
+| `pnpm run build`        | Build static assets into `frontend/dist/`.   |
+| `pnpm run lint`         | Run ESLint across the frontend workspace.    |
+| `pnpm run test:run`     | Unit tests (Vitest).                         |
+| `pnpm run test:contract`| Contract tests with MSW.                     |
 
 Development routing defaults:
 
@@ -194,15 +194,15 @@ Search these pages for examples, plugins, and configuration options:
 
 Managed flags and environment keys:
 
-| Name                  | Env key               | Type    | Default                                  |
-| --------------------- | --------------------- | ------- | ---------------------------------------- |
-| `auto_source_enabled` | `AUTO_SOURCE_ENABLED` | boolean | `true` in development/test, else `false` |
-| `customize_enabled`   | `CUSTOMIZE_ENABLED`   | boolean | `true` in development/test, else `false` |
-| `health_check_token`  | `HEALTH_CHECK_TOKEN`  | string  | `nil`                                    |
-| `build_tag`           | `BUILD_TAG`           | string  | `unknown` outside production             |
-| `git_sha`             | `GIT_SHA`             | string  | `unknown` outside production             |
-| `sentry_dsn`          | `SENTRY_DSN`          | string  | `nil`                                    |
-| (not a flag)          | `HTML2RSS_FEEDS_DIR`  | path    | `data/feeds`                             |
+| Name                              | Env key                           | Type           | Default                                  |
+| --------------------------------- | --------------------------------- | -------------- | ---------------------------------------- |
+| `auto_source_enabled`             | `AUTO_SOURCE_ENABLED`             | boolean        | `true` in development/test, else `false` |
+| `customize_enabled`               | `CUSTOMIZE_ENABLED`               | boolean        | `true` in development/test, else `false` |
+| `health_check_token`              | `HEALTH_CHECK_TOKEN`              | string         | `nil`                                    |
+| `build_tag`                       | `BUILD_TAG`                       | string         | `unknown` outside production             |
+| `git_sha`                         | `GIT_SHA`                         | string         | `unknown` outside production             |
+| `sentry_dsn`                      | `SENTRY_DSN`                      | string         | `nil`                                    |
+| (not a flag)                      | `HTML2RSS_FEEDS_DIR`              | path           | `data/feeds`                             |
 
 Rules:
 
@@ -225,17 +225,17 @@ Critical-path event families: auth, feed create, feed render, request errors.
 
 Stdout is one JSON object per line. Operators join app lines to proxy access logs with `request_id` (equal to the `X-Request-Id` response header).
 
-| Field                   | Role                                                                        |
-| ----------------------- | --------------------------------------------------------------------------- |
-| `event_name`            | Family such as `feed.render`, `feed.create`, `request.error`                |
-| `outcome`               | `success` or `failure`                                                      |
-| `details.error_code`    | Closed classifier code when present                                         |
-| `details.error_message` | Sanitized free-form failure text (URLs redacted, capped)                    |
-| `details.strategy`      | Requested scrape strategy when set                                          |
-| `details.cache`         | `hit` or `miss` on `feed.render`                                            |
-| `duration_ms`           | Whole-millisecond request age at emit time                                  |
-| `request_id`            | Correlation id; same value as `X-Request-Id`                                |
-| `route_group`           | `health`, `catalog`, `feed_create`, `customize`, `feed_render`, or `static` |
+| Field | Role |
+| --- | --- |
+| `event_name` | Family such as `feed.render`, `feed.create`, `request.error` |
+| `outcome` | `success` or `failure` |
+| `details.error_code` | Closed classifier code when present |
+| `details.error_message` | Sanitized free-form failure text (URLs redacted, capped) |
+| `details.strategy` | Requested scrape strategy when set |
+| `details.cache` | `hit` or `miss` on `feed.render` |
+| `duration_ms` | Whole-millisecond request age at emit time |
+| `request_id` | Correlation id; same value as `X-Request-Id` |
+| `route_group` | `health`, `catalog`, `feed_create`, `customize`, `feed_render`, or `static` |
 
 Level rule: a failure with a status below 500 (a client mistake) logs at `warn`; 500 and above logs at `error`. Only 500 and above, other than the app's own HTTP errors, also write to `rack.errors`.
 
@@ -245,9 +245,9 @@ Length limit: a logged `path`, `feed_name`, `strategy`, `user_agent`, `reason` a
 
 Use separate Sentry projects for html2rss-web and botasaurus-scrape-api. Never share a DSN.
 
-| Env var                 | Service               | Project     |
-| ----------------------- | --------------------- | ----------- |
-| `SENTRY_DSN`            | html2rss-web          | A (web)     |
+| Env var | Service | Project |
+| --- | --- | --- |
+| `SENTRY_DSN` | html2rss-web | A (web) |
 | `BOTASAURUS_SENTRY_DSN` | botasaurus-scrape-api | B (scraper) |
 
 Compose maps `BOTASAURUS_SENTRY_DSN` into the botasaurus service as optional (`${BOTASAURUS_SENTRY_DSN:-}`). It does not fall back to web `SENTRY_DSN`. Leave it unset until you want scraper error reporting.
@@ -258,14 +258,14 @@ Sentry covers unexpected non-HTTP exceptions only. Operational alerts are log-ba
 
 Default `docker-compose.yml` aligns botasaurus-scrape-api, the html2rss gem client, and html2rss-web so the scraper exhausts its budget before the web tier aborts the request. Keep **scrape total (45) ≤ feed build (50) ≤ Falcon (55)**; the **work** budget (30) applies only after the browser is ready on the scraper.
 
-| Variable                                 | Service               | Default | Role                                            |
-| ---------------------------------------- | --------------------- | ------- | ----------------------------------------------- |
-| `SCRAPE_TIMEOUT_SECONDS`                 | botasaurus-scrape-api | `45`    | Handler wall (queue, boot, navigate, wait)      |
-| `SCRAPE_WORK_TIMEOUT_SECONDS`            | botasaurus-scrape-api | `30`    | Post-boot navigate, selector wait, scroll       |
-| `BOTASAURUS_SCRAPE_TIMEOUT_SECONDS`      | html2rss (web)        | `45`    | HTTPX POST `/scrape` cap (mirrors scrape total) |
-| `BOTASAURUS_SCRAPE_WORK_TIMEOUT_SECONDS` | html2rss              | `30`    | Max `wait_timeout_seconds` in feed YAML         |
-| `HTML2RSS_TOTAL_TIMEOUT_SECONDS`         | html2rss-web          | `50`    | Feed build budget (scrape + extraction)         |
-| `REQUEST_TIMEOUT_SECONDS`                | html2rss-web          | `55`    | Falcon server request timeout                   |
+| Variable | Service | Default | Role |
+| --- | --- | --- | --- |
+| `SCRAPE_TIMEOUT_SECONDS` | botasaurus-scrape-api | `45` | Handler wall (queue, boot, navigate, wait) |
+| `SCRAPE_WORK_TIMEOUT_SECONDS` | botasaurus-scrape-api | `30` | Post-boot navigate, selector wait, scroll |
+| `BOTASAURUS_SCRAPE_TIMEOUT_SECONDS` | html2rss (web) | `45` | HTTPX POST `/scrape` cap (mirrors scrape total) |
+| `BOTASAURUS_SCRAPE_WORK_TIMEOUT_SECONDS` | html2rss | `30` | Max `wait_timeout_seconds` in feed YAML |
+| `HTML2RSS_TOTAL_TIMEOUT_SECONDS` | html2rss-web | `50` | Feed build budget (scrape + extraction) |
+| `REQUEST_TIMEOUT_SECONDS` | html2rss-web | `55` | Falcon server request timeout |
 
 When triaging `GATEWAY_TIMEOUT`, capacity-shaped `SERVICE_UNAVAILABLE` (queue/boot), or a scraper timeout, confirm both projects use this ladder. Scraper terminal timeouts near **45s** with web failures near **50–55s** indicate aligned budgets; scraper failures near **20–25s** while web waits longer usually mean stale `SCRAPE_*` / `BOTASAURUS_*` env on one side. Split queue/boot timeouts from work timeouts before blaming the ladder. Use `details.error_message` to separate ladder timeouts from fixed ones.
 
