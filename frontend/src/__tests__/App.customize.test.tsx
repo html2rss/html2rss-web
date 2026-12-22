@@ -342,6 +342,35 @@ describe('App Customize entry points', () => {
     expect(calls.json).toBe(0);
   });
 
+  it('shows the poor-feed notice until the draft is edited, and not again after a save', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setup();
+    stubCustomizeApi();
+    openResult();
+    hookResult = {
+      ...createdFeed('generated-token'),
+      preview: { item_count: 1, sample_items: [], looks_poor: true },
+    } as never;
+    render(<App />);
+    fireEvent.click(customizeToggle());
+    await screen.findByLabelText(COPY.customizeHideTitleLabel);
+    expect(screen.getByText(COPY.feedLooksPoor)).toBeInTheDocument();
+
+    fireEvent.input(screen.getByLabelText(COPY.customizeHideTitleLabel), { target: { value: 'Anzeige' } });
+    expect(screen.queryByText(COPY.feedLooksPoor)).not.toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const update = screen.getByRole('button', { name: COPY.updateFeedUrl });
+    await waitFor(() => expect(update).toBeEnabled());
+    fireEvent.click(update);
+    await waitFor(() => expect(location.hash).toBe('#/result/customized-token'));
+    expect(await screen.findByText(COPY.feedUrlUpdated)).toBeInTheDocument();
+    expect(screen.queryByText(COPY.feedLooksPoor)).not.toBeInTheDocument();
+    fireEvent.click(customizeToggle());
+    await screen.findByLabelText(COPY.customizeHideTitleLabel);
+    expect(screen.queryByText(COPY.feedLooksPoor)).not.toBeInTheDocument();
+  });
+
   it('keeps the workspace open and explains a save failure', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     setup();

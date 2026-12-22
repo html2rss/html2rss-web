@@ -303,6 +303,16 @@ describe('CustomizeWorkspace', () => {
       expect(screen.getByText('Created post')).toBeInTheDocument();
     });
 
+    it('hides the poor-feed notice once the draft is edited', () => {
+      stub();
+      renderWorkspace({ feed: { ...FEED, preview: { ...created, looks_poor: true } } });
+      expect(screen.getByText(COPY.feedLooksPoor)).toBeInTheDocument();
+
+      fireEvent.input(screen.getByLabelText(COPY.customizeHideTitleLabel), { target: { value: 'Anzeige' } });
+
+      expect(screen.queryByText(COPY.feedLooksPoor)).not.toBeInTheDocument();
+    });
+
     it.each([false, undefined])('shows no poor-feed notice when looks_poor is %s', (looksPoor) => {
       stub();
       renderWorkspace({ feed: { ...FEED, preview: { ...created, looks_poor: looksPoor } } });
