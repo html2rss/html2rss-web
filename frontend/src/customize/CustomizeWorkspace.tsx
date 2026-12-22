@@ -31,6 +31,8 @@ import type { CustomizeFailure, CustomizePreview } from './customizeService';
 import {
   MAX_PAGES,
   CUSTOMIZE_FIELDS,
+  emptyDraft,
+  optionsFromDraft,
   withField,
   withItems,
   withPatch,
@@ -48,6 +50,8 @@ import {
   TextField,
 } from './CustomizeFields';
 import { canonicalLanguage, canonicalTimeZone, languageOptions, timeZoneOptions } from './channelChoices';
+import { clearCustomizeDraft, loadCustomizeDraft, saveCustomizeDraft } from './draftStorage';
+import { useActionBarHeight } from './useActionBarHeight';
 import { useCustomize } from './useCustomize';
 
 const PULSE_MS = 1200;
@@ -57,6 +61,8 @@ const PAGE_OPTIONS = Array.from({ length: MAX_PAGES }, (_, index) => ({
 }));
 // Stands for "the page has no feed yet" in the token that opened Customize.
 const NO_FEED = 'no-feed';
+// The options of the feed a plain create makes; a draft that maps to them has no unsaved edits.
+const EMPTY_KEY = JSON.stringify(optionsFromDraft(emptyDraft()));
 const FETCH_OPTIONS = [
   { value: '', label: COPY.customizeFetchDefault },
   { value: 'botasaurus', label: COPY.customizeFetchBrowser },
@@ -225,16 +231,22 @@ export function CustomizeWorkspace({
   onCreateAnother,
   onAuthFailure,
 }: CustomizeWorkspaceProperties) {
-  const customize = useCustomize({ url, token, onAuthFailure, seed: feed?.preview });
+  // Edits kept from before a remount (in-app Back); they seed the draft and reopen Customize on them, unless they
+  // equal the feed's own options, which then stand as saved.
+  const [kept] = useState(() => {
+    const stored = feed && loadCustomizeDraft(feed.feed_token);
+    return stored && JSON.stringify(optionsFromDraft(stored)) !== EMPTY_KEY ? stored : undefined;
+  });
+  const customize = useCustomize({ url, token, onAuthFailure, seed: feed?.preview, initialDraft: kept });
   const { draft, setDraft, setPick, suggestion, candidates, issues, preview, saveOptions } = customize;
   // The options the shown feed URL was created with; the landing feed is the empty draft.
-  const [savedKey, setSavedKey] = useState(customize.key);
-  const [savedDraft, setSavedDraft] = useState(draft);
+  const [savedKey, setSavedKey] = useState(EMPTY_KEY);
+  const [savedDraft, setSavedDraft] = useState(emptyDraft);
   const [isUpdated, setIsUpdated] = useState(false);
   // Customize is open for the feed it was opened on, so a new feed token (Update, first save) closes it in the
   // same render that swaps the feed, inside one view transition.
   const feedKey = feed?.feed_token ?? NO_FEED;
-  const [openFor, setOpenFor] = useState<string | undefined>(feed ? undefined : NO_FEED);
+  const [openFor, setOpenFor] = useState<string | undefined>(feed ? kept && feed.feed_token : NO_FEED);
   const isCustomizing = openFor === feedKey;
   const [isLocaleOpen, setIsLocaleOpen] = useState(false);
   const isDirty = customize.key !== savedKey;
@@ -258,7 +270,8 @@ export function CustomizeWorkspace({
   // A Show waiting for its control to mount (Choose items renders its fields once suggestions settle).
   const [pendingShow, setPendingShow] = useState<CustomizeControl>();
   const pulseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const wasCustomizing = useRef(isCustomizing);
+  // A restored Customize counts as newly opened, so focus lands on its first field.
+  const wasCustomizing = useRef(isCustomizing && !kept);
   const languages = useMemo(() => languageOptions(navigator.language), []);
   const timeZones = useMemo(() => timeZoneOptions(new Intl.DateTimeFormat().resolvedOptions().timeZone), []);
   // The option stands from the start; suggestions report the hidden count, which goes stale once they are kept.
@@ -323,6 +336,25 @@ export function CustomizeWorkspace({
     return () => cancelAnimationFrame(focusHandle);
   }, [isCustomizing]);
 
+  useActionBarHeight(isCustomizing);
+
+  // Refresh, close and leaving the page would drop edits the feed URL does not carry yet; the browser asks first.
+  const hasUnsavedEdits = isCustomizing && feed !== undefined && isDirty;
+  // The same edits also survive in-app Back and a reload: kept per feed while dirty, dropped once saved or
+  // discarded.
+  const feedToken = feed?.feed_token;
+  useEffect(() => {
+    if (!feedToken) return;
+    if (hasUnsavedEdits) saveCustomizeDraft(feedToken, draft);
+    else if (isCustomizing) clearCustomizeDraft(feedToken);
+  }, [feedToken, hasUnsavedEdits, isCustomizing, draft]);
+  useEffect(() => {
+    if (!hasUnsavedEdits) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [hasUnsavedEdits]);
+
   const openCustomize = () => {
     setIsUpdated(false);
     withViewTransition(() => setOpenFor(feedKey));
@@ -330,6 +362,7 @@ export function CustomizeWorkspace({
 
   const discard = () => {
     wasDiscarded.current = true;
+    if (feedToken) clearCustomizeDraft(feedToken);
     withViewTransition(() => {
       setDraft(savedDraft);
       setOpenFor(undefined);
@@ -342,6 +375,7 @@ export function CustomizeWorkspace({
     // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the draft the save started from, not the one after the await
     const savedFromDraft = draft;
     if (!(await onSave(savedOptions))) return;
+    if (feedToken) clearCustomizeDraft(feedToken);
     setSavedKey(JSON.stringify(savedOptions));
     setSavedDraft(savedFromDraft);
     // Only replacing a feed this render showed leaves a previous link behind; a first save has none.
@@ -528,6 +562,28 @@ export function CustomizeWorkspace({
     </form>
   );
 
+  const hidden = shown?.excludedCount ?? 0;
+  let count: string | undefined;
+  if (shown && !shown.failureKind) {
+    count = [
+      COPY.previewItemCount(shown.items.length, shown.itemCount + hidden),
+      hidden > 0 && COPY.previewHidden(hidden),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  } else if (canFallBack && fallback.preview.status === 'ready') {
+    count = COPY.previewItemCount(fallback.preview.items.length);
+  }
+
+  // On a phone the preview sits below the action bar; this line (hidden beside the preview) repeats its state
+  // next to the controls, including why the preview, and so Update, is not ready.
+  let feedback: string | undefined;
+  if (preview.status === 'loading') feedback = COPY.previewChecking;
+  else if (preview.status === 'invalid') feedback = COPY.customizePreviewWaitsForFix;
+  else if (preview.status === 'failed') feedback = COPY.customizePreviewFailed;
+  else if (shown?.failureKind) feedback = describeFailure(shown.failureKind);
+  else feedback = count;
+
   const customizePane = (
     <div class="customize-pane">
       <div class="customize-pane__body">
@@ -540,6 +596,11 @@ export function CustomizeWorkspace({
           <Notice tone="error" title={COPY.customizeSaveFailed}>
             <p>{saveError}</p>
           </Notice>
+        )}
+        {feedback && (
+          <p class="customize-feedback" aria-hidden="true">
+            {feedback}
+          </p>
         )}
         <div class="workbench__action-row">
           <button
@@ -576,19 +637,6 @@ export function CustomizeWorkspace({
         footer={<CreateAnotherLink onCreateAnother={onCreateAnother} />}
       />
     );
-
-  const hidden = shown?.excludedCount ?? 0;
-  let count: string | undefined;
-  if (shown && !shown.failureKind) {
-    count = [
-      COPY.previewItemCount(shown.items.length, shown.itemCount + hidden),
-      hidden > 0 && COPY.previewHidden(hidden),
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  } else if (canFallBack && fallback.preview.status === 'ready') {
-    count = COPY.previewItemCount(fallback.preview.items.length);
-  }
 
   const previewPane = (
     <>

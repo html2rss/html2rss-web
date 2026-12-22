@@ -874,6 +874,12 @@ details[open] > .customize-group__summary::after {
   background: var(--canvas);
 }
 
+.customize-feedback {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--font-size-0);
+}
+
 .workbench__action-row {
   display: flex;
   flex-wrap: wrap;
@@ -1209,6 +1215,10 @@ details[open] > .customize-group__summary::after {
     overscroll-behavior: contain;
   }
 
+  .customize-feedback {
+    display: none;
+  }
+
   .customize-pane__body {
     flex: 1;
     min-height: 0;
@@ -1234,6 +1244,25 @@ details[open] > .customize-group__summary::after {
 
   .feed-summary {
     padding-block-end: var(--space-7);
+  }
+}
+
+/* Stacked: the action bar stays at the bottom of the viewport while the controls scroll past, so the status line
+   and Update stay beside the field being edited. It sticks within .customize-pane only: once the pane ends, the
+   bar rests there and the preview follows. The bar's measured height (useActionBarHeight; the value here is only the
+   fallback) sets the scroll padding that keeps a focused field clear of it (WCAG 2.4.11). */
+@media (width < 64rem) {
+  :root {
+    --action-bar-height: calc(9.5rem + env(safe-area-inset-bottom, 0px));
+
+    scroll-padding-block-end: var(--action-bar-height);
+  }
+
+  .workbench__actions {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    padding-block-end: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
   }
 }
 

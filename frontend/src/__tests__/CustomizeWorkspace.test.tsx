@@ -1,6 +1,6 @@
 /* eslint-disable unicorn/no-null -- the API contract sends null for absent values. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
 import { COPY } from '../journey/copy';
 import { requestFeedCreation } from '../feeds/feedsService';
@@ -101,6 +101,16 @@ function stubJsonFeed() {
   return calls;
 }
 
+const unload = () => {
+  const event = new Event('beforeunload', { cancelable: true });
+  dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+// The action bar repeats the preview state for phones; these assertions are about the preview pane itself.
+const previewPaneText = (text: string, options?: { exact: boolean }) =>
+  within(document.querySelector('.workbench__preview') as HTMLElement).getByText(text, options);
+
 const customizeToggle = () => screen.getByRole('button', { name: new RegExp(`^${COPY.customize}`) });
 
 // A workspace with a feed starts on the result; the tests that edit open Customize from its disclosure row.
@@ -178,7 +188,10 @@ const sendTimeZone = async () => {
 };
 
 describe('CustomizeWorkspace', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    sessionStorage.clear();
+  });
 
   it('opens on the automatic feed, and previews and creates it without selectors or a strategy', async () => {
     const previews = stub();
@@ -609,6 +622,161 @@ describe('CustomizeWorkspace', () => {
     await waitFor(() => expect(screen.getByLabelText(COPY.customizeLinkLabel)).toHaveFocus());
   });
 
+  it('repeats the preview state in the action bar, and warns before the page unloads with unsaved edits', async () => {
+    stub({ preview: { ...autoPreview, item_count: 3 } });
+    renderWorkspace({ feed: FEED });
+    await waitFor(() =>
+      expect(document.querySelector('.workbench__actions')).toHaveTextContent(COPY.previewItemCount(1, 3))
+    );
+
+    expect(document.querySelector('.customize-feedback')).toHaveAttribute('aria-hidden', 'true');
+    expect(unload()).toBe(false);
+
+    fireEvent.input(screen.getByLabelText(COPY.customizeHideTitleLabel), { target: { value: 'ad' } });
+    fireEvent.keyDown(screen.getByLabelText(COPY.customizeHideTitleLabel), { key: 'Enter' });
+    expect(await screen.findByText(COPY.unsavedChanges)).toBeInTheDocument();
+    expect(unload()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: COPY.discardChanges }));
+    expect(unload()).toBe(false);
+  });
+
+  it('shows a failed preview in the action bar', async () => {
+    stub({ suggest: 'fail' });
+    server.use(
+      http.post('/api/v1/feeds/preview', () =>
+        HttpResponse.json({ success: false, error: { kind: 'server', message: 'nope' } }, { status: 500 })
+      )
+    );
+    renderWorkspace();
+    await waitFor(() =>
+      expect(document.querySelector('.customize-feedback')).toHaveTextContent(COPY.customizePreviewFailed)
+    );
+  });
+
+  describe('kept unsaved edits', () => {
+    const draftKey = 'html2rss_customize_draft:feed-token';
+    const keep = (draft: object, version = 1) =>
+      sessionStorage.setItem(draftKey, JSON.stringify({ version, draft }));
+
+    it('keeps edits per feed while dirty and restores them, reopening Customize with focus on the first field', async () => {
+      stub();
+      const first = renderWorkspace({ feed: FEED });
+      const hide = screen.getByLabelText(COPY.customizeHideTitleLabel);
+      fireEvent.input(hide, { target: { value: 'ad' } });
+      fireEvent.keyDown(hide, { key: 'Enter' });
+      await screen.findByText(COPY.unsavedChanges);
+      expect(JSON.parse(sessionStorage.getItem(draftKey) ?? '{}')).toMatchObject({
+        version: 1,
+        draft: { hideTitle: expect.stringContaining('ad') },
+      });
+      first.view.unmount();
+
+      renderWorkspace({ feed: FEED }, false);
+      // Customize is open from the first render: no result state, no Copy button, nothing to flash.
+      expect(screen.queryByRole('button', { name: COPY.copyFeedUrl })).not.toBeInTheDocument();
+      expect(screen.getByText('ad')).toBeInTheDocument();
+      expect(screen.getByText(COPY.unsavedChanges)).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByLabelText(COPY.customizeHideTitleLabel)).toHaveFocus());
+    });
+
+    it('drops the kept edits after Update', async () => {
+      stub();
+      keep({ hideTitle: 'ad, ' });
+      const { onSave } = renderWorkspace({ feed: FEED }, false);
+      await screen.findByText('ad');
+      await waitFor(() => expect(updateButton()).toBeEnabled());
+      fireEvent.click(updateButton());
+      await waitFor(() => expect(onSave).toHaveBeenCalled());
+      await waitFor(() => expect(sessionStorage.getItem(draftKey)).toBeNull());
+    });
+
+    it('drops the kept edits on Discard', async () => {
+      stub();
+      keep({ hideTitle: 'promo, ' });
+      renderWorkspace({ feed: FEED }, false);
+      expect(await screen.findByText('promo')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: COPY.discardChanges }));
+      expect(sessionStorage.getItem(draftKey)).toBeNull();
+    });
+
+    it.each([
+      ['corrupt JSON', () => sessionStorage.setItem(draftKey, '{nope')],
+      ['a version mismatch', () => keep({ hideTitle: 'old, ' }, 99)],
+      ['a missing version', () => sessionStorage.setItem(draftKey, JSON.stringify({ hideTitle: 'old, ' }))],
+      [
+        'a non-object draft',
+        () => sessionStorage.setItem(draftKey, JSON.stringify({ version: 1, draft: 'x' })),
+      ],
+    ])('ignores %s and starts clean', async (_name, seed) => {
+      stub();
+      seed();
+      renderWorkspace({ feed: FEED }, false);
+      await screen.findByRole('button', { name: new RegExp(`^${COPY.customize}`) });
+      expect(screen.queryByLabelText(COPY.customizeHideTitleLabel)).not.toBeInTheDocument();
+    });
+
+    it('restores a partial draft over the empty one, tolerating a non-object fields', async () => {
+      stub();
+      keep({ hideTitle: 'ad, ', fields: 'oops' });
+      renderWorkspace({ feed: FEED }, false);
+      expect(await screen.findByText('ad')).toBeInTheDocument();
+    });
+
+    it('keeps only known keys of the right type, with pages inside its range', async () => {
+      stub();
+      keep({
+        hideTitle: 'ad, ',
+        hideLink: 42,
+        keepSponsored: 'yes',
+        pick: 1,
+        pages: 99,
+        fields: { title: 5, link: 'a', extra: 'x' },
+        unexpected: 'x',
+      });
+      renderWorkspace({ feed: FEED }, false);
+      await screen.findByText('ad');
+      const kept = JSON.parse(sessionStorage.getItem(draftKey) ?? '{}').draft;
+      await waitFor(() =>
+        expect(kept).toMatchObject({
+          hideTitle: 'ad, ',
+          hideLink: '',
+          keepSponsored: false,
+          pick: false,
+          pages: 1,
+          fields: { title: '', link: 'a', published: '' },
+        })
+      );
+      expect(kept).not.toHaveProperty('unexpected');
+      expect(kept.fields).not.toHaveProperty('extra');
+    });
+
+    it('opens on the result, with Copy focused, when the kept draft equals the saved options', async () => {
+      stub();
+      keep({ hideTitle: '' });
+      renderWorkspace({ feed: FEED }, false);
+      await waitFor(() => expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveFocus());
+      expect(screen.queryByLabelText(COPY.customizeHideTitleLabel)).not.toBeInTheDocument();
+    });
+
+    it('works when sessionStorage throws on read and write', async () => {
+      stub();
+      const broken = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+      const blockedWrite = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('full');
+      });
+      renderWorkspace({ feed: FEED });
+      const hide = screen.getByLabelText(COPY.customizeHideTitleLabel);
+      fireEvent.input(hide, { target: { value: 'ad' } });
+      fireEvent.keyDown(hide, { key: 'Enter' });
+      expect(await screen.findByText(COPY.unsavedChanges)).toBeInTheDocument();
+      broken.mockRestore();
+      blockedWrite.mockRestore();
+    });
+  });
+
   it('keeps the draft unchanged when Show unfolds the group, and keeps selectors when it folds', async () => {
     stub({ preview: { ...autoPreview, quality_report: { warnings: ['duplicate_urls'] } } });
     const { onSave } = renderWorkspace({ feed: FEED });
@@ -691,7 +859,7 @@ describe('CustomizeWorkspace', () => {
     expect(await screen.findByText('is not valid CSS')).toBeInTheDocument();
     expect(previews).toHaveLength(1);
     expect(createButton()).toBeDisabled();
-    expect(screen.getByText(COPY.customizePreviewWaitsForFix)).toBeInTheDocument();
+    expect(previewPaneText(COPY.customizePreviewWaitsForFix)).toBeInTheDocument();
     expect(screen.queryByText(COPY.previewChecking)).not.toBeInTheDocument();
   });
 
@@ -699,7 +867,7 @@ describe('CustomizeWorkspace', () => {
     stub({ preview: { ...autoPreview, item_count: 0, sample_items: [], failure_kind: 'min_items' } });
     renderWorkspace();
 
-    expect(await screen.findByText(COPY.customizeFailureMinItems)).toBeInTheDocument();
+    await waitFor(() => previewPaneText(COPY.customizeFailureMinItems));
     expect(createButton()).toBeDisabled();
   });
 
@@ -842,7 +1010,7 @@ describe('CustomizeWorkspace', () => {
       stub({ preview: { ...autoPreview, item_count: 240 } });
       renderWorkspace({ feed: FEED });
 
-      expect(await screen.findByText(COPY.previewItemCount(1, 240))).toBeInTheDocument();
+      expect(await waitFor(() => previewPaneText(COPY.previewItemCount(1, 240)))).toBeInTheDocument();
     });
 
     it('asks for suggestions only when "Pick items yourself" opens', async () => {
@@ -1002,7 +1170,7 @@ describe('CustomizeWorkspace', () => {
     const toggle = await screen.findByRole('button', {
       name: `${COPY.customizeIssueCount(2)} · ${COPY.customizeNoteCount(1)}`,
     });
-    expect(screen.getByText(COPY.previewHidden(3), { exact: false })).toBeInTheDocument();
+    expect(previewPaneText(COPY.previewHidden(3), { exact: false })).toBeInTheDocument();
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText(COPY.customizeWarnShortTitles)).not.toBeVisible();
     fireEvent.click(toggle);
