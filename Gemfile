@@ -4,9 +4,7 @@ source 'https://rubygems.org'
 
 git_source(:github) { |repo_name| "https://github.com/#{repo_name}" }
 
-# Pinned to core master for the quality rating (html2rss#856); the next core release bump replaces this ref
-# with the released version.
-gem 'html2rss', github: 'html2rss/html2rss', ref: 'd2fea45ef053468ba573267fd791b6bb1c82e2cf'
+gem 'html2rss', '~> 0.41'
 gem 'html2rss-configs', github: 'html2rss/html2rss-configs'
 
 # Use these instead of the two above (uncomment them) when developing locally:
