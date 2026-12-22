@@ -1000,17 +1000,16 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         expect(JSON.parse(last_response.body).dig('data', 'preview')).not_to have_key('looks_poor')
       end
 
-      context 'with a selector config' do
-        let(:rating_reasons) { nil }
+      it 'sends no looks_poor for a selector config, which core does not rate', :aggregate_failures,
+         openapi: false do
+        allow(quality).to receive(:rating).and_return(nil)
 
-        it 'sends no looks_poor, as core rates automatic feeds only', :aggregate_failures, openapi: false do
-          ClimateControl.modify(CUSTOMIZE_ENABLED: 'true') do
-            post_feed_request(url: feed_url, selectors: { items: { selector: 'article' } })
-          end
-
-          expect(last_response.status).to eq(201)
-          expect(JSON.parse(last_response.body).dig('data', 'preview')).not_to have_key('looks_poor')
+        ClimateControl.modify(CUSTOMIZE_ENABLED: 'true') do
+          post_feed_request(url: feed_url, selectors: { items: { selector: 'article' } })
         end
+
+        expect(last_response.status).to eq(201)
+        expect(JSON.parse(last_response.body).dig('data', 'preview')).not_to have_key('looks_poor')
       end
     end
 
