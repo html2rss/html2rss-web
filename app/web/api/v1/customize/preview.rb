@@ -50,9 +50,9 @@ module Html2rss
 
               # What the result page shows for a feed create just made, in the shape {.call} answers, so it needs
               # no further request. The list is the feed's own JSON Feed items, the ones the page would read.
-              # With the +run+ behind the feed, +looks_poor+ says whether core's quality report breaches its
-              # strict-quality thresholds ({Html2rss::Curation::Test::QualityReport#failure_reasons}); it is absent
-              # when the scrape came from the feed cache. With +detailed+ (Customize on) the Customize fields
+              # With the +run+ behind the feed, +looks_poor+ says whether core rates the feed poor
+              # ({Html2rss::Curation::Test::QualityReport#rating}); it is absent when core does not rate the feed
+              # (a config with selectors) or the scrape came from the feed cache. With +detailed+ (Customize on) the Customize fields
               # (quality, suggestions) come along.
               #
               # @param feed_result [Html2rss::FeedResult] the created feed's scrape
@@ -65,7 +65,8 @@ module Html2rss
                 shown = { item_count: items.size, sample_items: items.first(SAMPLE_LIMIT).map { created_item(it) } }
                 return shown unless run
 
-                shown = shown.merge(looks_poor: run.quality_report.failure_reasons.any?) if run.quality_report
+                rating = run.quality_report&.rating
+                shown = shown.merge(looks_poor: rating == 'poor') if rating
                 detailed ? fields(run).merge(shown) : shown
               end
 

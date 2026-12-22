@@ -246,7 +246,7 @@ if ENV['OPENAPI']
           'maxItems' => 100, 'description' => 'The feed\'s first 100 items; item_count is the full count.'
         ),
         'looks_poor' => { 'type' => 'boolean',
-                          'description' => 'Whether core\'s quality report breaches its strict-quality thresholds.' }
+                          'description' => 'Whether core rates the feed poor; absent when core does not rate it.' }
       ),
       required: %w[item_count sample_items]
     ).merge('description' => 'The extraction create ran, so the result page makes no request of its own.')

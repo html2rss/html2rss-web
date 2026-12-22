@@ -12,7 +12,7 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
       item_count: 2,
       items: [{ title: 'A', url: 'https://example.com/a', published_at: nil, description: 'd', image: nil,
                 categories: [] }],
-      quality_report: rated([]),
+      quality_report: rated('ok'),
       failure_kind: :empty_extraction,
       validation_issues: [double(to_h: { code: 'x' })],
       error: nil,
@@ -20,8 +20,8 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
     )
   end
 
-  def rated(failure_reasons)
-    instance_double(Html2rss::Curation::Test::QualityReport, to_h: { score: 1 }, failure_reasons:)
+  def rated(rating)
+    instance_double(Html2rss::Curation::Test::QualityReport, to_h: { score: 1 }, rating:)
   end
 
   before do
@@ -201,11 +201,19 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
         .to contain_exactly(:item_count, :sample_items, :looks_poor)
     end
 
-    context 'when the quality report breaches a strict-quality threshold' do
-      before { allow(result).to receive(:quality_report).and_return(rated([:generic_titles])) }
+    context 'when core rates the feed poor' do
+      before { allow(result).to receive(:quality_report).and_return(rated('poor')) }
 
       it 'rates the feed poor' do
         expect(described_class.created(feed_result, result, detailed: false)[:looks_poor]).to be(true)
+      end
+    end
+
+    context 'when core does not rate the feed' do
+      before { allow(result).to receive(:quality_report).and_return(rated(nil)) }
+
+      it 'leaves looks_poor out' do
+        expect(described_class.created(feed_result, result, detailed: false)).not_to have_key(:looks_poor)
       end
     end
   end
