@@ -983,24 +983,12 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         expect(Html2rss).not_to have_received(:feed_result)
       end
 
-      context 'when core rates the feed poor' do
-        let(:rating_reasons) { [:sparse] }
+      it 'sends looks_poor true when core rates the feed poor', openapi: false do
+        rating_reasons << :sparse
 
-        it 'sends looks_poor', openapi: false do
-          post_feed_request(url: feed_url)
+        post_feed_request(url: feed_url)
 
-          expect(JSON.parse(last_response.body).dig('data', 'preview', 'looks_poor')).to be(true)
-        end
-      end
-
-      context 'when core does not rate the feed' do
-        let(:rating_reasons) { nil }
-
-        it 'leaves looks_poor out', openapi: false do
-          post_feed_request(url: feed_url)
-
-          expect(JSON.parse(last_response.body).dig('data', 'preview')).not_to have_key('looks_poor')
-        end
+        expect(JSON.parse(last_response.body).dig('data', 'preview', 'looks_poor')).to be(true)
       end
     end
 

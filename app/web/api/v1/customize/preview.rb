@@ -52,8 +52,8 @@ module Html2rss
               # no further request. The list is the feed's own JSON Feed items, the ones the page would read.
               # With the +run+ behind the feed, +looks_poor+ says whether core rates the feed poor
               # ({Html2rss::Curation::Test::QualityReport#rating}); it is absent when core does not rate the feed
-              # (a config with selectors) or the scrape came from the feed cache. With +detailed+ (Customize on) the Customize fields
-              # (quality, suggestions) come along.
+              # (a config with selectors) or the scrape came from the feed cache. With +detailed+ (Customize on)
+              # the Customize fields (quality, suggestions) come along.
               #
               # @param feed_result [Html2rss::FeedResult] the created feed's scrape
               # @param run [Html2rss::Curation::Test::Result, nil] {.extract}'s result, nil when the scrape came
