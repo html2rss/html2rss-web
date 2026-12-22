@@ -1002,7 +1002,8 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
 
       it 'sends no looks_poor for a selector config, which core does not rate', :aggregate_failures,
          openapi: false do
-        allow(quality).to receive(:rating).and_return(nil)
+        unrated = run.with(quality_report: quality.with(rating_reasons: nil))
+        allow(Html2rss).to receive(:test).and_return(unrated)
 
         ClimateControl.modify(CUSTOMIZE_ENABLED: 'true') do
           post_feed_request(url: feed_url, selectors: { items: { selector: 'article' } })
