@@ -182,6 +182,24 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
       expect(Html2rss::Web::Api::V1::Customize::Preview).not_to have_received(:extract)
     end
 
+    context 'with Customize off, where create still makes the one core run' do
+      before { scrape_through_block }
+
+      it 'raises the error core reports, as feed_result would', :aggregate_failures do
+        error = Html2rss::NoItemsError.new('none')
+        allow(run).to receive_messages(feed_result: nil, error:)
+
+        expect { described_class.call(request) }.to raise_error(error)
+      end
+
+      it 'lets core raise its own error for a schema failure' do
+        allow(run).to receive_messages(feed_result: nil, error: nil)
+        allow(Html2rss).to receive(:feed_result).with(config).and_raise(Html2rss::ConfigError, 'bad')
+
+        expect { described_class.call(request) }.to raise_error(Html2rss::ConfigError, 'bad')
+      end
+    end
+
     context 'with Customize on' do
       before do
         allow(Html2rss::Web::Flags).to receive(:customize_enabled?).and_return(true)

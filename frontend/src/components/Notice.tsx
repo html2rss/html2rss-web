@@ -52,7 +52,7 @@ export function Notice({
       aria-label={ariaLabel}
       aria-live={ariaLive}
     >
-      {(isLoading || isError) && (
+      {(isLoading || isError || tone === 'neutral') && (
         <span class="notice__icon">{isLoading ? <SpinnerIcon /> : <AlertIcon />}</span>
       )}
       <div class="notice__body">

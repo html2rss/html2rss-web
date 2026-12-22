@@ -990,6 +990,28 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
 
         expect(JSON.parse(last_response.body).dig('data', 'preview', 'looks_poor')).to be(true)
       end
+
+      it 'sends no looks_poor when the feed cache answered the create', :aggregate_failures, openapi: false do
+        rating_reasons << :sparse
+        post_feed_request(url: feed_url)
+        post_feed_request(url: feed_url)
+
+        expect(Html2rss).to have_received(:test).once
+        expect(JSON.parse(last_response.body).dig('data', 'preview')).not_to have_key('looks_poor')
+      end
+
+      context 'with a selector config' do
+        let(:rating_reasons) { nil }
+
+        it 'sends no looks_poor, as core rates automatic feeds only', :aggregate_failures, openapi: false do
+          ClimateControl.modify(CUSTOMIZE_ENABLED: 'true') do
+            post_feed_request(url: feed_url, selectors: { items: { selector: 'article' } })
+          end
+
+          expect(last_response.status).to eq(201)
+          expect(JSON.parse(last_response.body).dig('data', 'preview')).not_to have_key('looks_poor')
+        end
+      end
     end
 
     it 'answers 400 BAD_REQUEST when the query string cannot be parsed', :aggregate_failures, openapi: false do

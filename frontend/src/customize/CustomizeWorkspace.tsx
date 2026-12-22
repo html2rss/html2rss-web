@@ -7,6 +7,7 @@ import {
   ItemList,
   JsonFeedItems,
   PaneHeader,
+  PoorFeedNotice,
   Workbench,
 } from '../components/FeedWorkspace';
 import { Notice } from '../components/Notice';
@@ -680,6 +681,7 @@ export function CustomizeWorkspace({
           </Notice>
         )}
       </div>
+      {feed?.preview?.looks_poor && !isDirty && <PoorFeedNotice />}
       {shown && !shown.failureKind && (
         <>
           <Diagnostics preview={shown} draft={draft} onApply={setDraft} onShow={show} />

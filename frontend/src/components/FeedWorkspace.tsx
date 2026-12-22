@@ -295,6 +295,18 @@ export function CreateAnotherLink({ onCreateAnother }: { onCreateAnother: () => 
 }
 
 /**
+What core's poor rating says above a created feed's items; a neutral tone gives it the alert icon, so the cue is
+not position alone.
+*/
+export function PoorFeedNotice() {
+  return (
+    <Notice role="status" tone="neutral">
+      <p>{COPY.feedLooksPoor}</p>
+    </Notice>
+  );
+}
+
+/**
 The created feed on an instance without Customize: the feed and every item it serves, as creating it listed them
 when they fit, else read from its JSON Feed. A feed core rates poor says so above the items.
 */
@@ -307,11 +319,7 @@ export function FeedWorkspace({ feed, onCreateAnother }: { feed: FeedRecord; onC
       count={preview.status === 'ready' ? COPY.previewItemCount(preview.items.length) : undefined}
       preview={
         <>
-          {feed.preview?.looks_poor && (
-            <Notice role="status">
-              <p>{COPY.feedLooksPoor}</p>
-            </Notice>
-          )}
+          {feed.preview?.looks_poor && <PoorFeedNotice />}
           <JsonFeedItems preview={preview} onRetry={retry} />
         </>
       }

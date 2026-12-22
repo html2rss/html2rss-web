@@ -295,6 +295,21 @@ describe('CustomizeWorkspace', () => {
       dom_outline: [],
     };
 
+    it('says so above the items when core rates the created feed poor', () => {
+      stub();
+      renderWorkspace({ feed: { ...FEED, preview: { ...created, looks_poor: true } } });
+
+      expect(screen.getByText(COPY.feedLooksPoor).closest('[role="status"]')).toBeInTheDocument();
+      expect(screen.getByText('Created post')).toBeInTheDocument();
+    });
+
+    it.each([false, undefined])('shows no poor-feed notice when looks_poor is %s', (looksPoor) => {
+      stub();
+      renderWorkspace({ feed: { ...FEED, preview: { ...created, looks_poor: looksPoor } } });
+
+      expect(screen.queryByText(COPY.feedLooksPoor)).not.toBeInTheDocument();
+    });
+
     it('shows it at once and sends no preview or feed read until an option changes', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const previews = stub();
