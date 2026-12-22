@@ -1,4 +1,4 @@
-import { emptyDraft, type CustomizeDraft } from './customizeDraft';
+import { emptyDraft, MAX_PAGES, type CustomizeDraft } from './customizeDraft';
 
 // Unsaved Customize edits survive in-app Back, Forward and a reload within the tab. The key carries the feed
 // token, a capability the page URL already shows; tab-scoped storage adds negligible exposure. The draft is
@@ -34,20 +34,37 @@ export function clearCustomizeDraft(feedToken: string): void {
 }
 
 /**
-The edits kept for this feed, or undefined. Stored values fill an empty draft, so a partial draft never leaves a
-field missing.
+Copies from `stored` only the keys `base` has, and only when the value has the type of the default. Unknown keys and
+wrong-typed values fall back to the empty draft.
+*/
+function sanitize<T extends object>(base: T, stored: Record<string, unknown>): T {
+  const result = { ...base } as Record<string, unknown>;
+  for (const [key, fallback] of Object.entries(base)) {
+    const value = stored[key];
+    if (key === 'fields') {
+      result[key] = sanitize(fallback as object, isPlainObject(value) ? value : {});
+    } else if (key === 'pages') {
+      if (Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= MAX_PAGES) {
+        result[key] = value;
+      }
+    } else if (typeof value === typeof fallback) {
+      result[key] = value;
+    }
+  }
+  return result as T;
+}
+
+/**
+The edits kept for this feed, or undefined. Only known keys of the right type survive, over an empty draft.
 */
 export function loadCustomizeDraft(feedToken: string): CustomizeDraft | undefined {
   try {
     const raw = tabStorage()?.getItem(KEY_PREFIX + feedToken);
     if (!raw) return undefined;
     const stored: unknown = JSON.parse(raw);
-    if (!isPlainObject(stored) || stored.version !== DRAFT_VERSION || !isPlainObject(stored.draft)) {
-      return undefined;
-    }
-    const base = emptyDraft();
-    const fields = isPlainObject(stored.draft.fields) ? stored.draft.fields : {};
-    return { ...base, ...stored.draft, fields: { ...base.fields, ...fields } };
+    const isCurrent =
+      isPlainObject(stored) && stored.version === DRAFT_VERSION && isPlainObject(stored.draft);
+    return isCurrent ? sanitize(emptyDraft(), stored.draft as Record<string, unknown>) : undefined;
   } catch {
     return undefined;
   }

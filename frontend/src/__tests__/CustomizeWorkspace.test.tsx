@@ -673,7 +673,9 @@ describe('CustomizeWorkspace', () => {
       first.view.unmount();
 
       renderWorkspace({ feed: FEED }, false);
-      expect(await screen.findByText('ad')).toBeInTheDocument();
+      // Customize is open from the first render: no result state, no Copy button, nothing to flash.
+      expect(screen.queryByRole('button', { name: COPY.copyFeedUrl })).not.toBeInTheDocument();
+      expect(screen.getByText('ad')).toBeInTheDocument();
       expect(screen.getByText(COPY.unsavedChanges)).toBeInTheDocument();
       await waitFor(() => expect(screen.getByLabelText(COPY.customizeHideTitleLabel)).toHaveFocus());
     });
@@ -719,6 +721,42 @@ describe('CustomizeWorkspace', () => {
       keep({ hideTitle: 'ad, ', fields: 'oops' });
       renderWorkspace({ feed: FEED }, false);
       expect(await screen.findByText('ad')).toBeInTheDocument();
+    });
+
+    it('keeps only known keys of the right type, with pages inside its range', async () => {
+      stub();
+      keep({
+        hideTitle: 'ad, ',
+        hideLink: 42,
+        keepSponsored: 'yes',
+        pick: 1,
+        pages: 99,
+        fields: { title: 5, link: 'a', extra: 'x' },
+        unexpected: 'x',
+      });
+      renderWorkspace({ feed: FEED }, false);
+      await screen.findByText('ad');
+      const kept = JSON.parse(sessionStorage.getItem(draftKey) ?? '{}').draft;
+      await waitFor(() =>
+        expect(kept).toMatchObject({
+          hideTitle: 'ad, ',
+          hideLink: '',
+          keepSponsored: false,
+          pick: false,
+          pages: 1,
+          fields: { title: '', link: 'a', published: '' },
+        })
+      );
+      expect(kept).not.toHaveProperty('unexpected');
+      expect(kept.fields).not.toHaveProperty('extra');
+    });
+
+    it('opens on the result, with Copy focused, when the kept draft equals the saved options', async () => {
+      stub();
+      keep({ hideTitle: '' });
+      renderWorkspace({ feed: FEED }, false);
+      await waitFor(() => expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toHaveFocus());
+      expect(screen.queryByLabelText(COPY.customizeHideTitleLabel)).not.toBeInTheDocument();
     });
 
     it('works when sessionStorage throws on read and write', async () => {

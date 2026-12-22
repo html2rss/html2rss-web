@@ -31,6 +31,8 @@ import type { CustomizeFailure, CustomizePreview } from './customizeService';
 import {
   MAX_PAGES,
   CUSTOMIZE_FIELDS,
+  emptyDraft,
+  optionsFromDraft,
   withField,
   withItems,
   withPatch,
@@ -49,6 +51,7 @@ import {
 } from './CustomizeFields';
 import { canonicalLanguage, canonicalTimeZone, languageOptions, timeZoneOptions } from './channelChoices';
 import { clearCustomizeDraft, loadCustomizeDraft, saveCustomizeDraft } from './draftStorage';
+import { useActionBarHeight } from './useActionBarHeight';
 import { useCustomize } from './useCustomize';
 
 const PULSE_MS = 1200;
@@ -58,6 +61,8 @@ const PAGE_OPTIONS = Array.from({ length: MAX_PAGES }, (_, index) => ({
 }));
 // Stands for "the page has no feed yet" in the token that opened Customize.
 const NO_FEED = 'no-feed';
+// The options of the feed a plain create makes; a draft that maps to them has no unsaved edits.
+const EMPTY_KEY = JSON.stringify(optionsFromDraft(emptyDraft()));
 const FETCH_OPTIONS = [
   { value: '', label: COPY.customizeFetchDefault },
   { value: 'botasaurus', label: COPY.customizeFetchBrowser },
@@ -226,16 +231,22 @@ export function CustomizeWorkspace({
   onCreateAnother,
   onAuthFailure,
 }: CustomizeWorkspaceProperties) {
-  const customize = useCustomize({ url, token, onAuthFailure, seed: feed?.preview });
+  // Edits kept from before a remount (in-app Back); they seed the draft and reopen Customize on them, unless they
+  // equal the feed's own options, which then stand as saved.
+  const [kept] = useState(() => {
+    const stored = feed && loadCustomizeDraft(feed.feed_token);
+    return stored && JSON.stringify(optionsFromDraft(stored)) !== EMPTY_KEY ? stored : undefined;
+  });
+  const customize = useCustomize({ url, token, onAuthFailure, seed: feed?.preview, initialDraft: kept });
   const { draft, setDraft, setPick, suggestion, candidates, issues, preview, saveOptions } = customize;
   // The options the shown feed URL was created with; the landing feed is the empty draft.
-  const [savedKey, setSavedKey] = useState(customize.key);
-  const [savedDraft, setSavedDraft] = useState(draft);
+  const [savedKey, setSavedKey] = useState(EMPTY_KEY);
+  const [savedDraft, setSavedDraft] = useState(emptyDraft);
   const [isUpdated, setIsUpdated] = useState(false);
   // Customize is open for the feed it was opened on, so a new feed token (Update, first save) closes it in the
   // same render that swaps the feed, inside one view transition.
   const feedKey = feed?.feed_token ?? NO_FEED;
-  const [openFor, setOpenFor] = useState<string | undefined>(feed ? undefined : NO_FEED);
+  const [openFor, setOpenFor] = useState<string | undefined>(feed ? kept && feed.feed_token : NO_FEED);
   const isCustomizing = openFor === feedKey;
   const [isLocaleOpen, setIsLocaleOpen] = useState(false);
   const isDirty = customize.key !== savedKey;
@@ -259,7 +270,8 @@ export function CustomizeWorkspace({
   // A Show waiting for its control to mount (Choose items renders its fields once suggestions settle).
   const [pendingShow, setPendingShow] = useState<CustomizeControl>();
   const pulseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const wasCustomizing = useRef(isCustomizing);
+  // A restored Customize counts as newly opened, so focus lands on its first field.
+  const wasCustomizing = useRef(isCustomizing && !kept);
   const languages = useMemo(() => languageOptions(navigator.language), []);
   const timeZones = useMemo(() => timeZoneOptions(new Intl.DateTimeFormat().resolvedOptions().timeZone), []);
   // The option stands from the start; suggestions report the hidden count, which goes stale once they are kept.
@@ -324,18 +336,13 @@ export function CustomizeWorkspace({
     return () => cancelAnimationFrame(focusHandle);
   }, [isCustomizing]);
 
+  useActionBarHeight(isCustomizing);
+
   // Refresh, close and leaving the page would drop edits the feed URL does not carry yet; the browser asks first.
   const hasUnsavedEdits = isCustomizing && feed !== undefined && isDirty;
-  // The same edits also survive in-app Back and a reload: kept per feed while dirty, restored on mount (opening
-  // Customize onto them), dropped once saved or discarded.
+  // The same edits also survive in-app Back and a reload: kept per feed while dirty, dropped once saved or
+  // discarded.
   const feedToken = feed?.feed_token;
-  useEffect(() => {
-    if (!feedToken) return;
-    const kept = loadCustomizeDraft(feedToken);
-    if (!kept) return;
-    setDraft(kept);
-    setOpenFor(feedKey);
-  }, [feedToken]);
   useEffect(() => {
     if (!feedToken) return;
     if (hasUnsavedEdits) saveCustomizeDraft(feedToken, draft);
