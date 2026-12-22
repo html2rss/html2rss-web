@@ -13,7 +13,7 @@ export const COPY = {
   customizePreviewWaitsForFix: 'Fix the highlighted field to update the preview.',
   feedReady: 'Feed ready',
   feedLooksPoor:
-    'This feed may be mostly menu or footer links. A more specific page of the site, like its blog or news section, usually works better.',
+    'This page gave only a few items or items without dates. A more specific page of the site, like its blog or news section, usually works better.',
   feedEyebrow: 'Feed',
   urlLabel: 'URL',
   urlPlaceholder: 'example.com/articles',
