@@ -424,6 +424,14 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByText(COPY.unsavedChanges)).toBeVisible();
       await expect(page.getByRole('button', { name: COPY.updateAnyway })).toBeEnabled();
       await expectFrameInvariants(page);
+      // Stacked, the action bar repeats the preview state beside the controls; beside the preview it stays hidden.
+      const feedback = page.locator('.workbench__actions .customize-feedback');
+      if (isWide) {
+        await expect(feedback).toBeHidden();
+      } else {
+        await expect(feedback).toContainText(COPY.previewItemCount(PREVIEW_ITEMS.length, 140));
+        await expect(feedback).toHaveAttribute('aria-hidden', 'true');
+      }
 
       if (isWide) {
         await expectWorkbenchColumns(page);
@@ -439,6 +447,56 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole('button', { name: COPY.discardChanges }).click();
       await expect(page.getByLabel(COPY.customizeHideTitleLabel)).toHaveCount(0);
       await expect(customizeToggle(page)).toBeFocused();
+    });
+
+    test('stacked, the action bar sticks to the viewport bottom and keeps focused fields clear of it', async ({
+      page,
+    }) => {
+      test.skip(isWide, 'side by side, the action bar rests at the pane bottom instead');
+      await mockApi(page);
+      await mockCustomize(page);
+      await createFeed(page);
+      await customizeToggle(page).click();
+      // Lengthen the pane past the viewport: the locale pickers and Choose items open.
+      await page.getByRole('button', { name: COPY.customizeChangeLocale, exact: true }).click();
+      await page.getByText(COPY.customizePickTitle).click();
+      await page.getByLabel(COPY.customizePickSwitch).check();
+      await expect(page.locator('#customize-pages')).toBeVisible();
+      const hide = page.getByLabel(COPY.customizeHideTitleLabel);
+      await hide.fill('Sponsored');
+      await hide.press('Enter');
+      await page.evaluate(() => scrollTo(0, 0));
+      const pane = await boxOf(page, '.customize-pane');
+      expect(pane.bottom).toBeGreaterThan(viewport.height);
+
+      const update = page.getByRole('button', { name: COPY.updateFeedUrl });
+      const before = await boxOf(page, 'button[type="submit"][form="customize-form"]');
+      expect(before.bottom).toBeLessThanOrEqual(viewport.height);
+      // The bar itself rests on the viewport bottom (the status line below the buttons sits inside it).
+      const bar = await boxOf(page, '.workbench__actions');
+      expect(Math.abs(bar.bottom - viewport.height)).toBeLessThanOrEqual(2);
+      await page.evaluate(() => scrollBy(0, 120));
+      const after = await boxOf(page, 'button[type="submit"][form="customize-form"]');
+      expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(1);
+      await expect(update).toBeVisible();
+
+      const expectFocusedClearOfBar = async () => {
+        for (const field of ['#customize-time-zone', '#customize-pages']) {
+          await page.locator(field).focus();
+          const focused = await boxOf(page, field);
+          const stuck = await boxOf(page, '.workbench__actions');
+          expect(focused.bottom, field).toBeLessThanOrEqual(stuck.top + 1);
+        }
+      };
+      await expectFocusedClearOfBar();
+
+      // A save error grows the bar; the scroll padding follows its measured height.
+      await page.route(/\/api\/v1\/feeds$/, (route) =>
+        route.fulfill(json({ success: false, error: { kind: 'server', message: 'Could not save' } }, 500))
+      );
+      await update.click();
+      await expect(page.getByText(COPY.customizeSaveFailed)).toBeVisible();
+      await expectFocusedClearOfBar();
     });
 
     test('Customize groups its controls: filter, choose items, reading the page', async ({ page }) => {

@@ -42,6 +42,10 @@ interface UseCustomizeOptions {
   Only a preview with its quality checks counts: the items alone leave the first preview to the live request.
   */
   readonly seed?: CreatedPreview;
+  /**
+  The draft to start from (kept unsaved edits); the seed stands for the empty draft only, so it is not used then.
+  */
+  readonly initialDraft?: CustomizeDraft;
 }
 
 // The options of the feed a plain create makes; the empty draft maps to them.
@@ -67,7 +71,7 @@ function seedSelectors(draft: CustomizeDraft, candidates: CustomizeCandidates | 
 const isRateLimited = (state: { status: string; failure?: CustomizeFailure }) =>
   state.status === 'failed' && state.failure?.kind === 'rate_limited';
 
-export function useCustomize({ url, token, onAuthFailure, seed }: UseCustomizeOptions) {
+export function useCustomize({ url, token, onAuthFailure, seed, initialDraft }: UseCustomizeOptions) {
   type PreviewState =
     | { readonly status: 'loading' }
     | { readonly status: 'invalid' }
@@ -78,7 +82,7 @@ export function useCustomize({ url, token, onAuthFailure, seed }: UseCustomizeOp
     | { readonly status: 'loading' }
     | { readonly status: 'ready'; readonly candidates: CustomizeCandidates }
     | { readonly status: 'failed'; readonly failure: CustomizeFailure };
-  const [draft, setDraft] = useState<CustomizeDraft>(emptyDraft);
+  const [draft, setDraft] = useState<CustomizeDraft>(() => initialDraft ?? emptyDraft());
   const [suggestion, setSuggestion] = useState<SuggestionState>({ status: 'idle' });
   // Suggest reads the whole page (up to a minute, and rate limited), so it waits until "Pick items yourself" opens.
   const [suggestAttempt, setSuggestAttempt] = useState(0);
@@ -87,7 +91,9 @@ export function useCustomize({ url, token, onAuthFailure, seed }: UseCustomizeOp
   // Core's rejection of the channel language or time zone, shown on that control until the draft changes.
   const [channelIssues, setChannelIssues] = useState<ReturnType<typeof groupChannelIssues>>({});
   // The empty draft's preview from creating the feed, when it came with the quality checks.
-  const [seeded] = useState(() => (seed?.quality_report === undefined ? undefined : parsePreview(seed)));
+  const [seeded] = useState(() =>
+    initialDraft || seed?.quality_report === undefined ? undefined : parsePreview(seed)
+  );
   const [preview, setPreview] = useState<PreviewState>(() =>
     seeded ? { status: 'ready', preview: seeded } : { status: 'loading' }
   );
