@@ -316,7 +316,7 @@ export type CreateFeedResponses = {
                  */
                 item_count: number;
                 /**
-                 * Whether core's quality report breaches its strict-quality thresholds.
+                 * Whether core rates the feed poor; absent when core does not rate it.
                  */
                 looks_poor?: boolean;
                 quality_report?: {
