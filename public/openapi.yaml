@@ -410,6 +410,10 @@ paths:
                           item_count:
                             description: Full number of extracted items.
                             type: integer
+                          looks_poor:
+                            description: Whether core rates the feed poor; absent
+                              when core does not rate it.
+                            type: boolean
                           quality_report:
                             anyOf:
                             - properties:

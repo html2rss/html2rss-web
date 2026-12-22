@@ -110,6 +110,31 @@ describe('FeedWorkspace', () => {
       expect(await screen.findByText('Item 9')).toBeInTheDocument();
       expect(calls.json).toBe(1);
     });
+
+    it('says so above the items when core rates the feed poor', () => {
+      serveJsonFeed();
+      render(
+        <FeedWorkspace
+          feed={{ ...FEED, preview: { ...preview(), looks_poor: true } }}
+          onCreateAnother={onCreateAnother}
+        />
+      );
+
+      expect(screen.getByText(COPY.feedLooksPoor).closest('[role="status"]')).toBeInTheDocument();
+      expect(screen.getByText('Created one')).toBeInTheDocument();
+    });
+
+    it.each([false, undefined])('shows no notice when looks_poor is %s', (looksPoor) => {
+      serveJsonFeed();
+      render(
+        <FeedWorkspace
+          feed={{ ...FEED, preview: { ...preview(), looks_poor: looksPoor } }}
+          onCreateAnother={onCreateAnother}
+        />
+      );
+
+      expect(screen.queryByText(COPY.feedLooksPoor)).not.toBeInTheDocument();
+    });
   });
 
   it('keeps Copy and the subscribe link available while the preview loads', () => {

@@ -12,6 +12,8 @@ export const COPY = {
   previewChecking: 'Checking preview',
   customizePreviewWaitsForFix: 'Fix the highlighted field to update the preview.',
   feedReady: 'Feed ready',
+  feedLooksPoor:
+    'This page gave only a few items or items without dates. A more specific page of the site, like its blog or news section, usually works better.',
   feedEyebrow: 'Feed',
   urlLabel: 'URL',
   urlPlaceholder: 'example.com/articles',

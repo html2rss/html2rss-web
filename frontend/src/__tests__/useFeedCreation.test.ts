@@ -53,6 +53,23 @@ describe('useFeedCreation', () => {
     expect(result.current.isCreating).toBe(false);
   });
 
+  it('keeps the created preview of a plain create, and drops it for a save with options', async () => {
+    const preview = { item_count: 1, sample_items: [], looks_poor: true };
+    const answer = () => Response.json({ success: true, data: { feed: mockFeed, preview } }, { status: 201 });
+    fetchMock.mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer());
+
+    const { result } = renderHook(() => useFeedCreation());
+    let plain: unknown;
+    let saved: unknown;
+    await act(async () => {
+      plain = await result.current.createFeed('https://example.com/articles', 'token-123');
+      saved = await result.current.createFeed('https://example.com/articles', 'token-123', {});
+    });
+
+    expect(plain).toMatchObject({ preview: { looks_poor: true } });
+    expect(saved).not.toHaveProperty('preview');
+  });
+
   it('commits the new feed inside a view transition when the browser has one', async () => {
     fetchMock.mockResolvedValueOnce(createResponse());
     const start = vi.fn((update: () => Promise<void>) => {

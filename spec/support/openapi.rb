@@ -234,15 +234,20 @@ if ENV['OPENAPI']
       'failure' => nullable.call(failure),
       'dom_outline' => dom_outline
     }.freeze
-    # What create already extracted: the feed's own items, plus the fields above while Customize is on and this
-    # request ran the scrape. Absent fields mean the page needs its own preview request.
+    # What create already extracted: the feed's own items and, when this request ran the scrape, whether core's
+    # quality report rates it poor; plus the fields above while Customize is on. Absent fields mean the page needs
+    # its own preview request.
     created_item = object.call({ 'title' => string, 'url' => nullable.call(string),
                                  'published_at' => nullable.call({ 'type' => 'string', 'format' => 'date-time' }),
                                  'excerpt' => nullable.call(string) })
     created_preview = object.call(
-      preview_properties.merge('sample_items' => list.call(created_item).merge(
-        'maxItems' => 100, 'description' => 'The feed\'s first 100 items; item_count is the full count.'
-      )),
+      preview_properties.merge(
+        'sample_items' => list.call(created_item).merge(
+          'maxItems' => 100, 'description' => 'The feed\'s first 100 items; item_count is the full count.'
+        ),
+        'looks_poor' => { 'type' => 'boolean',
+                          'description' => 'Whether core rates the feed poor; absent when core does not rate it.' }
+      ),
       required: %w[item_count sample_items]
     ).merge('description' => 'The extraction create ran, so the result page makes no request of its own.')
     candidate_buckets = %w[items title link published].to_h { |bucket| [bucket, list.call(selector_entry)] }

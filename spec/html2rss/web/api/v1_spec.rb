@@ -925,9 +925,13 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
         instance_double(Html2rss::FeedResult, empty?: false, channel_title: 'Example', status: nil,
                                               to_json_feed: { version: 'v', title: 'Example', items: })
       end
+      let(:quality_metrics) do
+        { item_count: 1, unique_url_count: 1, junk_title_count: 0, short_title_count: 0, low_word_count: 1 }
+      end
+      let(:rating_reasons) { [] }
       let(:quality) do
-        Html2rss::Curation::Test::QualityReport.new(warnings: [:low_word_count], metrics: { item_count: 1 },
-                                                    native_feed: nil, defer_reason: nil)
+        Html2rss::Curation::Test::QualityReport.new(warnings: [:low_word_count], metrics: quality_metrics,
+                                                    native_feed: nil, defer_reason: nil, rating_reasons:)
       end
       let(:run) do
         Html2rss::Curation::Test::Result.new(
@@ -963,18 +967,50 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
           'item_count' => 1,
           'sample_items' => [{ 'title' => 'First post', 'url' => 'https://example.com/1',
                                'published_at' => '2024-01-05T10:00:00+00:00', 'excerpt' => 'Teaser' }],
-          'quality_report' => include('warnings' => ['low_word_count']), 'failure_kind' => nil, 'dom_outline' => []
+          'quality_report' => include('warnings' => ['low_word_count']), 'failure_kind' => nil, 'dom_outline' => [],
+          'looks_poor' => false
         )
       end
 
-      it 'sends the items alone while Customize is off, from the scrape feed serving would run', :aggregate_failures,
+      it 'sends the items and core\'s poor rating alone while Customize is off', :aggregate_failures,
          openapi: false do
         ClimateControl.modify(CUSTOMIZE_ENABLED: 'false') { post_feed_request(url: feed_url) }
 
-        expect(JSON.parse(last_response.body).dig('data', 'preview').keys).to contain_exactly('item_count',
-                                                                                              'sample_items')
-        expect(Html2rss).not_to have_received(:test)
-        expect(Html2rss).to have_received(:feed_result).once
+        expect(JSON.parse(last_response.body).dig('data', 'preview').keys).to contain_exactly(
+          'item_count', 'sample_items', 'looks_poor'
+        )
+        expect(Html2rss).to have_received(:test).once
+        expect(Html2rss).not_to have_received(:feed_result)
+      end
+
+      it 'sends looks_poor true when core rates the feed poor', openapi: false do
+        rating_reasons << :sparse
+
+        post_feed_request(url: feed_url)
+
+        expect(JSON.parse(last_response.body).dig('data', 'preview', 'looks_poor')).to be(true)
+      end
+
+      it 'sends no looks_poor when the feed cache answered the create', :aggregate_failures, openapi: false do
+        rating_reasons << :sparse
+        post_feed_request(url: feed_url)
+        post_feed_request(url: feed_url)
+
+        expect(Html2rss).to have_received(:test).once
+        expect(JSON.parse(last_response.body).dig('data', 'preview')).not_to have_key('looks_poor')
+      end
+
+      it 'sends no looks_poor for a selector config, which core does not rate', :aggregate_failures,
+         openapi: false do
+        unrated = run.with(quality_report: quality.with(rating_reasons: nil))
+        allow(Html2rss).to receive(:test).and_return(unrated)
+
+        ClimateControl.modify(CUSTOMIZE_ENABLED: 'true') do
+          post_feed_request(url: feed_url, selectors: { items: { selector: 'article' } })
+        end
+
+        expect(last_response.status).to eq(201)
+        expect(JSON.parse(last_response.body).dig('data', 'preview')).not_to have_key('looks_poor')
       end
     end
 

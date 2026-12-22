@@ -54,18 +54,16 @@ module Html2rss
               ensure_extractable!(result)
               name = resolve_feed_name(params.name, result, params.url)
               [FeedMetadata.build(account:, name:, url: params.url, feed_token:),
-               Customize::Preview.created(result.payload.feed, run)]
+               Customize::Preview.created(result.payload.feed, run, detailed: Flags.customize_enabled?)]
             end
 
-            # With Customize on, core's +test+ runs the one extraction (its quality report feeds the preview);
+            # Core's +test+ runs the one extraction (its quality report feeds the preview, with or without Customize);
             # the scrape it carries is what {Feeds::Service} caches and serves, so creating costs no second run.
             #
             # @param source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
             # @return [Array(Html2rss::Web::Feeds::Contracts::RenderResult, Html2rss::Curation::Test::Result, nil)]
-            #   the result, and the run, which is nil without Customize or when the feed cache answered
+            #   the result, and the run, which is nil when the feed cache answered
             def scrape(source)
-              return [Feeds::Service.call(source), nil] unless Flags.customize_enabled?
-
               run = nil
               result = Feeds::Service.call(source) do |config|
                 run = Customize::Preview.extract(config)
