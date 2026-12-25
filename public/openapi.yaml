@@ -55,7 +55,7 @@ paths:
                             type: object
                           customize:
                             description: Customize capability, present only for an
-                              authenticated caller.
+                              authenticated caller or with a demo_token.
                             properties:
                               enabled:
                                 type: boolean
@@ -66,6 +66,10 @@ paths:
                             properties:
                               access_token_required:
                                 type: boolean
+                              demo_token:
+                                description: The public placeholder token, present
+                                  only while a development instance accepts it.
+                                type: string
                               enabled:
                                 type: boolean
                             required:

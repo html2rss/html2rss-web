@@ -21,4 +21,3 @@ docker compose \
   up -d
 
 echo "quickstart up: http://localhost:4000/"
-echo 'quickstart token: CHANGE_ME_ADMIN_TOKEN'
