@@ -6,7 +6,6 @@ require 'cgi'
 require 'climate_control'
 require 'json'
 require 'securerandom'
-require_relative '../../../app'
 
 RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpec/MultipleMemoizedHelpers
   include Rack::Test::Methods
@@ -15,7 +14,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
 
   let(:feed_url) { 'https://example.com/articles' }
   let(:feed_token) do
-    Html2rss::Web::Auth.generate_feed_token(account[:username], feed_url, strategy: 'faraday')
+    Html2rss::Web::FeedToken.generate(account[:username], feed_url, strategy: 'default')
   end
   let(:encoded_feed_token) { CGI.escape(feed_token) }
 
@@ -41,15 +40,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
   let(:json_body) { JSON.parse(last_response.body) }
   let(:json_feed_error) { JSON.parse(last_response.body).slice('version', 'title') }
   let(:feed_result) do
-    Html2rss::Web::Feeds::Contracts::RenderResult.new(
-      status: :ok,
-      payload: nil,
-      message: nil,
-      ttl_seconds: 600,
-      cache_key: 'feed_result:test',
-      error_message: nil,
-      error_kind: nil
-    )
+    ok_render_result(feed: link_header_feed_double)
   end
 
   after do
@@ -60,11 +51,9 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
     allow(Html2rss::Web::LocalConfig).to receive_messages(global: config_snapshot.global, snapshot: config_snapshot)
     stub_const('Html2rss::FeedChannel', Class.new { attr_reader :ttl })
     stub_const('Html2rss::Feed', Class.new { attr_reader :channel })
-    allow(Html2rss::Web::AutoSource).to receive(:enabled?).and_return(true)
+    allow(Html2rss::Web::Flags).to receive(:auto_source_enabled?).and_return(true)
     allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(feed_result)
-    allow(Html2rss::Web::Feeds::RssRenderer).to receive(:call).and_return('<rss version="2.0"></rss>')
-    allow(Html2rss::Web::Feeds::JsonRenderer).to receive(:call)
-      .and_return('{"version":"https://jsonfeed.org/version/1.1","items":[]}')
+    stub_feed_renderer
   end
 
   describe 'GET /create, /token, /result/:token' do # rubocop:disable RSpec/MultipleMemoizedHelpers
@@ -72,6 +61,31 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
       get '/create'
 
       expect(last_response.status).to eq(404)
+    end
+
+    it 'answers a path with invalid bytes and still logs the request', :aggregate_failures do
+      io = StringIO.new
+      Html2rss::Web::AppLogger.log_to(io)
+      get '/', {}, { 'PATH_INFO' => "/\xFF\xFE/x".b }
+
+      expect(last_response.status).to be < 500
+      expect(io.string).to include('"level":"WARN"').or include('"level":"INFO"')
+    ensure
+      Html2rss::Web::AppLogger.reset_logger!
+    end
+
+    it 'logs no part of a feed token for alternative path spellings', :aggregate_failures do
+      io = StringIO.new
+      Html2rss::Web::AppLogger.log_to(io)
+
+      ['//api/v1/feeds/tokQ7zXk93', '/API/v1/feeds/tokQ7zXk93', '/api//v1/feeds/tokQ7zXk93'].each do |path|
+        get '/', {}, { 'PATH_INFO' => path }
+      end
+
+      expect(io.string).to include('feed.render')
+      expect(io.string).not_to include('tokQ7zXk93')
+    ensure
+      Html2rss::Web::AppLogger.reset_logger!
     end
 
     it 'returns not found for token route', :aggregate_failures do
@@ -105,7 +119,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
       get '/api/v1/feeds/invalid-token', {}, { 'HTTP_ACCEPT' => 'application/xml' }
 
       expect(last_response.status).to eq(401)
-      expect(last_response.content_type).to include('application/xml')
+      expect(last_response.content_type).to include('text/plain')
       expect(last_response.body).to include('Invalid token')
     end
 
@@ -143,7 +157,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
       get "/api/v1/feeds/#{feed_token}", {}, { 'HTTP_ACCEPT' => 'application/feed+json' }
       expect([last_response.status, last_response.headers['Content-Type']]).to eq([200, 'application/feed+json'])
       expect(last_response.headers['Cache-Control']).to include('max-age=600')
-      expect(last_response.headers['Vary']).to include('Accept')
+      expect(last_response.headers['Vary']).to include('Accept', 'Host')
     end
 
     it 'validates feed tokens after production-style env scrubbing', :aggregate_failures do
@@ -151,7 +165,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
         'RACK_ENV' => 'production',
         'HTML2RSS_SECRET_KEY' => 'scrubbed-secret-key-for-request-specs'
       ) do
-        generated_token = Html2rss::Web::Auth.generate_feed_token(account[:username], feed_url, strategy: 'faraday')
+        generated_token = Html2rss::Web::FeedToken.generate(account[:username], feed_url, strategy: 'default')
         get "/api/v1/feeds/#{generated_token}", {}, { 'HTTP_ACCEPT' => 'application/xml' }
 
         expect(ENV.fetch('HTML2RSS_SECRET_KEY', nil)).to be_nil
@@ -212,21 +226,21 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
     it 'returns JSON Feed-shaped errors for invalid json feed tokens' do
       get '/api/v1/feeds/invalid-token.json'
 
-      expect([last_response.status, last_response.headers['Content-Type'], json_feed_error]).to eq(
-        [401, 'application/feed+json', { 'version' => 'https://jsonfeed.org/version/1.1', 'title' => 'Error' }]
+      expect([last_response.status, last_response.headers['Content-Type'], last_response.body]).to eq(
+        [401, 'text/plain; charset=utf-8', 'Failed to generate feed: Invalid token']
       )
     end
 
     it 'returns 422 when extraction yields an empty feed warning', :aggregate_failures do
       unique_empty_url = "#{feed_url}/empty-warning"
-      empty_token = Html2rss::Web::Auth.generate_feed_token(account[:username], unique_empty_url, strategy: 'faraday')
+      empty_token = Html2rss::Web::FeedToken.generate(account[:username], unique_empty_url, strategy: 'default')
       stub_empty_feed_warning_result
 
       get "/api/v1/feeds/#{empty_token}.json"
 
       expect(last_response.status).to eq(422)
-      expect(last_response.headers['Content-Type']).to eq('application/feed+json')
-      expect(JSON.parse(last_response.body).fetch('title')).to eq('Content Extraction Issue')
+      expect(last_response.headers['Content-Type']).to eq('text/plain; charset=utf-8')
+      expect(last_response.body).to eq(Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message)
     end
 
     # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
@@ -235,13 +249,16 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
         Html2rss::Web::FeedToken,
         url: feed_url,
         username: account[:username],
-        strategy: 'faraday'
+        strategy: 'default',
+        selectors: nil,
+        options: nil,
+        customize_version: nil
       )
 
-      allow(Html2rss::Web::FeedToken).to receive(:decode).with(raw_token).and_return(escaped_token_payload)
-      allow(Html2rss::Web::FeedToken).to receive(:decode).with(encoded_token).and_return(nil)
-      allow(Html2rss::Web::FeedToken)
-        .to receive(:validate_and_decode).with(raw_token, feed_url, anything)
+      allow(Html2rss::Web::FeedToken::Codec).to receive(:decode).with(raw_token).and_return(escaped_token_payload)
+      allow(Html2rss::Web::FeedToken::Codec).to receive(:decode).with(encoded_token).and_return(nil)
+      allow(Html2rss::Web::FeedToken::Signer)
+        .to receive(:validate_decoded).with(escaped_token_payload, feed_url, anything)
         .and_return(escaped_token_payload)
     end
 
@@ -251,16 +268,17 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(
         Html2rss::Web::Feeds::Contracts::RenderResult.new(
           status: :empty,
-          payload: nil,
-          message: nil,
+          payload: Html2rss::Web::Feeds::Contracts::RenderPayload.new(
+            feed: nil,
+            site_title: feed_url,
+            url: feed_url
+          ),
           ttl_seconds: 600,
           cache_key: 'feed_result:empty',
-          error_message: nil,
-          error_kind: nil
+          decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY,
+          empty_reason: 'feed_empty'
         )
       )
-      allow(Html2rss::Web::Feeds::JsonRenderer).to receive(:call)
-        .and_return('{"version":"https://jsonfeed.org/version/1.1","title":"Content Extraction Issue","items":[]}')
     end
     # rubocop:enable Metrics/AbcSize, Metrics/MethodLength
   end
@@ -272,21 +290,20 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
       }
     end
 
-    let(:created_feed) do
-      {
+    let(:created_metadata) do
+      Html2rss::Web::Api::V1::FeedMetadata::Metadata.new(
         id: 'feed-123',
         name: 'Example Feed',
         url: feed_url,
-        strategy: 'faraday',
+        username: account[:username],
         feed_token: feed_token,
         public_url: "/api/v1/feeds/#{feed_token}",
-        json_public_url: "/api/v1/feeds/#{feed_token}.json",
-        username: account[:username]
-      }
+        json_public_url: "/api/v1/feeds/#{feed_token}.json"
+      )
     end
 
     before do
-      allow(Html2rss::Web::AutoSource).to receive(:create_stable_feed).and_return(created_feed)
+      allow(Html2rss::Web::Api::V1::FeedMetadata).to receive(:build).and_return(created_metadata)
     end
 
     context 'without authentication' do # rubocop:disable RSpec/MultipleMemoizedHelpers
@@ -308,10 +325,6 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
     end
 
     context 'with authenticated account' do # rubocop:disable RSpec/MultipleMemoizedHelpers
-      before do
-        allow(Html2rss::Web::Api::V1::FeedMetadata).to receive(:site_title_for).and_return('Example Feed')
-      end
-
       it 'returns bad request when JSON payload is invalid' do
         post '/api/v1/feeds', '{ invalid', auth_headers
 
@@ -361,7 +374,7 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
       end
 
       it 'returns error when feed creation fails' do
-        allow(Html2rss::Web::AutoSource).to receive(:create_stable_feed).and_return(nil)
+        allow(Html2rss::Web::FeedToken).to receive(:generate).and_return(nil)
 
         post '/api/v1/feeds', request_payload.to_json, auth_headers
 
@@ -377,15 +390,63 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
         )
       end
 
-      it 'returns corrective extraction-empty failure when auto fallback exhausts' do
-        no_feed_items_extracted = stub_const('Html2rss::NoFeedItemsExtracted', Class.new(Html2rss::Error))
-        allow(Html2rss::Web::AutoSource).to receive(:create_stable_feed)
-          .and_raise(no_feed_items_extracted, 'No feed items extracted after auto fallback')
+      it 'returns corrective extraction-empty failure when extraction is empty', :aggregate_failures do
+        stub_create_service_result(
+          status: :empty,
+          decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY,
+          cache_key: 'feed_result:create-empty',
+          empty_reason: 'content_extraction_empty'
+        )
 
         post '/api/v1/feeds', request_payload.to_json, auth_headers
 
         expect(last_response.status).to eq(422)
         expect(json_body).to include('error' => include(extraction_empty_error_fields))
+      end
+
+      it 'preserves blocked-surface Decision on create fail-closed', :aggregate_failures do
+        stub_create_service_result(
+          status: :empty,
+          decision: Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE,
+          cache_key: 'feed_result:create-blocked',
+          empty_reason: 'content_extraction_empty'
+        )
+
+        post '/api/v1/feeds', request_payload.to_json, auth_headers
+
+        expect_blocked_surface_create_error
+      end
+
+      it 'does not leak internal error_message on create hard failure', :aggregate_failures do
+        stub_create_service_result(
+          status: :error,
+          decision: Html2rss::Web::ErrorClassifier::Decisions::INTERNAL_SERVER_ERROR,
+          cache_key: 'feed_result:create-error',
+          error_message: 'upstream secret details'
+        )
+
+        post '/api/v1/feeds', request_payload.to_json, auth_headers
+
+        expect(last_response.status).to eq(500)
+        expect(json_body.dig('error', 'message')).to eq('Internal Server Error')
+        expect(last_response.body).not_to include('upstream secret details')
+      end
+
+      %w[http://[::ffff:127.0.0.1]/ http://[::ffff:10.0.0.1]/].each do |mapped_url|
+        it "rejects IPv4-mapped IPv6 target #{mapped_url} as a private network", :aggregate_failures do
+          allow(Html2rss::Web::Feeds::Service).to receive(:call).and_call_original
+          admin_headers = json_headers.merge('HTTP_AUTHORIZATION' => 'Bearer admin-token-xyz789')
+
+          post '/api/v1/feeds', { url: mapped_url }.to_json, admin_headers
+
+          expect(last_response.status).to eq(403)
+          expect(json_body).to include(
+            'error' => include(
+              'code' => Html2rss::Web::ErrorClassifier::Decisions::PRIVATE_NETWORK_DENIED.code,
+              'message' => Html2rss::Web::ErrorClassifier::Decisions::PRIVATE_NETWORK_DENIED.message
+            )
+          )
+        end
       end
 
       it 'returns created feed metadata' do
@@ -409,12 +470,31 @@ RSpec.describe Html2rss::Web::App, :aggregate_failures do # rubocop:disable RSpe
   # @return [Hash{String=>Object}]
   def extraction_empty_error_fields
     {
-      'code' => Html2rss::Web::ErrorResponder::EXTRACTION_EMPTY_CODE,
-      'message' => Html2rss::Web::ErrorResponder::EXTRACTION_EMPTY_MESSAGE,
+      'code' => Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.code,
+      'message' => Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message,
       'kind' => 'input',
       'retryable' => false,
       'next_action' => 'correct_input',
       'retry_action' => 'none'
     }
+  end
+
+  # @param attrs [Hash{Symbol=>Object}]
+  # @return [void]
+  def stub_create_service_result(**attrs)
+    allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(
+      Html2rss::Web::Feeds::Contracts::RenderResult.new(ttl_seconds: 600, **attrs)
+    )
+  end
+
+  # @return [void]
+  def expect_blocked_surface_create_error
+    expect(last_response.status).to eq(422)
+    expect(json_body).to include(
+      'error' => include(
+        'code' => Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE.code,
+        'message' => Html2rss::Web::ErrorClassifier::Decisions::BLOCKED_SURFACE.message
+      )
+    )
   end
 end

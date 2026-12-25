@@ -2,11 +2,10 @@
 
 require 'rubygems'
 require 'bundler/setup'
-require 'rack-timeout'
 require_relative 'app/web/boot/development_reloader'
 require_relative 'app'
 
-use Sentry::Rack::CaptureExceptions if Html2rss::Web::Boot::Setup.sentry_enabled?
+use Sentry::Rack::CaptureExceptions if Html2rss::Web::RuntimeEnv.sentry_enabled?
 
 dev = ENV.fetch('RACK_ENV', nil) == 'development'
 
@@ -16,8 +15,6 @@ if dev
     app_provider: -> { Html2rss::Web::App.app }
   )
 else
-  use Rack::Timeout
-
   Html2rss::Web::Boot.eager_load!
 
   run(Html2rss::Web::App.freeze.app)

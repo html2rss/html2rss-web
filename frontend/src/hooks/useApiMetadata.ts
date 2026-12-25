@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ApiMetadataRecord } from '../api/contracts';
+import { COPY } from '../journey/copy';
 
 interface ApiMetadataState {
   metadata?: ApiMetadataRecord;
@@ -12,48 +13,67 @@ interface ApiMetadataPayload {
   data?: unknown;
 }
 
-export function useApiMetadata() {
+interface UseApiMetadataOptions {
+  /**
+  Access token; capabilities such as Customize are published only to an authenticated caller.
+  */
+  token?: string;
+  /**
+  False while the token is still loading, so a token holder never fetches as a guest first.
+  */
+  enabled?: boolean;
+}
+
+export function useApiMetadata({ token, enabled = true }: UseApiMetadataOptions = {}) {
   const [state, setState] = useState<ApiMetadataState>({
     isLoading: true,
   });
+  const authToken = token?.trim() ?? '';
 
   useEffect(() => {
-    let cancelled = false;
+    if (!enabled) return;
+    let isCancelled = false;
 
     const load = async () => {
-      setState((previous) => ({ ...previous, isLoading: true, error: undefined }));
+      // A refetch after a token change keeps the current metadata, so the app never drops back to loading.
+      setState((previous) => ({ ...previous, isLoading: previous.metadata === undefined, error: undefined }));
 
       try {
-        const response = await fetch('/api/v1', {
-          headers: { Accept: 'application/json' },
-        });
+        const headers: Record<string, string> = { Accept: 'application/json' };
+        if (authToken) headers.Authorization = `Bearer ${authToken}`;
+        const response = await fetch('/api/v1', { headers });
         const payload = await parseMetadataPayload(response);
         const metadata = payload.data as ApiMetadataRecord | undefined;
 
         if (!response.ok || !payload.success || !metadata?.instance) {
-          throw new Error('Invalid response format from API metadata');
+          throw new Error(COPY.instanceUnavailable);
         }
-        if (cancelled) return;
+        if (isCancelled) return;
 
         setState({
           metadata,
           isLoading: false,
         });
       } catch (error) {
-        if (cancelled) return;
+        if (isCancelled) return;
 
-        setState({
-          isLoading: false,
-          error: error instanceof Error ? error.message : 'Failed to load API metadata',
-        });
+        // A failed refetch keeps the metadata already shown; only a failed first load is an error.
+        setState((previous) =>
+          previous.metadata
+            ? { ...previous, isLoading: false }
+            : {
+                isLoading: false,
+                error: error instanceof Error ? error.message : COPY.instanceUnavailable,
+              }
+        );
       }
     };
 
     load();
     return () => {
-      cancelled = true;
+      isCancelled = true;
     };
-  }, []);
+  }, [enabled, authToken]);
 
   return state;
 }

@@ -28,9 +28,7 @@ export function clearFeedDraftState(): void {
 
 function normalizeFeedDraftState(state: FeedDraftState): FeedDraftState | undefined {
   const url = state.url.trim();
-  if (!url) return undefined;
-
-  return { url };
+  return url ? { url } : undefined;
 }
 
 function isFeedDraftState(value: unknown): value is FeedDraftState {
@@ -42,6 +40,7 @@ function isFeedDraftState(value: unknown): value is FeedDraftState {
 
 function parseJson<T>(
   value: string | null | undefined,
+  // eslint-disable-next-line unicorn/consistent-boolean-name
   guard: (candidate: unknown) => candidate is T
 ): T | undefined {
   if (!value) return undefined;

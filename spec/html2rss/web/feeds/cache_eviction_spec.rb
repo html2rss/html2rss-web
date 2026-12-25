@@ -1,9 +1,8 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
-require_relative '../../../../app'
 
-# rubocop:disable RSpec/ExampleLength
+# rubocop:disable-next RSpec/ExampleLength
 RSpec.describe 'Cache Eviction' do
   let(:cache) { Html2rss::Web::Feeds::Cache }
 
@@ -15,9 +14,12 @@ RSpec.describe 'Cache Eviction' do
     Html2rss::Web::Feeds::Contracts::RenderResult.new(
       status: :ok,
       payload: Html2rss::Web::Feeds::Contracts::RenderPayload.new(
-        feed: Object.new, site_title: title, url: 'https://example.com', strategy: 'faraday'
+        feed: Object.new, site_title: title, url: 'https://example.com'
       ),
-      message: nil, ttl_seconds: 60, cache_key: "feed_result:#{title}", error_message: nil, error_kind: nil
+      ttl_seconds: 60,
+      cache_key: "feed_result:#{title}",
+      error_message: nil,
+      empty_reason: nil
     )
   end
 
@@ -84,4 +86,3 @@ RSpec.describe 'Cache Eviction' do
     expect(yielded_key3).to be(false)
   end
 end
-# rubocop:enable RSpec/ExampleLength

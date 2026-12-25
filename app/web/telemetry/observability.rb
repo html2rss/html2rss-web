@@ -3,7 +3,8 @@
 module Html2rss
   module Web
     ##
-    # Structured observability event emitter for request-critical paths.
+    # Product telemetry channel (dotted event_name + outcome). Request correlation
+    # comes from {LogEvent} via {RequestContext}; IP/UA stay on {SecurityLogger}.
     module Observability
       SCHEMA_VERSION = '1.0'
 
@@ -14,47 +15,30 @@ module Html2rss
         # @param level [Symbol]
         # @return [void]
         def emit(event_name:, outcome:, details: {}, level: :info)
-          LogEvent.emit(payload: build_payload(event_name, outcome, details), level: level)
-        rescue StandardError => error
-          handle_emit_error(error, event_name, outcome)
+          LogEvent.emit(
+            level:,
+            payload: {
+              event_name:,
+              schema_version: SCHEMA_VERSION,
+              outcome:,
+              details:
+            }
+          )
         end
 
-        private
-
-        # @param error [StandardError]
+        # Emits an +info+ +success+ event; trailing keyword arguments become +details+.
+        #
         # @param event_name [String]
-        # @param outcome [String]
-        # @return [void]
-        def handle_emit_error(error, event_name, outcome)
-          Kernel.warn("Structured logging fallback: #{error.class}: #{error.message}")
-          Kernel.warn("component=observability event_name=#{event_name} outcome=#{outcome}")
-        end
-
-        # @param event_name [String]
-        # @param outcome [String]
         # @param details [Hash{Symbol=>Object}]
-        # @return [Hash{Symbol=>Object}]
-        def build_payload(event_name, outcome, details)
-          context = RequestContext.current_h
-          base_payload(event_name, outcome, context).merge(details: details)
-        end
+        # @return [void]
+        def success(event_name, details = {}) = emit(event_name:, outcome: 'success', details:, level: :info)
 
+        # Emits an +error+ +failure+ event; trailing keyword arguments become +details+.
+        #
         # @param event_name [String]
-        # @param outcome [String]
-        # @param context [Hash{Symbol=>Object}]
-        # @return [Hash{Symbol=>Object}]
-        def base_payload(event_name, outcome, context)
-          {
-            event_name: event_name, schema_version: SCHEMA_VERSION, request_id: context[:request_id],
-            route_group: context[:route_group], actor: context[:actor], outcome: outcome, **context_fields(context)
-          }
-        end
-
-        # @param context [Hash{Symbol=>Object}]
-        # @return [Hash{Symbol=>Object}]
-        def context_fields(context)
-          context.slice(:path, :method, :strategy, :started_at)
-        end
+        # @param details [Hash{Symbol=>Object}]
+        # @return [void]
+        def failure(event_name, details = {}) = emit(event_name:, outcome: 'failure', details:, level: :error)
       end
     end
   end

@@ -5,26 +5,9 @@ module Html2rss
     module Api
       module V1
         ##
-        # Builds the public metadata payload for the API root endpoint.
+        # Builds the metadata payload for the API root endpoint; capabilities only authenticated callers may
+        # discover are added for them.
         module RootMetadata
-          FEATURED_FEEDS = [
-            {
-              path: '/microsoft.com/azure-products.rss',
-              title: 'Azure product updates',
-              description: 'Follow Microsoft Azure product announcements from your own instance.'
-            },
-            {
-              path: '/phys.org/weekly.rss',
-              title: 'Top science news of the week',
-              description: 'Try a high-signal feed with stable weekly headlines from the built-in config set.'
-            },
-            {
-              path: '/softwareleadweekly.com/issues.rss',
-              title: 'Software Lead Weekly issues',
-              description: 'Follow a long-running newsletter archive from the embedded config catalog.'
-            }
-          ].freeze
-
           class << self
             # @param router [Roda::RodaRequest]
             # @return [Hash{Symbol=>Object}]
@@ -41,16 +24,25 @@ module Html2rss
 
             private
 
-            # @param _router [Roda::RodaRequest]
+            # @param router [Roda::RodaRequest]
             # @return [Hash{Symbol=>Object}]
-            def instance_payload(_router)
+            def instance_payload(router)
               {
-                feed_creation: {
-                  enabled: AutoSource.enabled?,
-                  access_token_required: AutoSource.enabled?
-                },
-                featured_feeds: FEATURED_FEEDS
+                feed_creation: { enabled: auto = Flags.auto_source_enabled?, access_token_required: auto },
+                **customize_payload(router),
+                catalog: { enabled: Flags.config_catalog_enabled?, url: "#{router.base_url}/api/v1/configs" }
               }
+            end
+
+            # Only an authenticated caller learns about Customize, as with {Customize::Access}; a guest without a
+            # token is not authenticated, so it is not logged as an auth failure.
+            #
+            # @param router [Roda::RodaRequest]
+            # @return [Hash{Symbol=>Object}]
+            def customize_payload(router)
+              return {} unless Auth.extract_token(router) && Auth.authenticate(router)
+
+              { customize: { enabled: Flags.customize_enabled? } }
             end
           end
         end

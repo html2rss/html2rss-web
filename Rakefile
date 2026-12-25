@@ -66,7 +66,6 @@ task :test do
   sh ['docker run',
       '-d',
       '-p 4000:4000',
-      '--env PUMA_LOG_CONFIG=1',
       "--env BUILD_TAG=#{smoke_build_tag}",
       "--env GIT_SHA=#{smoke_git_sha}",
       "--env HEALTH_CHECK_TOKEN=#{smoke_health_token}",
@@ -90,7 +89,15 @@ task :test do
     'SMOKE_AUTO_SOURCE_ENABLED' => smoke_auto_source_enabled,
     'RUN_DOCKER_SPECS' => 'true'
   }
-  sh smoke_env, 'bundle exec rspec --tag docker'
+  # Run the suite in the dev image, inside the app container's network namespace (so 127.0.0.1:4000 is the app).
+  sh smoke_env,
+     ['docker run --rm',
+      '--network container:html2rss-web-test',
+      *smoke_env.keys.map { |key| "-e #{key}" },
+      "-v #{current_dir}:/workspace",
+      '-w /workspace',
+      'html2rss/web:dev',
+      'bundle exec rspec --tag docker'].join(' ')
 ensure
   if test_container_exists?('html2rss-web-test')
     Output.describe 'Cleaning up test container'
@@ -108,12 +115,15 @@ namespace :openapi do
   task :generate do
     FileUtils.mkdir_p('public')
     FileUtils.rm_f('public/openapi.yaml')
-    sh({ 'OPENAPI' => '1' }, 'bundle exec rspec spec/html2rss/web/api/v1_spec.rb --order defined')
+    specs = %w[spec/html2rss/web/api/v1_spec.rb spec/html2rss/web/api/v1/customize_spec.rb]
+    sh({ 'OPENAPI' => '1' }, "bundle exec rspec #{specs.join(' ')} --order defined")
   end
 
   desc 'Verify generated OpenAPI YAML is up to date'
   task verify: :generate do
-    sh 'git diff --exit-code -- public/openapi.yaml'
+    sh('git diff --exit-code -- public/openapi.yaml') do |ok, _|
+      abort 'public/openapi.yaml is stale: run `make openapi openapi-client` and commit the result.' unless ok
+    end
   end
 end
 

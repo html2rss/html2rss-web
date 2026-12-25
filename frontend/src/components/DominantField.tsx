@@ -1,4 +1,7 @@
 import type { JSX, Ref } from 'preact';
+import { ArrowIcon, CloseIcon, SpinnerIcon } from './icons';
+
+type InputProperties = JSX.IntrinsicElements['input'];
 
 interface DominantFieldProperties {
   className?: string;
@@ -6,76 +9,105 @@ interface DominantFieldProperties {
   label: string;
   value: string;
   placeholder?: string;
-  type?: string;
-  inputMode?: JSX.HTMLAttributes<HTMLInputElement>['inputMode'];
-  autoCapitalize?: JSX.HTMLAttributes<HTMLInputElement>['autoCapitalize'];
+  inputMode?: InputProperties['inputMode'];
+  autoCapitalize?: InputProperties['autoCapitalize'];
   spellcheck?: boolean;
-  readOnly?: boolean;
   autoFocus?: boolean;
   disabled?: boolean;
-  actionLabel: string;
-  actionText: string;
-  actionVariant?: 'default' | 'soft';
-  onAction?: () => void;
-  onInput?: JSX.GenericEventHandler<HTMLInputElement>;
+  /**
+  The submit action is running: its icon turns into a spinner and Clear steps aside.
+  */
+  isBusy?: boolean;
+  submitLabel: string;
+  clearLabel: string;
+  onClear: () => void;
+  onInput?: InputProperties['onInput'];
+  onKeyDown?: InputProperties['onKeyDown'];
   inputRef?: Ref<HTMLInputElement>;
   error?: string;
+  'aria-controls'?: string;
+  'aria-expanded'?: boolean | 'true' | 'false';
+  'aria-activedescendant'?: string;
 }
 
+/**
+The create URL field: a pill input with the submit circle inside it. Clear appears only while the field has
+text and nothing is running.
+*/
 export function DominantField({
   className,
   id,
   label,
   value,
   placeholder,
-  type = 'text',
   inputMode,
   autoCapitalize,
   spellcheck,
-  readOnly = false,
   autoFocus = false,
   disabled = false,
-  actionLabel,
-  actionText,
-  actionVariant = 'default',
-  onAction,
+  isBusy = false,
+  submitLabel,
+  clearLabel,
+  onClear,
   onInput,
+  onKeyDown,
   inputRef,
   error,
+  'aria-controls': ariaControls,
+  'aria-expanded': ariaExpanded,
+  'aria-activedescendant': ariaActivedescendant,
 }: DominantFieldProperties) {
+  const handleKeyDown: NonNullable<InputProperties['onKeyDown']> = (event) => {
+    onKeyDown?.(event);
+    if (event.defaultPrevented || event.key !== 'Enter' || event.isComposing || event.repeat) return;
+
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  };
+  const isClearable = value !== '' && !disabled;
+
   return (
-    <div class={className ? `dominant-field ${className}` : 'dominant-field'}>
-      <label class="field-block field-block--centered" htmlFor={id}>
-        <span class="field-label field-label--ghost">{label}</span>
+    <div
+      class={className ? `dominant-field ${className}` : 'dominant-field'}
+      data-clearable={isClearable || undefined}
+    >
+      <label class="field-block" htmlFor={id}>
+        <span class="ui-eyebrow ui-eyebrow--ghost">{label}</span>
         <input
           id={id}
           name={id}
-          type={type}
+          type="text"
           class="input input--mono input--lg"
+          autoComplete="off"
           placeholder={placeholder}
-          autoComplete={type === 'url' ? 'url' : 'off'}
           inputMode={inputMode}
           autoCapitalize={autoCapitalize}
           spellcheck={spellcheck}
           autoFocus={autoFocus}
           ref={inputRef}
           value={value}
-          readOnly={readOnly}
           disabled={disabled}
+          aria-controls={ariaControls}
+          aria-expanded={ariaExpanded}
+          aria-activedescendant={ariaActivedescendant}
           onInput={onInput}
+          onKeyDown={handleKeyDown}
         />
-        <span class="field-error">{error ?? ''}</span>
+        {error ? <span class="field-error">{error}</span> : undefined}
       </label>
+      {isClearable && (
+        <button type="button" class="dominant-field__clear" aria-label={clearLabel} onClick={onClear}>
+          <CloseIcon />
+        </button>
+      )}
       <button
-        type={onAction ? 'button' : 'submit'}
-        class={`dominant-field__action${actionText.length > 1 ? ' dominant-field__action--text' : ''}${
-          actionVariant === 'soft' ? ' dominant-field__action--soft' : ''
-        }`}
+        type="submit"
+        class="dominant-field__submit"
         disabled={disabled}
-        aria-label={actionLabel}
-        onClick={onAction}
+        aria-label={submitLabel}
+        data-busy={isBusy || undefined}
       >
-        {actionText}
+        {isBusy ? <SpinnerIcon /> : <ArrowIcon />}
       </button>
     </div>
   );

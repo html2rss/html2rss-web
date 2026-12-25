@@ -60,3 +60,9 @@ frontend/.astro
 
 # Bundler/vendored dependencies
 /vendor/
+
+# Local agent artifacts
+/.agents/
+
+# mutant session store
+/.mutant/

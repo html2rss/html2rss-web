@@ -2,11 +2,12 @@
 
 if ENV['OPENAPI']
   require 'rspec/openapi'
-  require_relative '../../config/version'
 
   RSpec::OpenAPI.path = 'public/openapi.yaml'
   RSpec::OpenAPI.title = 'html2rss-web API'
   RSpec::OpenAPI.application_version = Html2rss::Web::VERSION
+  # 3.1 aligns with JSON Schema 2020-12; nullables become `type: [..., null]` unions.
+  RSpec::OpenAPI.openapi_version = '3.1.0'
   RSpec::OpenAPI.enable_example = false
   RSpec::OpenAPI.enable_example_summary = false
   RSpec::OpenAPI.example_types = [:request]
@@ -42,13 +43,15 @@ if ENV['OPENAPI']
     example.metadata.dig(:example_group, :openapi, :tags) || example.metadata[:tags]
   }
   RSpec::OpenAPI.description_builder = lambda { |example|
-    example.metadata.dig(:example_group, :openapi,
-                         :description) || example.metadata[:description] || example.description
+    # +openapi_description+ gives examples sharing a status one wording (RSpec reserves +description+).
+    example.metadata[:openapi_description] || example.metadata.dig(:example_group, :openapi, :description) ||
+      example.metadata[:description] || example.description
   }
 
   # Keep path keys relative to /api/v1 because servers include the versioned base path.
   RSpec::OpenAPI.post_process_hook = lambda do |_path, _records, spec|
     token_feed_error_statuses = %w[401 403 429 500 503 504].freeze
+    token_feed_empty_statuses = %w[422].freeze
 
     stringify = lambda do |value|
       case value
@@ -116,16 +119,168 @@ if ENV['OPENAPI']
     end
 
     token_feed_error_examples = {
-      'application/xml' => {
-        'example' => <<~XML.strip
-          <?xml version="1.0" encoding="UTF-8"?>
-          <rss version="2.0"><channel><title>Error</title><description>Internal Server Error</description></channel></rss>
-        XML
-      },
-      'application/feed+json' => {
-        'example' => '{"version":"https://jsonfeed.org/version/1.1","title":"Error"}'
+      'text/plain' => {
+        'example' => 'Failed to generate feed: Invalid token'
       }
     }
+
+    token_feed_empty_examples = {
+      'text/plain' => {
+        'example' => Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY.message
+      }
+    }
+
+    token_feed_error_content = {
+      'text/plain' => {
+        'schema' => { 'type' => 'string' }
+      }.merge(token_feed_error_examples.fetch('text/plain'))
+    }.freeze
+    token_feed_empty_content = {
+      'text/plain' => {
+        'schema' => { 'type' => 'string' }
+      }.merge(token_feed_empty_examples.fetch('text/plain'))
+    }.freeze
+
+    string = { 'type' => 'string' }
+    nullable = ->(schema) { { 'anyOf' => [schema, { 'type' => 'null' }] } }
+    object = lambda do |properties, required: properties.keys|
+      { 'type' => 'object', 'properties' => properties, 'required' => required.map(&:to_s) }
+    end
+    list = ->(item) { { 'type' => 'array', 'items' => item } }
+    envelope = ->(data) { object.call({ 'success' => { 'type' => 'boolean' }, 'data' => data }) }
+    selector_entry = object.call({ 'selector' => string, 'sample' => string, 'enhance' => { 'type' => 'boolean' } },
+                                 required: %w[selector])
+    issue = object.call({ 'path' => list.call(string), 'code' => string, 'message' => string,
+                          'expected' => {}, 'actual' => {} }, required: %w[path code message])
+    selectors_ref = { 'type' => 'object', 'additionalProperties' => true,
+                      'description' => 'Selectors document, validated against the html2rss config schema.' }
+    # Top-level customize options shared by feed creation and preview, see CustomizeOptionsDocument.
+    customize_option_properties = {
+      'filters' => {
+        'type' => 'object', 'additionalProperties' => false,
+        'description' => 'Optional customize item filters.',
+        'properties' => {
+          'exclude' => {
+            'type' => 'array',
+            'items' => {
+              'type' => 'object', 'additionalProperties' => false, 'required' => %w[field contains],
+              'properties' => { 'field' => { 'type' => 'string', 'enum' => %w[title url] },
+                                'contains' => { 'type' => 'string', 'minLength' => 1 } }
+            }
+          }
+        }
+      },
+      'auto_source' => {
+        'type' => 'object', 'additionalProperties' => false,
+        'description' => 'Optional customize auto-source options; rejected together with selectors.',
+        'properties' => {
+          'cleanup' => { 'type' => 'object', 'additionalProperties' => false,
+                         'properties' => { 'keep_sponsored' => { 'type' => 'boolean' } } }
+        }
+      },
+      'channel' => {
+        'type' => 'object', 'additionalProperties' => false,
+        'description' => 'Optional customize channel options; the channel URL stays bound to url.',
+        'properties' => { 'language' => nullable.call(string),
+                          'time_zone' => nullable.call(string).merge('description' => 'IANA time zone.') }
+      }
+    }.freeze
+    strategy_property = { 'type' => 'string',
+                          'description' => 'Optional strategy GET /strategies lists; ignored with Customize off.' }
+    preview_strategy = { 'type' => 'string',
+                         'description' => 'Optional strategy GET /strategies lists; blank uses the gem default.' }
+    sample_item = object.call({ 'title' => string, 'url' => nullable.call(string),
+                                'published_at' => nullable.call({ 'type' => 'string', 'format' => 'date-time' }) })
+    integer = { 'type' => 'integer' }
+    metrics = {
+      'type' => 'object', 'additionalProperties' => true,
+      'properties' => {
+        'item_count' => integer,
+        'excluded_items' => integer.merge('description' => 'Items the signed filters dropped; present only when > 0.'),
+        'enhance_gains' => object.call({ 'items_probed' => integer,
+                                         'keys_added' => { 'type' => 'object', 'additionalProperties' => integer },
+                                         'descriptions_added' => integer, 'no_op' => { 'type' => 'boolean' } })
+      }
+    }
+    outline_entry = object.call({ 'selector' => string, 'count' => integer, 'sample' => string, 'href' => string },
+                                required: %w[selector count sample])
+    dom_outline = list.call(outline_entry).merge(
+      'description' => 'Repeated containers of the page, from core; empty unless no items were extracted.'
+    )
+    failure = object.call({ 'kind' => string, 'code' => string, 'message' => string }).merge(
+      'description' => 'Why a run that reached the page extracted nothing: core kind, classified code, message.'
+    )
+    suggestion = object.call({ 'patch' => { 'type' => 'object', 'additionalProperties' => true,
+                                            'description' => 'Config fragment to deep-merge into the options.' },
+                               'summary' => string })
+    quality_report = object.call({ 'warnings' => list.call(string),
+                                   'metrics' => metrics,
+                                   'native_feed' => { 'type' => 'string', 'format' => 'uri',
+                                                      'description' => 'The page\'s own feed, when core found one.' },
+                                   'defer_reason' => string.merge('description' => 'Why to prefer native_feed.'),
+                                   'suggestions' => {
+                                     'type' => 'object', 'additionalProperties' => list.call(suggestion),
+                                     'description' => 'Fixes by warning code, from core; absent when none applies.'
+                                   } },
+                                 required: %w[warnings metrics])
+    preview_properties = {
+      'item_count' => { 'type' => 'integer', 'description' => 'Full number of extracted items.' },
+      'sample_items' => list.call(sample_item).merge(
+        'maxItems' => 100, 'description' => 'Extracted items, truncated at 100; item_count is the full count.'
+      ),
+      'quality_report' => nullable.call(quality_report),
+      'failure_kind' => nullable.call({ 'enum' => %w[schema execution min_items quality] }),
+      'validation_issues' => nullable.call(list.call(issue)),
+      'failure' => nullable.call(failure),
+      'dom_outline' => dom_outline
+    }.freeze
+    # What create already extracted: the feed's own items and, when this request ran the scrape, whether core's
+    # quality report rates it poor; plus the fields above while Customize is on. Absent fields mean the page needs
+    # its own preview request.
+    created_item = object.call({ 'title' => string, 'url' => nullable.call(string),
+                                 'published_at' => nullable.call({ 'type' => 'string', 'format' => 'date-time' }),
+                                 'excerpt' => nullable.call(string) })
+    created_preview = object.call(
+      preview_properties.merge(
+        'sample_items' => list.call(created_item).merge(
+          'maxItems' => 100, 'description' => 'The feed\'s first 100 items; item_count is the full count.'
+        ),
+        'looks_poor' => { 'type' => 'boolean',
+                          'description' => 'Whether core rates the feed poor; absent when core does not rate it.' }
+      ),
+      required: %w[item_count sample_items]
+    ).merge('description' => 'The extraction create ran, so the result page makes no request of its own.')
+    candidate_buckets = %w[items title link published].to_h { |bucket| [bucket, list.call(selector_entry)] }
+    customize_contracts = {
+      '/feeds/validate' => {
+        request: object.call({ 'url' => string, 'selectors' => selectors_ref }, required: %w[selectors]),
+        data: object.call({
+                            'report' => object.call({ 'success' => { 'type' => 'boolean' },
+                                                      'issues' => list.call(issue) }),
+                            'selectors' => nullable.call(selectors_ref),
+                            'yaml' => nullable.call(string)
+                          })
+      },
+      '/feeds/preview' => {
+        request: object.call({ 'url' => string, 'selectors' => selectors_ref, 'strategy' => preview_strategy,
+                               **customize_option_properties }, required: %w[url]),
+        data: object.call(preview_properties)
+      },
+      '/feeds/suggestions' => {
+        request: object.call({ 'url' => string, 'items_selector' => string }, required: %w[url]),
+        data: object.call({
+                            'candidates' => object.call(candidate_buckets),
+                            'strategy' => nullable.call(string),
+                            'segment_strategy' => nullable.call(string),
+                            'admission_drops' => { 'type' => 'object',
+                                                   'additionalProperties' => { 'type' => 'integer' } },
+                            'dom_outline' => list.call(outline_entry).merge(
+                              'description' => 'Repeated containers of the page, from core; empty unless core ' \
+                                               'found no items selector candidate.'
+                            )
+                          })
+      }
+    }.freeze
 
     path_map = spec['paths'] || spec[:paths]
     next unless path_map.is_a?(Hash)
@@ -133,7 +288,9 @@ if ENV['OPENAPI']
     normalized_paths = {}
     path_map.each do |raw_path, operation|
       original_path = raw_path.to_s
-      normalized = if original_path.match?(%r{\A/api/v1/feeds/[^/]+\z})
+      # Customize actions share the /feeds/<segment> shape with render-by-token; the route table tells them apart.
+      normalized = if original_path.match?(%r{\A/api/v1/feeds/[^/]+\z}) &&
+                      !Html2rss::Web::Routes::ApiV1::FeedRoutes.customize_path?(original_path)
                      '/feeds/{token}'
                    elsif original_path.start_with?('/api/v1')
                      original_path.delete_prefix('/api/v1')
@@ -157,6 +314,61 @@ if ENV['OPENAPI']
         end
 
         normalized_paths[normalized][verb]['description'] ||= normalized_paths[normalized][verb]['summary']
+
+        if normalized == '/feeds' && verb == 'post'
+          # Recorded examples would overfit selectors to one sample; the server validates the shape.
+          body_schema = normalized_paths[normalized][verb].dig('requestBody', 'content', 'application/json', 'schema')
+          body_properties = body_schema&.dig('properties')
+          body_properties&.store(
+            'selectors',
+            { 'type' => 'object', 'additionalProperties' => true,
+              'description' => 'Optional customize selectors, validated against the html2rss config schema.' }
+          )
+          body_properties&.merge!(customize_option_properties, 'strategy' => strategy_property)
+          normalized_paths[normalized][verb]
+            .dig('responses', '201', 'content', 'application/json', 'schema', 'properties', 'data', 'properties')
+            &.store('preview', created_preview)
+        end
+
+        if normalized == '/configs' && verb == 'get'
+          # Parameter names come from the config set; inferring them would churn the contract on every configs bump.
+          normalized_paths[normalized][verb]
+            .dig('responses', '200', 'content', 'application/json', 'schema', 'properties', 'data', 'properties',
+                 'configs', 'items', 'properties', 'parameters', 'properties')
+            &.merge!(
+              'defaults' => { 'type' => 'object',
+                              'description' => 'Default value per parameter name.',
+                              'additionalProperties' => true },
+              'schema' => { 'type' => 'object', 'additionalProperties' => true,
+                            'description' => 'Parameter definition per parameter name, from the config.' }
+            )
+        end
+
+        if normalized == '/' && verb == 'get'
+          # The token is optional here (security allows anonymous), so the recorded header is not a required parameter.
+          normalized_paths[normalized][verb]['parameters']&.reject! do |parameter|
+            parameter['in'] == 'header' && parameter['name'] == 'Authorization'
+          end
+          if normalized_paths[normalized][verb]['parameters'] == []
+            normalized_paths[normalized][verb].delete('parameters')
+          end
+          # Guests never see customize, so the recorded guest examples drop it; it is optional, never required.
+          normalized_paths[normalized][verb]
+            .dig('responses', '200', 'content', 'application/json', 'schema', 'properties', 'data', 'properties',
+                 'instance', 'properties')
+            &.store('customize', object.call({ 'enabled' => { 'type' => 'boolean' } }).merge(
+                                   'description' => 'Customize capability, present only for an authenticated caller.'
+                                 ))
+        end
+
+        # Recorded examples overfit these to one sample (null failure kinds, single-key selectors).
+        if (contract = customize_contracts[normalized])
+          operation = normalized_paths[normalized][verb]
+          operation.dig('requestBody', 'content', 'application/json')&.store('schema', contract.fetch(:request))
+          operation.dig('responses', '200', 'content', 'application/json')&.store(
+            'schema', envelope.call(contract.fetch(:data))
+          )
+        end
 
         if normalized.start_with?('/feeds/{token}')
           normalized_paths[normalized][verb]['parameters'] ||= []
@@ -191,11 +403,14 @@ if ENV['OPENAPI']
           response = normalized_paths[normalized][verb].dig('responses', status)
           next unless response
 
-          response['content'] ||= {}
-          token_feed_error_examples.each do |content_type, example|
-            response['content'][content_type] ||= { 'schema' => { 'type' => 'string' } }
-            response['content'][content_type].merge!(example)
-          end
+          response['content'] = token_feed_error_content
+        end
+
+        token_feed_empty_statuses.each do |status|
+          response = normalized_paths[normalized][verb].dig('responses', status)
+          next unless response
+
+          response['content'] = token_feed_empty_content
         end
       end
     end
@@ -208,9 +423,11 @@ if ENV['OPENAPI']
 
     tags = [
       { 'name' => 'Root', 'description' => 'API metadata and service-level information.' },
+      { 'name' => 'Catalog', 'description' => 'Public feed-directory catalog metadata.' },
       { 'name' => 'Health', 'description' => 'Health and readiness endpoints.' },
       { 'name' => 'Strategies', 'description' => 'Feed extraction strategy discovery.' },
-      { 'name' => 'Feeds', 'description' => 'Feed creation and feed rendering operations.' }
+      { 'name' => 'Feeds',
+        'description' => 'Feed creation, rendering, and Customize validate, preview and suggestions.' }
     ]
 
     if spec.key?('tags')

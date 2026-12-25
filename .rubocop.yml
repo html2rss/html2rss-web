@@ -5,12 +5,12 @@ plugins:
   - rubocop-thread_safety
 
 AllCops:
+  TargetRubyVersion: 4.0
   DisplayCopNames: true
   NewCops: enable
   Exclude:
     - '**/*.yml'
     - '**/*.yaml'
-    - '**/.tool-versions'
     - 'coverage/**/*'
     - 'frontend/node_modules/**/*'
     - 'frontend/test-results/**/*'
@@ -38,13 +38,11 @@ Style/Documentation:
   AllowedConstants:
     - App
 
-RSpec/SpecFilePathFormat:
-  Exclude:
-    - 'spec/html2rss/web/app/*_spec.rb'
-    - 'spec/html2rss/web/app/health_check/auth_spec.rb'
-
 RSpec/DescribeClass:
   Enabled: false
+
+Style/ItBlockParameter:
+  Enabled: true
 
 RSpec/ExampleLength:
   Max: 12

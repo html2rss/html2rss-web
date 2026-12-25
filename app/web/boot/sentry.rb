@@ -4,7 +4,7 @@ module Html2rss
   module Web
     module Boot
       ##
-      # Configures Sentry boot-time error and structured log capture.
+      # Configures Sentry boot-time exception capture.
       module Sentry
         class << self
           # @return [void]
@@ -36,9 +36,21 @@ module Html2rss
           def apply_settings(config)
             config.dsn = RuntimeEnv.sentry_dsn
             config.environment = RuntimeEnv.rack_env
-            config.enable_logs = RuntimeEnv.sentry_logs_enabled?
             config.send_default_pii = false
             config.release = release_name
+            config.traces_sample_rate = 0
+            config.profiles_sample_rate = 0
+            drop_sdk_logs_and_metrics!(config)
+          end
+
+          # sentry-ruby 7 enables structured logs and metrics by default.
+          # Keep the web process exception-only: drop SDK log and metric intake.
+          #
+          # @param config [Object]
+          # @return [void]
+          def drop_sdk_logs_and_metrics!(config)
+            config.before_send_log = ->(_log) {}
+            config.before_send_metric = ->(_metric) {}
           end
 
           # @return [String]
@@ -46,10 +58,10 @@ module Html2rss
             "#{RuntimeEnv.build_tag}+#{RuntimeEnv.git_sha}"
           end
 
+          # Tagging is best-effort: a Sentry failure must not abort boot.
+          #
           # @return [void]
           def apply_scope_tags!
-            return unless defined?(::Sentry) && ::Sentry.respond_to?(:configure_scope)
-
             ::Sentry.configure_scope do |scope|
               scope.set_tags(
                 release: release_name,
@@ -62,7 +74,7 @@ module Html2rss
 
           # @return [Boolean]
           def sentry_initialized?
-            defined?(::Sentry) && ::Sentry.respond_to?(:initialized?) && ::Sentry.initialized?
+            defined?(::Sentry) ? ::Sentry.initialized? : false
           end
         end
       end

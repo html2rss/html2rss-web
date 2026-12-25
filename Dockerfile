@@ -1,19 +1,87 @@
-ARG RUBY_BASE_IMAGE=ruby:4.0.1-alpine3.23@sha256:7d1c4a23da9b3539fdeb5f970950a8fe044a707219e546f12152b84bbd5755d1
-ARG NODE_BASE_IMAGE=node:22-alpine@sha256:8094c002d08262dba12645a3b4a15cd6cd627d30bc782f53229a2ec13ee22a00
+# Single source of truth for toolchain versions: Dependabot bumps these two digest-pinned bases.
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS node
 
-# Stage 1: Frontend Build
-FROM ${NODE_BASE_IMAGE} AS frontend-builder
+FROM ruby:4.0.10-alpine3.24@sha256:9d3416708d4f434a62bf265a865deab75d376cc1d260c71651c9fb8708dbb2e7 AS ruby
+
+LABEL maintainer="Gil Desmarais <html2rss-web-docker@desmarais.de>"
+
+# Frontend Build (arch-independent assets; native builder, not QEMU)
+FROM --platform=$BUILDPLATFORM node AS frontend-builder
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+  NPM_CONFIG_UPDATE_NOTIFIER=false \
+  PNPM_CONFIG_UPDATE_NOTIFIER=false
 
 WORKDIR /app/frontend
-COPY frontend/package.json frontend/pnpm-lock.yaml ./
-RUN corepack enable && pnpm install --frozen-lockfile
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN npm install -g corepack@0.36.0 && corepack enable && pnpm install --frozen-lockfile
 COPY frontend/ ./
 RUN pnpm run build
 
-# Stage 2: Ruby Build
-FROM ${RUBY_BASE_IMAGE} AS builder
+# Local + CI toolchain (docker-compose.dev.yml)
+FROM ruby AS dev
 
-LABEL maintainer="Gil Desmarais <html2rss-web-docker@desmarais.de>"
+SHELL ["/bin/ash", "-o", "pipefail", "-c"]
+
+# hadolint ignore=DL3018
+RUN apk add --no-cache \
+  bash \
+  build-base \
+  chromium \
+  curl \
+  git \
+  harfbuzz \
+  libxml2-dev \
+  nss \
+  openssl-dev \
+  python3 \
+  ttf-freefont \
+  yaml-dev \
+  tzdata
+
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+# COPY materializes binaries as files; restore upstream symlinks so dist/lib resolves.
+RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+  && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+  && npm install -g corepack@0.36.0
+
+ENV BUNDLE_PATH=/usr/local/bundle \
+  COREPACK_HOME=/usr/local/share/corepack
+
+COPY frontend/package.json /tmp/package.json
+RUN corepack enable \
+  && corepack prepare "$(node -p "require('/tmp/package.json').packageManager")" --activate \
+  # pnpm >=11 under Corepack fetches its native binary on first run; run it now so it lands in the image.
+  && pnpm --version \
+  && rm /tmp/package.json
+
+ARG USER=dev
+ARG UID=1000
+ARG GID=1000
+
+RUN addgroup -g "$GID" "$USER" \
+  && adduser -D -G "$USER" -u "$UID" "$USER" \
+  && mkdir -p /workspace /usr/local/bundle /usr/local/share/corepack
+
+WORKDIR /workspace
+
+COPY Gemfile Gemfile.lock ./
+
+# hadolint ignore=SC2046
+RUN gem install bundler:$(tail -1 Gemfile.lock | tr -d ' ') \
+  && bundle install --retry=5 --jobs=$(nproc) \
+  && rm -rf /usr/local/bundle/cache \
+  && chown -R "$USER":"$USER" /workspace /usr/local/bundle /usr/local/share/corepack
+
+USER $UID
+
+EXPOSE 4000 4001
+
+CMD ["sleep", "infinity"]
+
+# Ruby Build
+FROM ruby AS builder
 
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 
@@ -26,22 +94,20 @@ RUN apk add --no-cache \
   'git>=2' \
   'libc-dev>=0.7' \
   'make>=4' \
-  'openssl>=3' \
+  'openssl=~3' \
+  'openssl-dev=~3' \
   'libxml2-dev>=2' \
-  'libxslt-dev>=1' \
   && gem install bundler:$(tail -1 Gemfile.lock | tr -d ' ') \
   && bundle config set --local without 'development test' \
   && bundle install --retry=5 --jobs=$(nproc) \
-  && bundle binstubs bundler html2rss \
+  && bundle binstubs bundler html2rss falcon \
   && bundle clean --force \
   && rm -rf /usr/local/bundle/cache \
     /usr/local/bundle/bundler/gems/*/.git \
     /usr/local/bundle/cache/bundler/git
 
-# Stage 3: Runtime
-FROM ${RUBY_BASE_IMAGE}
-
-LABEL maintainer="Gil Desmarais <html2rss-web-docker@desmarais.de>"
+# Runtime
+FROM ruby AS runtime
 
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 
@@ -57,16 +123,7 @@ ENV PORT=4000 \
 EXPOSE $PORT
 
 HEALTHCHECK --interval=30m --timeout=60s --start-period=5s \
-  CMD ruby -ruri -rnet/http -e ' \
-    port = ENV.fetch("PORT", "4000") \
-    token = ENV["HEALTH_CHECK_TOKEN"] \
-    token = "CHANGE_ME_HEALTH_CHECK_TOKEN" if token.nil? || token.empty? \
-    uri = URI("http://localhost:#{port}/api/v1/health") \
-    request = Net::HTTP::Get.new(uri) \
-    request["Authorization"] = "Bearer #{token}" \
-    response = Net::HTTP.start(uri.hostname, uri.port) { |http| http.request(request) } \
-    exit(response.is_a?(Net::HTTPSuccess) ? 0 : 1) \
-  '
+  CMD ["/app/bin/docker-healthcheck"]
 
 ARG USER=html2rss
 ARG UID=991
@@ -84,20 +141,19 @@ RUN apk add --no-cache \
   --ingroup "$USER" \
   --no-create-home \
   --uid "$UID" "$USER" \
-  && mkdir -p /app \
-  && mkdir -p /app/tmp/rack-cache-body \
-  && mkdir -p /app/tmp/rack-cache-meta \
+  && mkdir -p /app /app/data/feeds \
   && chown "$USER":"$USER" -R /app
 
 WORKDIR /app
 
-USER html2rss
+USER 991
 
 COPY --from=builder /usr/local/bundle /usr/local/bundle
+COPY --chown=$USER:$USER bin/docker-healthcheck bin/html2rss-web ./bin/
 COPY --chown=$USER:$USER Gemfile Gemfile.lock app.rb config.ru ./
 COPY --chown=$USER:$USER app ./app
 COPY --chown=$USER:$USER config ./config
 COPY --chown=$USER:$USER public ./public
 COPY --from=frontend-builder --chown=$USER:$USER /app/frontend/dist ./frontend/dist
 
-CMD ["bundle", "exec", "puma", "-C", "./config/puma.rb"]
+CMD ["bundle", "exec", "falcon", "host", "./config/falcon.rb"]

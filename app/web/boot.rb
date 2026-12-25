@@ -7,52 +7,38 @@ module Html2rss
     ##
     # Boot helpers for code loading and runtime setup.
     module Boot
-      @mutex = Mutex.new
-      @setup = false
-      @loader = nil
-
       class << self
-        # @param reloadable [Boolean]
+        # Builds the Zeitwerk loader and sets it up (Zeitwerk ignores repeated setup). Runs once at boot.
+        #
         # @return [Zeitwerk::Loader]
-        def setup!(reloadable: false)
-          @mutex.synchronize do
-            return @loader if @setup
+        def setup!
+          require_relative '../../config/version'
+          loader.setup
+          loader
+        end
 
-            @loader ||= build_loader
-            @loader.enable_reloading if reloadable
-            @loader.setup
-            @setup = true
-            @loader
-          end
+        # Like {#setup!} with code reloading enabled (development).
+        #
+        # @return [Zeitwerk::Loader]
+        def setup_reloading!
+          loader.enable_reloading
+          setup!
         end
 
         # @return [Zeitwerk::Loader]
-        def loader
-          @mutex.synchronize { @loader ||= build_loader }
-        end
-
-        # @return [Boolean]
-        def setup?
-          @mutex.synchronize { @setup == true }
-        end
+        def loader = @loader ||= build_loader # rubocop:disable ThreadSafety/ClassInstanceVariable -- set once at boot
 
         # @return [void]
-        def eager_load!
-          loader.eager_load
-        end
+        def eager_load! = loader.eager_load
 
         # @return [void]
-        def reload!
-          loader.reload
-        end
+        def reload! = loader.reload
 
         private
 
         # @return [Zeitwerk::Loader]
         def build_loader
-          Zeitwerk::Loader.new.tap do |new_loader|
-            configure_loader(new_loader)
-          end
+          Zeitwerk::Loader.new.tap { configure_loader(it) }
         end
 
         # @param new_loader [Zeitwerk::Loader]
@@ -60,12 +46,18 @@ module Html2rss
         def configure_loader(new_loader)
           new_loader.push_dir(app_root, namespace: Html2rss)
           collapsed_web_dirs.each { |path| new_loader.collapse(path) }
-          new_loader.inflector.inflect('api_v1' => 'ApiV1')
+          new_loader.inflector.inflect('api_v1' => 'ApiV1', 'cli' => 'CLI')
         end
 
+        ##
+        # Flat utility dirs collapse into +Html2rss::Web+ (e.g. +Auth+,
+        # +RateLimiter+) rather than nested namespaces. Nested dirs under
+        # +app/web+ (+api+, +boot+, +catalog+, +feeds+, +routes+) keep their
+        # own modules.
+        #
         # @return [Array<String>]
         def collapsed_web_dirs
-          %w[config domain errors http rendering request security telemetry].map do |dir|
+          %w[config errors request security telemetry].map do |dir|
             File.join(app_root, 'web', dir)
           end
         end

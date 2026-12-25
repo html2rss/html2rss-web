@@ -1,8 +1,8 @@
 ---
-openapi: 3.0.3
+openapi: 3.1.0
 info:
   title: html2rss-web API
-  version: 1.3.3
+  version: 1.22.2
   description: RESTful API for converting websites to RSS feeds.
   contact:
     name: html2rss-web Support
@@ -20,7 +20,6 @@ paths:
     get:
       description: API metadata
       operationId: getApiMetadata
-      parameters: []
       responses:
         '200':
           content:
@@ -44,21 +43,25 @@ paths:
                         type: object
                       instance:
                         properties:
-                          featured_feeds:
-                            items:
-                              properties:
-                                description:
-                                  type: string
-                                path:
-                                  type: string
-                                title:
-                                  type: string
-                              required:
-                              - path
-                              - title
-                              - description
-                              type: object
-                            type: array
+                          catalog:
+                            properties:
+                              enabled:
+                                type: boolean
+                              url:
+                                type: string
+                            required:
+                            - enabled
+                            - url
+                            type: object
+                          customize:
+                            description: Customize capability, present only for an
+                              authenticated caller.
+                            properties:
+                              enabled:
+                                type: boolean
+                            required:
+                            - enabled
+                            type: object
                           feed_creation:
                             properties:
                               access_token_required:
@@ -71,7 +74,7 @@ paths:
                             type: object
                         required:
                         - feed_creation
-                        - featured_feeds
+                        - catalog
                         type: object
                     required:
                     - api
@@ -83,12 +86,163 @@ paths:
                 - success
                 - data
                 type: object
-          description: returns API information with trailing slash
+          description: returns catalog pointer metadata
       security:
       - {}
+      - BearerAuth: []
       summary: API metadata
       tags:
       - Root
+  "/configs":
+    get:
+      description: Config catalog
+      operationId: getConfigCatalog
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    properties:
+                      configs:
+                        items:
+                          properties:
+                            channel:
+                              properties:
+                                language:
+                                  type: string
+                                title:
+                                  type: string
+                                url:
+                                  type: string
+                              required:
+                              - url
+                              - language
+                              - title
+                              type: object
+                            directory:
+                              properties:
+                                summary:
+                                  type: string
+                                title:
+                                  type: string
+                                topics:
+                                  items:
+                                    type: string
+                                  type: array
+                              required:
+                              - title
+                              - summary
+                              - topics
+                              type: object
+                            id:
+                              type: string
+                            last_result:
+                              properties:
+                                at:
+                                  type:
+                                  - string
+                                  - 'null'
+                                code:
+                                  type:
+                                  - string
+                                  - 'null'
+                                state:
+                                  type: string
+                              required:
+                              - state
+                              - code
+                              - at
+                              type: object
+                            parameters:
+                              properties:
+                                defaults:
+                                  additionalProperties: true
+                                  description: Default value per parameter name.
+                                  type: object
+                                schema:
+                                  additionalProperties: true
+                                  description: Parameter definition per parameter
+                                    name, from the config.
+                                  type: object
+                              required:
+                              - schema
+                              - defaults
+                              type: object
+                            path:
+                              type: string
+                            source:
+                              type: string
+                          required:
+                          - id
+                          - path
+                          - source
+                          - directory
+                          - channel
+                          - parameters
+                          - last_result
+                          type: object
+                        type: array
+                    required:
+                    - configs
+                    type: object
+                  meta:
+                    properties:
+                      catalog_version:
+                        type: integer
+                      starters:
+                        items:
+                          type: string
+                        type: array
+                      total:
+                        type: integer
+                    required:
+                    - total
+                    - catalog_version
+                    - starters
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - data
+                - meta
+                type: object
+          description: returns the merged catalog with CORS headers
+        '404':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: string
+                required:
+                - error
+                type: object
+          description: returns 404 when the catalog is disabled
+      security:
+      - {}
+      summary: Config catalog
+      tags:
+      - Catalog
+    options:
+      description: Config catalog preflight
+      operationId: optionsConfigCatalog
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              properties: {}
+              type: object
+      responses:
+        '204':
+          description: responds to preflight requests with CORS headers
+      security:
+      - {}
+      summary: Config catalog preflight
+      tags:
+      - Catalog
   "/feeds":
     post:
       description: Create a feed
@@ -104,6 +258,66 @@ paths:
           application/json:
             schema:
               properties:
+                auto_source:
+                  additionalProperties: false
+                  description: Optional customize auto-source options; rejected together
+                    with selectors.
+                  properties:
+                    cleanup:
+                      additionalProperties: false
+                      properties:
+                        keep_sponsored:
+                          type: boolean
+                      type: object
+                  type: object
+                channel:
+                  additionalProperties: false
+                  description: Optional customize channel options; the channel URL
+                    stays bound to url.
+                  properties:
+                    language:
+                      anyOf:
+                      - type: string
+                      - type: 'null'
+                    time_zone:
+                      anyOf:
+                      - type: string
+                      - type: 'null'
+                      description: IANA time zone.
+                  type: object
+                filters:
+                  additionalProperties: false
+                  description: Optional customize item filters.
+                  properties:
+                    exclude:
+                      items:
+                        additionalProperties: false
+                        properties:
+                          contains:
+                            minLength: 1
+                            type: string
+                          field:
+                            enum:
+                            - title
+                            - url
+                            type: string
+                        required:
+                        - field
+                        - contains
+                        type: object
+                      type: array
+                  type: object
+                name:
+                  type: string
+                selectors:
+                  additionalProperties: true
+                  description: Optional customize selectors, validated against the
+                    html2rss config schema.
+                  type: object
+                strategy:
+                  description: Optional strategy GET /strategies lists; ignored with
+                    Customize off.
+                  type: string
                 url:
                   type: string
               required:
@@ -145,8 +359,184 @@ paths:
                         - created_at
                         - updated_at
                         type: object
+                      preview:
+                        description: The extraction create ran, so the result page
+                          makes no request of its own.
+                        properties:
+                          dom_outline:
+                            description: Repeated containers of the page, from core;
+                              empty unless no items were extracted.
+                            items:
+                              properties:
+                                count:
+                                  type: integer
+                                href:
+                                  type: string
+                                sample:
+                                  type: string
+                                selector:
+                                  type: string
+                              required:
+                              - selector
+                              - count
+                              - sample
+                              type: object
+                            type: array
+                          failure:
+                            anyOf:
+                            - description: 'Why a run that reached the page extracted
+                                nothing: core kind, classified code, message.'
+                              properties:
+                                code:
+                                  type: string
+                                kind:
+                                  type: string
+                                message:
+                                  type: string
+                              required:
+                              - kind
+                              - code
+                              - message
+                              type: object
+                            - type: 'null'
+                          failure_kind:
+                            anyOf:
+                            - enum:
+                              - schema
+                              - execution
+                              - min_items
+                              - quality
+                            - type: 'null'
+                          item_count:
+                            description: Full number of extracted items.
+                            type: integer
+                          looks_poor:
+                            description: Whether core rates the feed poor; absent
+                              when core does not rate it.
+                            type: boolean
+                          quality_report:
+                            anyOf:
+                            - properties:
+                                defer_reason:
+                                  description: Why to prefer native_feed.
+                                  type: string
+                                metrics:
+                                  additionalProperties: true
+                                  properties:
+                                    enhance_gains:
+                                      properties:
+                                        descriptions_added:
+                                          type: integer
+                                        items_probed:
+                                          type: integer
+                                        keys_added:
+                                          additionalProperties:
+                                            type: integer
+                                          type: object
+                                        no_op:
+                                          type: boolean
+                                      required:
+                                      - items_probed
+                                      - keys_added
+                                      - descriptions_added
+                                      - no_op
+                                      type: object
+                                    excluded_items:
+                                      description: Items the signed filters dropped;
+                                        present only when > 0.
+                                      type: integer
+                                    item_count:
+                                      type: integer
+                                  type: object
+                                native_feed:
+                                  description: The page's own feed, when core found
+                                    one.
+                                  format: uri
+                                  type: string
+                                suggestions:
+                                  additionalProperties:
+                                    items:
+                                      properties:
+                                        patch:
+                                          additionalProperties: true
+                                          description: Config fragment to deep-merge
+                                            into the options.
+                                          type: object
+                                        summary:
+                                          type: string
+                                      required:
+                                      - patch
+                                      - summary
+                                      type: object
+                                    type: array
+                                  description: Fixes by warning code, from core; absent
+                                    when none applies.
+                                  type: object
+                                warnings:
+                                  items:
+                                    type: string
+                                  type: array
+                              required:
+                              - warnings
+                              - metrics
+                              type: object
+                            - type: 'null'
+                          sample_items:
+                            description: The feed's first 100 items; item_count is
+                              the full count.
+                            items:
+                              properties:
+                                excerpt:
+                                  anyOf:
+                                  - type: string
+                                  - type: 'null'
+                                published_at:
+                                  anyOf:
+                                  - format: date-time
+                                    type: string
+                                  - type: 'null'
+                                title:
+                                  type: string
+                                url:
+                                  anyOf:
+                                  - type: string
+                                  - type: 'null'
+                              required:
+                              - title
+                              - url
+                              - published_at
+                              - excerpt
+                              type: object
+                            maxItems: 100
+                            type: array
+                          validation_issues:
+                            anyOf:
+                            - items:
+                                properties:
+                                  actual: {}
+                                  code:
+                                    type: string
+                                  expected: {}
+                                  message:
+                                    type: string
+                                  path:
+                                    items:
+                                      type: string
+                                    type: array
+                                required:
+                                - path
+                                - code
+                                - message
+                                type: object
+                              type: array
+                            - type: 'null'
+                        required:
+                        - item_count
+                        - sample_items
+                        type: object
                     required:
                     - feed
+                    - preview
                     type: object
                   meta:
                     properties:
@@ -163,6 +553,55 @@ paths:
                 - meta
                 type: object
           description: normalizes hostname-only input to https before feed creation
+        '400':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      issues:
+                        items:
+                          properties:
+                            message:
+                              type: string
+                            path:
+                              items:
+                                type: string
+                              type: array
+                          required:
+                          - path
+                          - message
+                          type: object
+                        type: array
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: rejects an invalid body; `issues` names each config key core
+            rejected
         '401':
           content:
             application/json:
@@ -183,8 +622,8 @@ paths:
                       retryable:
                         type: boolean
                     required:
-                    - message
                     - code
+                    - message
                     - kind
                     - retryable
                     - next_action
@@ -217,8 +656,8 @@ paths:
                       retryable:
                         type: boolean
                     required:
-                    - message
                     - code
+                    - message
                     - kind
                     - retryable
                     - next_action
@@ -232,6 +671,40 @@ paths:
                 type: object
           description: returns forbidden for authenticated requests when auto source
             is disabled
+        '422':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers 422 FETCH_LIMIT_EXCEEDED when core raises ResponseTooLarge
         '429':
           content:
             application/json:
@@ -252,12 +725,12 @@ paths:
                       retryable:
                         type: boolean
                     required:
-                    - message
                     - code
+                    - message
+                    - kind
                     - retryable
                     - next_action
                     - retry_action
-                    - kind
                     type: object
                   success:
                     type: boolean
@@ -271,9 +744,1267 @@ paths:
               description: The number of seconds to wait before retrying the request.
               schema:
                 type: integer
+        '502':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers 502 UPSTREAM_ERROR when core raises UnsupportedResponseContentType
       security:
       - BearerAuth: []
       summary: Create a feed
+      tags:
+      - Feeds
+  "/feeds/preview":
+    post:
+      description: Preview an extraction
+      operationId: previewFeed
+      parameters:
+      - in: header
+        name: Authorization
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                auto_source:
+                  additionalProperties: false
+                  description: Optional customize auto-source options; rejected together
+                    with selectors.
+                  properties:
+                    cleanup:
+                      additionalProperties: false
+                      properties:
+                        keep_sponsored:
+                          type: boolean
+                      type: object
+                  type: object
+                channel:
+                  additionalProperties: false
+                  description: Optional customize channel options; the channel URL
+                    stays bound to url.
+                  properties:
+                    language:
+                      anyOf:
+                      - type: string
+                      - type: 'null'
+                    time_zone:
+                      anyOf:
+                      - type: string
+                      - type: 'null'
+                      description: IANA time zone.
+                  type: object
+                filters:
+                  additionalProperties: false
+                  description: Optional customize item filters.
+                  properties:
+                    exclude:
+                      items:
+                        additionalProperties: false
+                        properties:
+                          contains:
+                            minLength: 1
+                            type: string
+                          field:
+                            enum:
+                            - title
+                            - url
+                            type: string
+                        required:
+                        - field
+                        - contains
+                        type: object
+                      type: array
+                  type: object
+                selectors:
+                  additionalProperties: true
+                  description: Selectors document, validated against the html2rss
+                    config schema.
+                  type: object
+                strategy:
+                  description: Optional strategy GET /strategies lists; blank uses
+                    the gem default.
+                  type: string
+                url:
+                  type: string
+              required:
+              - url
+              type: object
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    properties:
+                      dom_outline:
+                        description: Repeated containers of the page, from core; empty
+                          unless no items were extracted.
+                        items:
+                          properties:
+                            count:
+                              type: integer
+                            href:
+                              type: string
+                            sample:
+                              type: string
+                            selector:
+                              type: string
+                          required:
+                          - selector
+                          - count
+                          - sample
+                          type: object
+                        type: array
+                      failure:
+                        anyOf:
+                        - description: 'Why a run that reached the page extracted
+                            nothing: core kind, classified code, message.'
+                          properties:
+                            code:
+                              type: string
+                            kind:
+                              type: string
+                            message:
+                              type: string
+                          required:
+                          - kind
+                          - code
+                          - message
+                          type: object
+                        - type: 'null'
+                      failure_kind:
+                        anyOf:
+                        - enum:
+                          - schema
+                          - execution
+                          - min_items
+                          - quality
+                        - type: 'null'
+                      item_count:
+                        description: Full number of extracted items.
+                        type: integer
+                      quality_report:
+                        anyOf:
+                        - properties:
+                            defer_reason:
+                              description: Why to prefer native_feed.
+                              type: string
+                            metrics:
+                              additionalProperties: true
+                              properties:
+                                enhance_gains:
+                                  properties:
+                                    descriptions_added:
+                                      type: integer
+                                    items_probed:
+                                      type: integer
+                                    keys_added:
+                                      additionalProperties:
+                                        type: integer
+                                      type: object
+                                    no_op:
+                                      type: boolean
+                                  required:
+                                  - items_probed
+                                  - keys_added
+                                  - descriptions_added
+                                  - no_op
+                                  type: object
+                                excluded_items:
+                                  description: Items the signed filters dropped; present
+                                    only when > 0.
+                                  type: integer
+                                item_count:
+                                  type: integer
+                              type: object
+                            native_feed:
+                              description: The page's own feed, when core found one.
+                              format: uri
+                              type: string
+                            suggestions:
+                              additionalProperties:
+                                items:
+                                  properties:
+                                    patch:
+                                      additionalProperties: true
+                                      description: Config fragment to deep-merge into
+                                        the options.
+                                      type: object
+                                    summary:
+                                      type: string
+                                  required:
+                                  - patch
+                                  - summary
+                                  type: object
+                                type: array
+                              description: Fixes by warning code, from core; absent
+                                when none applies.
+                              type: object
+                            warnings:
+                              items:
+                                type: string
+                              type: array
+                          required:
+                          - warnings
+                          - metrics
+                          type: object
+                        - type: 'null'
+                      sample_items:
+                        description: Extracted items, truncated at 100; item_count
+                          is the full count.
+                        items:
+                          properties:
+                            published_at:
+                              anyOf:
+                              - format: date-time
+                                type: string
+                              - type: 'null'
+                            title:
+                              type: string
+                            url:
+                              anyOf:
+                              - type: string
+                              - type: 'null'
+                          required:
+                          - title
+                          - url
+                          - published_at
+                          type: object
+                        maxItems: 100
+                        type: array
+                      validation_issues:
+                        anyOf:
+                        - items:
+                            properties:
+                              actual: {}
+                              code:
+                                type: string
+                              expected: {}
+                              message:
+                                type: string
+                              path:
+                                items:
+                                  type: string
+                                type: array
+                            required:
+                            - path
+                            - code
+                            - message
+                            type: object
+                          type: array
+                        - type: 'null'
+                    required:
+                    - item_count
+                    - sample_items
+                    - quality_report
+                    - failure_kind
+                    - validation_issues
+                    - failure
+                    - dom_outline
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - data
+                type: object
+          description: previews with the expansion serving uses, without leaking the
+            RSS
+        '400':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      issues:
+                        items:
+                          properties:
+                            message:
+                              type: string
+                            path:
+                              items:
+                                type: string
+                              type: array
+                          required:
+                          - path
+                          - message
+                          type: object
+                        type: array
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: rejects a malformed body
+        '401':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: requires authentication
+        '403':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is forbidden while the customize is disabled
+        '422':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers a BlockedSurfaceDetected fetch failure like create
+            does
+        '429':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is rate limited
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+        '502':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers a ConnectionFailed fetch failure like create does
+        '503':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers a BotasaurusConnectionFailed fetch failure like create
+            does
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+        '504':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers a RequestTimedOut fetch failure like create does
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+      security:
+      - BearerAuth: []
+      summary: Preview an extraction
+      tags:
+      - Feeds
+  "/feeds/suggestions":
+    post:
+      description: Suggest selectors
+      operationId: suggestFeedSelectors
+      parameters:
+      - in: header
+        name: Authorization
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                items_selector:
+                  type: string
+                url:
+                  type: string
+              required:
+              - url
+              type: object
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    properties:
+                      admission_drops:
+                        additionalProperties:
+                          type: integer
+                        type: object
+                      candidates:
+                        properties:
+                          items:
+                            items:
+                              properties:
+                                enhance:
+                                  type: boolean
+                                sample:
+                                  type: string
+                                selector:
+                                  type: string
+                              required:
+                              - selector
+                              type: object
+                            type: array
+                          link:
+                            items:
+                              properties:
+                                enhance:
+                                  type: boolean
+                                sample:
+                                  type: string
+                                selector:
+                                  type: string
+                              required:
+                              - selector
+                              type: object
+                            type: array
+                          published:
+                            items:
+                              properties:
+                                enhance:
+                                  type: boolean
+                                sample:
+                                  type: string
+                                selector:
+                                  type: string
+                              required:
+                              - selector
+                              type: object
+                            type: array
+                          title:
+                            items:
+                              properties:
+                                enhance:
+                                  type: boolean
+                                sample:
+                                  type: string
+                                selector:
+                                  type: string
+                              required:
+                              - selector
+                              type: object
+                            type: array
+                        required:
+                        - items
+                        - title
+                        - link
+                        - published
+                        type: object
+                      dom_outline:
+                        description: Repeated containers of the page, from core; empty
+                          unless core found no items selector candidate.
+                        items:
+                          properties:
+                            count:
+                              type: integer
+                            href:
+                              type: string
+                            sample:
+                              type: string
+                            selector:
+                              type: string
+                          required:
+                          - selector
+                          - count
+                          - sample
+                          type: object
+                        type: array
+                      segment_strategy:
+                        anyOf:
+                        - type: string
+                        - type: 'null'
+                      strategy:
+                        anyOf:
+                        - type: string
+                        - type: 'null'
+                    required:
+                    - candidates
+                    - strategy
+                    - segment_strategy
+                    - admission_drops
+                    - dom_outline
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - data
+                type: object
+          description: returns ranked buckets, empty when the gem found none
+        '400':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: rejects a malformed body
+        '401':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: requires authentication
+        '403':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is forbidden while the customize is disabled
+        '422':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers a RequestBudgetExceeded capture failure
+        '429':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is rate limited
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+        '502':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers a ConnectionFailed capture failure
+        '503':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers a BotasaurusConnectionFailed capture failure
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+        '504':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: answers 504 when the page fetch times out
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+      security:
+      - BearerAuth: []
+      summary: Suggest selectors
+      tags:
+      - Feeds
+  "/feeds/validate":
+    post:
+      description: Validate feed selectors
+      operationId: validateFeedSelectors
+      parameters:
+      - in: header
+        name: Authorization
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                selectors:
+                  additionalProperties: true
+                  description: Selectors document, validated against the html2rss
+                    config schema.
+                  type: object
+                url:
+                  type: string
+              required:
+              - selectors
+              type: object
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    properties:
+                      report:
+                        properties:
+                          issues:
+                            items:
+                              properties:
+                                actual: {}
+                                code:
+                                  type: string
+                                expected: {}
+                                message:
+                                  type: string
+                                path:
+                                  items:
+                                    type: string
+                                  type: array
+                              required:
+                              - path
+                              - code
+                              - message
+                              type: object
+                            type: array
+                          success:
+                            type: boolean
+                        required:
+                        - success
+                        - issues
+                        type: object
+                      selectors:
+                        anyOf:
+                        - additionalProperties: true
+                          description: Selectors document, validated against the html2rss
+                            config schema.
+                          type: object
+                        - type: 'null'
+                      yaml:
+                        anyOf:
+                        - type: string
+                        - type: 'null'
+                    required:
+                    - report
+                    - selectors
+                    - yaml
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - data
+                type: object
+          description: returns a successful report and exportable YAML
+        '400':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: rejects a malformed body
+        '401':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: requires authentication
+        '403':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is forbidden while the customize is disabled
+        '429':
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    properties:
+                      code:
+                        type: string
+                      kind:
+                        type: string
+                      message:
+                        type: string
+                      next_action:
+                        type: string
+                      retry_action:
+                        type: string
+                      retryable:
+                        type: boolean
+                    required:
+                    - code
+                    - message
+                    - kind
+                    - retryable
+                    - next_action
+                    - retry_action
+                    type: object
+                  success:
+                    type: boolean
+                required:
+                - success
+                - error
+                type: object
+          description: is rate limited
+          headers:
+            Retry-After:
+              description: The number of seconds to wait before retrying the request.
+              schema:
+                type: integer
+      security:
+      - BearerAuth: []
+      summary: Validate feed selectors
       tags:
       - Feeds
   "/feeds/{token}":
@@ -296,42 +2027,39 @@ paths:
               schema:
                 type: string
           description: renders feed for a valid token
-        '401':
+        '400':
           content:
-            application/feed+json:
-              example: '{"version":"https://jsonfeed.org/version/1.1","title":"Error"}'
+            text/plain:
               schema:
                 type: string
-            application/xml:
-              example: |-
-                <?xml version="1.0" encoding="UTF-8"?>
-                <rss version="2.0"><channel><title>Error</title><description>Internal Server Error</description></channel></rss>
+          description: returns bad request when the request cannot be parsed
+        '401':
+          content:
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
               schema:
                 type: string
           description: returns unauthorized for invalid tokens
         '403':
           content:
-            application/feed+json:
-              example: '{"version":"https://jsonfeed.org/version/1.1","title":"Error"}'
-              schema:
-                type: string
-            application/xml:
-              example: |-
-                <?xml version="1.0" encoding="UTF-8"?>
-                <rss version="2.0"><channel><title>Error</title><description>Internal Server Error</description></channel></rss>
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
               schema:
                 type: string
           description: returns forbidden when auto source is disabled
-        '429':
+        '422':
           content:
-            application/feed+json:
-              example: '{"version":"https://jsonfeed.org/version/1.1","title":"Error"}'
+            text/plain:
+              example: We found no items on this page. Try a page that lists them,
+                such as a blog front page or an archive.
               schema:
                 type: string
-            application/xml:
-              example: |-
-                <?xml version="1.0" encoding="UTF-8"?>
-                <rss version="2.0"><channel><title>Error</title><description>Internal Server Error</description></channel></rss>
+          description: returns 422 for empty extraction, or FEED_RECREATE_REQUIRED
+            when the token predates the current parser and must be recreated
+        '429':
+          content:
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
               schema:
                 type: string
           description: returns 429 when rate limit is exceeded
@@ -342,30 +2070,24 @@ paths:
                 type: integer
         '500':
           content:
-            application/feed+json:
-              example: '{"version":"https://jsonfeed.org/version/1.1","title":"Error"}'
-              schema:
-                type: string
-            application/xml:
-              example: |-
-                <?xml version="1.0" encoding="UTF-8"?>
-                <rss version="2.0"><channel><title>Error</title><description>Internal Server Error</description></channel></rss>
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
               schema:
                 type: string
           description: returns non-cacheable feed errors when service generation fails
+        '502':
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: answers 502 when core raises MalformedResponse
         '503':
           content:
-            application/feed+json:
-              example: '{"version":"https://jsonfeed.org/version/1.1","title":"Error"}'
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
               schema:
                 type: string
-            application/xml:
-              example: |-
-                <?xml version="1.0" encoding="UTF-8"?>
-                <rss version="2.0"><channel><title>Error</title><description>Internal Server Error</description></channel></rss>
-              schema:
-                type: string
-          description: returns 503 when the server times out
+          description: returns 503 when the scraper queue times out
           headers:
             Retry-After:
               description: The number of seconds to wait before retrying the request.
@@ -373,14 +2095,8 @@ paths:
                 type: integer
         '504':
           content:
-            application/feed+json:
-              example: '{"version":"https://jsonfeed.org/version/1.1","title":"Error"}'
-              schema:
-                type: string
-            application/xml:
-              example: |-
-                <?xml version="1.0" encoding="UTF-8"?>
-                <rss version="2.0"><channel><title>Error</title><description>Internal Server Error</description></channel></rss>
+            text/plain:
+              example: 'Failed to generate feed: Invalid token'
               schema:
                 type: string
           description: returns 504 when the gateway times out
@@ -463,8 +2179,8 @@ paths:
                       retryable:
                         type: boolean
                     required:
-                    - message
                     - code
+                    - message
                     - kind
                     - retryable
                     - next_action
@@ -497,8 +2213,8 @@ paths:
                       retryable:
                         type: boolean
                     required:
-                    - message
                     - code
+                    - message
                     - kind
                     - retryable
                     - next_action
@@ -661,9 +2377,11 @@ components:
 tags:
 - name: Root
   description: API metadata and service-level information.
+- name: Catalog
+  description: Public feed-directory catalog metadata.
 - name: Health
   description: Health and readiness endpoints.
 - name: Strategies
   description: Feed extraction strategy discovery.
 - name: Feeds
-  description: Feed creation and feed rendering operations.
+  description: Feed creation, rendering, and Customize validate, preview and suggestions.

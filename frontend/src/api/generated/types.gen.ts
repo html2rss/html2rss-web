@@ -13,7 +13,7 @@ export type GetApiMetadataData = {
 
 export type GetApiMetadataResponses = {
     /**
-     * returns API information with trailing slash
+     * returns catalog pointer metadata
      */
     200: {
         data: {
@@ -23,11 +23,16 @@ export type GetApiMetadataResponses = {
                 openapi_url: string;
             };
             instance: {
-                featured_feeds: Array<{
-                    description: string;
-                    path: string;
-                    title: string;
-                }>;
+                catalog: {
+                    enabled: boolean;
+                    url: string;
+                };
+                /**
+                 * Customize capability, present only for an authenticated caller.
+                 */
+                customize?: {
+                    enabled: boolean;
+                };
                 feed_creation: {
                     access_token_required: boolean;
                     enabled: boolean;
@@ -40,8 +45,134 @@ export type GetApiMetadataResponses = {
 
 export type GetApiMetadataResponse = GetApiMetadataResponses[keyof GetApiMetadataResponses];
 
+export type GetConfigCatalogData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/configs';
+};
+
+export type GetConfigCatalogErrors = {
+    /**
+     * returns 404 when the catalog is disabled
+     */
+    404: {
+        error: string;
+    };
+};
+
+export type GetConfigCatalogError = GetConfigCatalogErrors[keyof GetConfigCatalogErrors];
+
+export type GetConfigCatalogResponses = {
+    /**
+     * returns the merged catalog with CORS headers
+     */
+    200: {
+        data: {
+            configs: Array<{
+                channel: {
+                    language: string;
+                    title: string;
+                    url: string;
+                };
+                directory: {
+                    summary: string;
+                    title: string;
+                    topics: Array<string>;
+                };
+                id: string;
+                last_result: {
+                    at: string | null;
+                    code: string | null;
+                    state: string;
+                };
+                parameters: {
+                    /**
+                     * Default value per parameter name.
+                     */
+                    defaults: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Parameter definition per parameter name, from the config.
+                     */
+                    schema: {
+                        [key: string]: unknown;
+                    };
+                };
+                path: string;
+                source: string;
+            }>;
+        };
+        meta: {
+            catalog_version: number;
+            starters: Array<string>;
+            total: number;
+        };
+        success: boolean;
+    };
+};
+
+export type GetConfigCatalogResponse = GetConfigCatalogResponses[keyof GetConfigCatalogResponses];
+
+export type OptionsConfigCatalogData = {
+    body?: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/configs';
+};
+
+export type OptionsConfigCatalogResponses = {
+    /**
+     * responds to preflight requests with CORS headers
+     */
+    204: void;
+};
+
+export type OptionsConfigCatalogResponse = OptionsConfigCatalogResponses[keyof OptionsConfigCatalogResponses];
+
 export type CreateFeedData = {
     body?: {
+        /**
+         * Optional customize auto-source options; rejected together with selectors.
+         */
+        auto_source?: {
+            cleanup?: {
+                keep_sponsored?: boolean;
+            };
+        };
+        /**
+         * Optional customize channel options; the channel URL stays bound to url.
+         */
+        channel?: {
+            language?: string | null;
+            /**
+             * IANA time zone.
+             */
+            time_zone?: string | null;
+        };
+        /**
+         * Optional customize item filters.
+         */
+        filters?: {
+            exclude?: Array<{
+                contains: string;
+                field: 'title' | 'url';
+            }>;
+        };
+        name?: string;
+        /**
+         * Optional customize selectors, validated against the html2rss config schema.
+         */
+        selectors?: {
+            [key: string]: unknown;
+        };
+        /**
+         * Optional strategy GET /strategies lists; ignored with Customize off.
+         */
+        strategy?: string;
         url: string;
     };
     headers: {
@@ -53,6 +184,24 @@ export type CreateFeedData = {
 };
 
 export type CreateFeedErrors = {
+    /**
+     * rejects an invalid body; `issues` names each config key core rejected
+     */
+    400: {
+        error: {
+            code: string;
+            issues?: Array<{
+                message: string;
+                path: Array<string>;
+            }>;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
     /**
      * returns 401 with UNAUTHORIZED error payload
      */
@@ -82,9 +231,37 @@ export type CreateFeedErrors = {
         success: boolean;
     };
     /**
+     * answers 422 FETCH_LIMIT_EXCEEDED when core raises ResponseTooLarge
+     */
+    422: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
      * returns 429 when rate limit is exceeded
      */
     429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers 502 UPSTREAM_ERROR when core raises UnsupportedResponseContentType
+     */
+    502: {
         error: {
             code: string;
             kind: string;
@@ -115,6 +292,91 @@ export type CreateFeedResponses = {
                 updated_at: string;
                 url: string;
             };
+            /**
+             * The extraction create ran, so the result page makes no request of its own.
+             */
+            preview: {
+                /**
+                 * Repeated containers of the page, from core; empty unless no items were extracted.
+                 */
+                dom_outline?: Array<{
+                    count: number;
+                    href?: string;
+                    sample: string;
+                    selector: string;
+                }>;
+                failure?: {
+                    code: string;
+                    kind: string;
+                    message: string;
+                } | null;
+                failure_kind?: 'schema' | 'execution' | 'min_items' | 'quality' | null;
+                /**
+                 * Full number of extracted items.
+                 */
+                item_count: number;
+                /**
+                 * Whether core rates the feed poor; absent when core does not rate it.
+                 */
+                looks_poor?: boolean;
+                quality_report?: {
+                    /**
+                     * Why to prefer native_feed.
+                     */
+                    defer_reason?: string;
+                    metrics: {
+                        enhance_gains?: {
+                            descriptions_added: number;
+                            items_probed: number;
+                            keys_added: {
+                                [key: string]: number;
+                            };
+                            no_op: boolean;
+                        };
+                        /**
+                         * Items the signed filters dropped; present only when > 0.
+                         */
+                        excluded_items?: number;
+                        item_count?: number;
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * The page's own feed, when core found one.
+                     */
+                    native_feed?: string;
+                    /**
+                     * Fixes by warning code, from core; absent when none applies.
+                     */
+                    suggestions?: {
+                        [key: string]: Array<{
+                            /**
+                             * Config fragment to deep-merge into the options.
+                             */
+                            patch: {
+                                [key: string]: unknown;
+                            };
+                            summary: string;
+                        }>;
+                    };
+                    warnings: Array<string>;
+                } | null;
+                /**
+                 * The feed's first 100 items; item_count is the full count.
+                 */
+                sample_items: Array<{
+                    excerpt: string | null;
+                    published_at: string | null;
+                    title: string;
+                    url: string | null;
+                }>;
+                validation_issues?: Array<{
+                    actual?: unknown;
+                    code: string;
+                    expected?: unknown;
+                    message: string;
+                    path: Array<string>;
+                }> | null;
+            };
         };
         meta: {
             created: boolean;
@@ -124,6 +386,549 @@ export type CreateFeedResponses = {
 };
 
 export type CreateFeedResponse = CreateFeedResponses[keyof CreateFeedResponses];
+
+export type PreviewFeedData = {
+    body?: {
+        /**
+         * Optional customize auto-source options; rejected together with selectors.
+         */
+        auto_source?: {
+            cleanup?: {
+                keep_sponsored?: boolean;
+            };
+        };
+        /**
+         * Optional customize channel options; the channel URL stays bound to url.
+         */
+        channel?: {
+            language?: string | null;
+            /**
+             * IANA time zone.
+             */
+            time_zone?: string | null;
+        };
+        /**
+         * Optional customize item filters.
+         */
+        filters?: {
+            exclude?: Array<{
+                contains: string;
+                field: 'title' | 'url';
+            }>;
+        };
+        /**
+         * Selectors document, validated against the html2rss config schema.
+         */
+        selectors?: {
+            [key: string]: unknown;
+        };
+        /**
+         * Optional strategy GET /strategies lists; blank uses the gem default.
+         */
+        strategy?: string;
+        url: string;
+    };
+    headers: {
+        Authorization: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/feeds/preview';
+};
+
+export type PreviewFeedErrors = {
+    /**
+     * rejects a malformed body
+     */
+    400: {
+        error: {
+            code: string;
+            issues?: Array<{
+                message: string;
+                path: Array<string>;
+            }>;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * requires authentication
+     */
+    401: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is forbidden while the customize is disabled
+     */
+    403: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers a BlockedSurfaceDetected fetch failure like create does
+     */
+    422: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is rate limited
+     */
+    429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers a ConnectionFailed fetch failure like create does
+     */
+    502: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers a BotasaurusConnectionFailed fetch failure like create does
+     */
+    503: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers a RequestTimedOut fetch failure like create does
+     */
+    504: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+};
+
+export type PreviewFeedError = PreviewFeedErrors[keyof PreviewFeedErrors];
+
+export type PreviewFeedResponses = {
+    /**
+     * previews with the expansion serving uses, without leaking the RSS
+     */
+    200: {
+        data: {
+            /**
+             * Repeated containers of the page, from core; empty unless no items were extracted.
+             */
+            dom_outline: Array<{
+                count: number;
+                href?: string;
+                sample: string;
+                selector: string;
+            }>;
+            failure: {
+                code: string;
+                kind: string;
+                message: string;
+            } | null;
+            failure_kind: 'schema' | 'execution' | 'min_items' | 'quality' | null;
+            /**
+             * Full number of extracted items.
+             */
+            item_count: number;
+            quality_report: {
+                /**
+                 * Why to prefer native_feed.
+                 */
+                defer_reason?: string;
+                metrics: {
+                    enhance_gains?: {
+                        descriptions_added: number;
+                        items_probed: number;
+                        keys_added: {
+                            [key: string]: number;
+                        };
+                        no_op: boolean;
+                    };
+                    /**
+                     * Items the signed filters dropped; present only when > 0.
+                     */
+                    excluded_items?: number;
+                    item_count?: number;
+                    [key: string]: unknown;
+                };
+                /**
+                 * The page's own feed, when core found one.
+                 */
+                native_feed?: string;
+                /**
+                 * Fixes by warning code, from core; absent when none applies.
+                 */
+                suggestions?: {
+                    [key: string]: Array<{
+                        /**
+                         * Config fragment to deep-merge into the options.
+                         */
+                        patch: {
+                            [key: string]: unknown;
+                        };
+                        summary: string;
+                    }>;
+                };
+                warnings: Array<string>;
+            } | null;
+            /**
+             * Extracted items, truncated at 100; item_count is the full count.
+             */
+            sample_items: Array<{
+                published_at: string | null;
+                title: string;
+                url: string | null;
+            }>;
+            validation_issues: Array<{
+                actual?: unknown;
+                code: string;
+                expected?: unknown;
+                message: string;
+                path: Array<string>;
+            }> | null;
+        };
+        success: boolean;
+    };
+};
+
+export type PreviewFeedResponse = PreviewFeedResponses[keyof PreviewFeedResponses];
+
+export type SuggestFeedSelectorsData = {
+    body?: {
+        items_selector?: string;
+        url: string;
+    };
+    headers: {
+        Authorization: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/feeds/suggestions';
+};
+
+export type SuggestFeedSelectorsErrors = {
+    /**
+     * rejects a malformed body
+     */
+    400: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * requires authentication
+     */
+    401: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is forbidden while the customize is disabled
+     */
+    403: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers a RequestBudgetExceeded capture failure
+     */
+    422: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is rate limited
+     */
+    429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers a ConnectionFailed capture failure
+     */
+    502: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers a BotasaurusConnectionFailed capture failure
+     */
+    503: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * answers 504 when the page fetch times out
+     */
+    504: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+};
+
+export type SuggestFeedSelectorsError = SuggestFeedSelectorsErrors[keyof SuggestFeedSelectorsErrors];
+
+export type SuggestFeedSelectorsResponses = {
+    /**
+     * returns ranked buckets, empty when the gem found none
+     */
+    200: {
+        data: {
+            admission_drops: {
+                [key: string]: number;
+            };
+            candidates: {
+                items: Array<{
+                    enhance?: boolean;
+                    sample?: string;
+                    selector: string;
+                }>;
+                link: Array<{
+                    enhance?: boolean;
+                    sample?: string;
+                    selector: string;
+                }>;
+                published: Array<{
+                    enhance?: boolean;
+                    sample?: string;
+                    selector: string;
+                }>;
+                title: Array<{
+                    enhance?: boolean;
+                    sample?: string;
+                    selector: string;
+                }>;
+            };
+            /**
+             * Repeated containers of the page, from core; empty unless core found no items selector candidate.
+             */
+            dom_outline: Array<{
+                count: number;
+                href?: string;
+                sample: string;
+                selector: string;
+            }>;
+            segment_strategy: string | null;
+            strategy: string | null;
+        };
+        success: boolean;
+    };
+};
+
+export type SuggestFeedSelectorsResponse = SuggestFeedSelectorsResponses[keyof SuggestFeedSelectorsResponses];
+
+export type ValidateFeedSelectorsData = {
+    body?: {
+        /**
+         * Selectors document, validated against the html2rss config schema.
+         */
+        selectors: {
+            [key: string]: unknown;
+        };
+        url?: string;
+    };
+    headers: {
+        Authorization: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/feeds/validate';
+};
+
+export type ValidateFeedSelectorsErrors = {
+    /**
+     * rejects a malformed body
+     */
+    400: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * requires authentication
+     */
+    401: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is forbidden while the customize is disabled
+     */
+    403: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+    /**
+     * is rate limited
+     */
+    429: {
+        error: {
+            code: string;
+            kind: string;
+            message: string;
+            next_action: string;
+            retry_action: string;
+            retryable: boolean;
+        };
+        success: boolean;
+    };
+};
+
+export type ValidateFeedSelectorsError = ValidateFeedSelectorsErrors[keyof ValidateFeedSelectorsErrors];
+
+export type ValidateFeedSelectorsResponses = {
+    /**
+     * returns a successful report and exportable YAML
+     */
+    200: {
+        data: {
+            report: {
+                issues: Array<{
+                    actual?: unknown;
+                    code: string;
+                    expected?: unknown;
+                    message: string;
+                    path: Array<string>;
+                }>;
+                success: boolean;
+            };
+            selectors: {
+                [key: string]: unknown;
+            } | null;
+            yaml: string | null;
+        };
+        success: boolean;
+    };
+};
+
+export type ValidateFeedSelectorsResponse = ValidateFeedSelectorsResponses[keyof ValidateFeedSelectorsResponses];
 
 export type RenderFeedByTokenData = {
     body?: never;
@@ -136,6 +941,10 @@ export type RenderFeedByTokenData = {
 
 export type RenderFeedByTokenErrors = {
     /**
+     * returns bad request when the request cannot be parsed
+     */
+    400: string;
+    /**
      * returns unauthorized for invalid tokens
      */
     401: string;
@@ -143,6 +952,10 @@ export type RenderFeedByTokenErrors = {
      * returns forbidden when auto source is disabled
      */
     403: string;
+    /**
+     * returns 422 for empty extraction, or FEED_RECREATE_REQUIRED when the token predates the current parser and must be recreated
+     */
+    422: string;
     /**
      * returns 429 when rate limit is exceeded
      */
@@ -152,7 +965,11 @@ export type RenderFeedByTokenErrors = {
      */
     500: string;
     /**
-     * returns 503 when the server times out
+     * answers 502 when core raises MalformedResponse
+     */
+    502: string;
+    /**
+     * returns 503 when the scraper queue times out
      */
     503: string;
     /**

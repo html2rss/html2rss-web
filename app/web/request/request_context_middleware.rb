@@ -3,16 +3,15 @@
 require 'rack/request'
 require 'securerandom'
 require 'time'
-require_relative '../security/log_sanitizer'
 
 module Html2rss
   module Web
     ##
     # Rack middleware that initializes request correlation context.
     class RequestContextMiddleware
-      ROUTE_PREFIX_TO_GROUP = {
-        '/api/v1' => 'api_v1'
-      }.freeze
+      API_ROOT = RequestTarget::API_ROOT_PATH
+      HEALTH_PATHS = Set["#{API_ROOT}/health", "#{API_ROOT}/health/live", "#{API_ROOT}/health/ready"].freeze
+      FEED_RENDER_PATH = %r{\A#{Regexp.escape(RequestTarget::FEEDS_PATH)}/[^/]+\z}
 
       # @param app [#call]
       def initialize(app)
@@ -36,34 +35,62 @@ module Html2rss
       # @param request [Rack::Request]
       # @return [String]
       def request_id_for(request)
-        incoming = request.get_header('HTTP_X_REQUEST_ID').to_s.strip
+        incoming = LogSanitizer.truncate(printable(request.get_header('HTTP_X_REQUEST_ID')))
         return incoming unless incoming.empty?
 
         SecureRandom.hex(8)
       end
 
-      # @param path [String]
-      # @return [String]
-      def route_group_for(path)
-        ROUTE_PREFIX_TO_GROUP.each do |prefix, group|
-          return group if path == prefix || path.start_with?("#{prefix}/")
-        end
+      # @param value [Object]
+      # @return [String] +value+ without control or other non-printable characters
+      def printable(value) = LogSanitizer.scrub(value).gsub(/[^[:print:]]/, '').strip
 
-        'static'
+      # Reads the query only: parsing the body here would fail on uploads the client cut short.
+      #
+      # @param request [Rack::Request]
+      # @return [String, nil] nil when the query is absent, malformed, or not a single value
+      def strategy_for(request)
+        strategy = request.GET['strategy']
+        LogSanitizer.truncate(strategy) if strategy.is_a?(String)
+      rescue Rack::BadRequest
+        nil
+      end
+
+      # @param path [String]
+      # @param http_method [String]
+      # @return [String]
+      def route_group_for(path, http_method)
+        return 'health' if HEALTH_PATHS.include?(path)
+
+        case [http_method, path]
+        in ['GET', ^("#{API_ROOT}/configs")] then 'catalog'
+        in ['POST', ^(RequestTarget::FEEDS_PATH)] then 'feed_create'
+        in ['POST', String] if Routes::ApiV1::FeedRoutes.customize_path?(path) then 'customize'
+        in ['GET', String] if feed_render_path?(path) then 'feed_render'
+        else 'static'
+        end
+      end
+
+      # @param path [String]
+      # @return [Boolean]
+      def feed_render_path?(path)
+        return !Routes::ApiV1::FeedRoutes.customize_path?(path) if FEED_RENDER_PATH === path
+
+        !RequestTarget.api_path?(path) && Routes::FeedPages.feed_path?(path)
       end
 
       # @param request [Rack::Request]
       # @return [Html2rss::Web::RequestContext::Context]
       def build_context(request)
-        path = request.path_info.to_s
+        path = LogSanitizer.scrub(request.path_info)
+        http_method = request.request_method.to_s.upcase
         RequestContext::Context.new(
           request_id: request_id_for(request),
           path: LogSanitizer.sanitize_path(path),
-          http_method: request.request_method.to_s.upcase,
-          route_group: route_group_for(path),
-          actor: nil,
-          strategy: request.params['strategy'],
-          started_at: Time.now.utc.iso8601
+          http_method:,
+          route_group: route_group_for(path, http_method),
+          actor: nil, strategy: strategy_for(request), started_at: Time.now.utc.iso8601,
+          monotonic_start: Process.clock_gettime(Process::CLOCK_MONOTONIC)
         )
       end
 

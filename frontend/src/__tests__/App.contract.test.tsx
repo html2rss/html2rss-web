@@ -3,19 +3,20 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/preact';
 import { http, HttpResponse } from 'msw';
 import { server, buildFeedResponse, buildStructuredErrorResponse } from './mocks/server';
 import { App } from '../components/App';
+import { COPY } from '../journey/copy';
 
 describe('App contract', () => {
   const token = 'contract-token';
 
   beforeEach(() => {
-    globalThis.history.replaceState({}, '', 'http://localhost:3000/#/create');
-    globalThis.localStorage.clear();
-    globalThis.sessionStorage.clear();
-    globalThis.sessionStorage.setItem('html2rss_access_token', token);
+    history.replaceState({}, '', 'http://localhost:3000/#/create');
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem('html2rss_access_token', token);
   });
 
   it('shows feed result when the API returns structured create payload and preview feed', async () => {
-    const nativeFetch = globalThis.fetch;
+    const nativeFetch = fetch;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       if (String(input).endsWith('/api/v1/feeds/generated-token.json')) {
         expect((init?.headers as Record<string, string> | undefined)?.Accept).toBe('application/feed+json');
@@ -94,27 +95,27 @@ describe('App contract', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Page URL')).toBeInTheDocument();
+      expect(screen.getByLabelText(COPY.urlLabel)).toBeInTheDocument();
     });
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
 
-    const urlInput = screen.getByLabelText('Page URL') as HTMLInputElement;
+    const urlInput = screen.getByLabelText(COPY.urlLabel) as HTMLInputElement;
     fireEvent.input(urlInput, { target: { value: 'https://example.com/articles' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Generate feed URL' }));
+    fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
 
     await waitFor(() => {
-      expect(screen.getByText('Feed ready')).toBeInTheDocument();
+      expect(screen.getByText(COPY.feedReady)).toBeInTheDocument();
       expect(screen.getByText('Example Feed')).toBeInTheDocument();
-      expect(document.querySelector('.result-shell')).toHaveAttribute('data-state', 'result');
-      expect(screen.getByLabelText('Feed URL')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Copy feed URL' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Create another feed' })).toBeInTheDocument();
-      expect(screen.getByText('Latest items from this feed')).toBeInTheDocument();
+      expect(document.querySelector('.workbench')).toBeInTheDocument();
+      expect(screen.getByLabelText(COPY.feedUrl)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: COPY.copyFeedUrl })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: COPY.createAnother })).toBeInTheDocument();
+      expect(screen.getByText(COPY.previewItemCount(1))).toBeInTheDocument();
     });
     fetchSpy.mockRestore();
   });
 
-  it('reopens token recovery when a saved token is rejected by structured auth metadata', async () => {
+  it('reopens the token gate when a saved token is rejected by structured auth metadata', async () => {
     server.use(
       http.post('/api/v1/feeds', async () =>
         HttpResponse.json(
@@ -134,18 +135,19 @@ describe('App contract', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Page URL')).toBeInTheDocument();
+      expect(screen.getByLabelText(COPY.urlLabel)).toBeInTheDocument();
     });
 
-    fireEvent.input(screen.getByLabelText('Page URL'), {
+    fireEvent.input(screen.getByLabelText(COPY.urlLabel), {
       target: { value: 'https://example.com/articles' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Generate feed URL' }));
+    fireEvent.click(screen.getByRole('button', { name: COPY.createFeed }));
 
-    await screen.findByText('Access token was rejected. Paste a valid token to continue.');
+    await screen.findByText(COPY.tokenRejected);
 
-    expect(screen.getByText('Enter access token')).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't create feed yet")).not.toBeInTheDocument();
-    expect(globalThis.sessionStorage.getItem('html2rss_access_token')).toBeNull();
+    expect(screen.getByRole('heading', { name: COPY.tokenTitle })).toBeInTheDocument();
+    expect(screen.queryByText(COPY.createFailedTitle)).not.toBeInTheDocument();
+    expect(localStorage.getItem('html2rss_access_token')).toBeNull();
+    expect(sessionStorage.getItem('html2rss_access_token')).toBeNull();
   });
 });

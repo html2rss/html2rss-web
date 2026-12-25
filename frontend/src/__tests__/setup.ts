@@ -1,6 +1,18 @@
 import '@testing-library/jest-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
-import { cleanup } from '@testing-library/preact';
+import { cleanup, configure } from '@testing-library/preact';
+import { options } from 'preact';
+
+// Preact flushes effects after paint through rAF plus a fallback timer, and the
+// timer calls cancelAnimationFrame. A timer that fires after jsdom tears down
+// throws "cancelAnimationFrame is not defined" and fails the run. A timer-only
+// scheduler needs no rAF globals.
+options.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+
+// findBy and waitFor return the moment they pass, so a larger budget costs nothing when green. The
+// 1 s default is smaller than one loaded render-and-fetch round trip, and under fake timers it also
+// bounds how many polling ticks run before a mocked request can settle.
+configure({ asyncUtilTimeout: 5000 });
 
 let server: typeof import('./mocks/server').server;
 
@@ -40,7 +52,7 @@ const createStorageMock = () => {
       clear: vi.fn(() => {
         store.clear();
       }),
-      // eslint-disable-next-line unicorn/no-null -- Web Storage key() returns null for out-of-range indexes.
+      // eslint-disable-next-line unicorn/no-null, unicorn/prefer-iterator-to-array -- Web Storage key() returns null for out-of-range indexes.
       key: vi.fn((index: number) => [...store.keys()][index] ?? null),
     },
   };
@@ -49,16 +61,17 @@ const createStorageMock = () => {
 const local = createStorageMock();
 const session = createStorageMock();
 
-Object.defineProperty(globalThis, 'localStorage', {
-  value: local.api,
-  configurable: true,
-  writable: true,
-});
-
-Object.defineProperty(globalThis, 'sessionStorage', {
-  value: session.api,
-  configurable: true,
-  writable: true,
+Object.defineProperties(globalThis, {
+  localStorage: {
+    value: local.api,
+    configurable: true,
+    writable: true,
+  },
+  sessionStorage: {
+    value: session.api,
+    configurable: true,
+    writable: true,
+  },
 });
 
 beforeEach(() => {
@@ -88,6 +101,7 @@ Element.prototype.scrollIntoView = vi.fn();
 
 // Wire up MSW in node environment
 beforeAll(async () => {
+  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function
   ({ server } = await import('./mocks/server'));
   server.listen({ onUnhandledRequest: 'error' });
 });

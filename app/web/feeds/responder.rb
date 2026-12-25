@@ -3,19 +3,24 @@
 module Html2rss
   module Web
     module Feeds
-      ##
-      # Resolves, renders, and writes feed responses for both token and legacy routes.
+      # Resolves, renders, and emits feed responses for both token and legacy routes.
       module Responder
+        FEED_PAGE_PATH = '/#/feed/'
+        private_constant :FEED_PAGE_PATH
+
         class << self
+          # Browser navigations get a 303 to the public feed page; every other request gets the feed bytes.
+          # A request with a query string is served as a feed, because the page's hash route drops the query.
+          #
           # @param request [Rack::Request]
           # @param target_kind [Symbol]
           # @param identifier [String]
-          # @return [String] serialized feed body.
+          # @return [String] serialized feed body, or an empty body for the redirect.
           def call(request:, target_kind:, identifier:)
-            feed_request, resolved_source, result = resolve_request(request:, target_kind:, identifier:)
-            body = write_response(response: request.response, representation: feed_request.representation, result:)
-            emit_response_result(target_kind:, identifier:, feed_request:, resolved_source:, result:)
-            body
+            Renderer.vary_on_navigation(request.response)
+            return redirect_to_feed_page(request) if browser_navigation?(request)
+
+            render_feed(request, target_kind, identifier)
           rescue StandardError => error
             emit_failure(target_kind:, identifier:, error:)
             raise
@@ -26,122 +31,109 @@ module Html2rss
           # @param request [Rack::Request]
           # @param target_kind [Symbol]
           # @param identifier [String]
-          # @return [Array<(Html2rss::Web::Feeds::Contracts::Request, Html2rss::Web::Feeds::Contracts::ResolvedSource, Html2rss::Web::Feeds::Contracts::RenderResult)>]
-          def resolve_request(request:, target_kind:, identifier:)
-            feed_request = Request.call(request:, target_kind:, identifier:)
+          # @return [String]
+          def render_feed(request, target_kind, identifier)
+            feed_request = Contracts::Request.from_rack_request(request, target_kind:, identifier:)
             resolved_source = SourceResolver.call(feed_request)
             result = Service.call(resolved_source)
-            [feed_request, resolved_source, result]
+            Renderer.render(result, response: request.response, request:).tap { emit_result(resolved_source, result) }
           end
 
-          # @param feed_request [Html2rss::Web::Feeds::Contracts::Request]
-          # @param identifier [String]
-          # @return [String]
-          def normalized_identifier(feed_request, identifier)
-            feed_request.feed_name || identifier
+          # @param request [Rack::Request]
+          # @return [Boolean]
+          def browser_navigation?(request)
+            request.get_header('HTTP_SEC_FETCH_DEST') == 'document' &&
+              request.get_header('HTTP_SEC_FETCH_MODE') == 'navigate' && request.query_string.to_s.empty?
           end
 
-          # @param target_kind [Symbol]
-          # @param identifier [String]
-          # @param feed_request [Html2rss::Web::Feeds::Contracts::Request]
+          # @param request [Rack::Request]
+          # @return [String] empty body
+          def redirect_to_feed_page(request)
+            path = FormatNegotiation.strip_known_extension(request.path).delete_prefix('/')
+            request.response.status = 303
+            request.response['Location'] = "#{FEED_PAGE_PATH}#{path}"
+            ''
+          end
+
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @return [void]
-          def emit_response_result(target_kind:, identifier:, feed_request:, resolved_source:, result:)
-            emit_result(
-              target_kind:,
-              identifier: normalized_identifier(feed_request, identifier),
-              resolved_source:,
-              result:
+          def emit_result(resolved_source, result)
+            Observability.emit(
+              event_name: 'feed.render',
+              outcome: result.status == :ok ? 'success' : 'failure',
+              details: render_details(resolved_source, cache: result.cache_status.to_s, **status_details(result)),
+              level: result.status == :ok ? :info : result.decision.log_level
             )
           end
 
-          # @param response [Rack::Response]
-          # @param representation [Symbol]
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
-          # @return [String]
-          def write_response(response:, representation:, result:)
-            response.status = status_for(result.status)
-            response['Content-Type'] = FeedResponseFormat.content_type(representation)
-            apply_cache_headers(response, result)
-            ::Html2rss::Web::HttpCache.vary(response, 'Accept')
-            render_result(result, representation)
-          end
-
-          # @param response [Rack::Response]
-          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
-          # @return [void]
-          def apply_cache_headers(response, result)
-            return ::Html2rss::Web::HttpCache.expires_now(response) if result.status == :error
-
-            ::Html2rss::Web::HttpCache.expires(response, result.ttl_seconds, cache_control: 'public')
+          # @return [Hash{Symbol=>Object}]
+          def status_details(result)
+            case result.status
+            in :ok then feed_status_details(result)
+            in :empty then empty_status_details(result)
+            in :error then failure_details_for(result)
+            end
           end
 
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
-          # @param representation [Symbol]
-          # @return [String]
-          def render_result(result, representation)
-            return JsonRenderer.call(result) if representation == FeedResponseFormat::JSON_FEED
-
-            RssRenderer.call(result)
+          # @return [Hash{Symbol=>Object}]
+          def empty_status_details(result)
+            {
+              reason: empty_reason_for(result),
+              **failure_details_for(result)
+            }
           end
 
-          # @param target_kind [Symbol]
-          # @param identifier [String]
-          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
+          # Projects Decision + Diagnostics fields already on the result (no new inventory).
+          #
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
-          # @return [void]
-          def emit_result(target_kind:, identifier:, resolved_source:, result:)
-            return emit_success(target_kind:, identifier:, resolved_source:) if result.status == :ok
-            return emit_empty(target_kind:, identifier:, resolved_source:, result:) if result.status == :empty
-
-            emit_failure(
-              target_kind:,
-              identifier:,
-              error: Html2rss::Web::InternalServerError.new(
-                result.error_message || result.message || Html2rss::Web::HttpError::DEFAULT_MESSAGE
-              )
+          # @return [Hash{Symbol=>Object}]
+          def failure_details_for(result)
+            failure_details(
+              error_code: result.decision.code,
+              error_class: result.error_class,
+              error_message: result.error_message || result.client_message,
+              cacheable: result.decision.cacheable,
+              diagnostics: result.diagnostics
             )
           end
 
-          # @param target_kind [Symbol]
-          # @param identifier [String]
-          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @return [void]
-          def emit_success(target_kind:, identifier:, resolved_source:)
-            details = {
-              url: resolved_source.generator_input.dig(:channel, :url)
-            }
-            strategy = resolved_source.generator_input[:strategy]
-            details[:strategy] = strategy if strategy
-            details[:feed_name] = identifier if target_kind == :static
-
-            Observability.emit(event_name: 'feed.render', outcome: 'success', details:, level: :info)
+          # Shared failure detail shape for RenderResult and exception emit paths.
+          #
+          # @param error_code [String]
+          # @param error_class [String, nil]
+          # @param error_message [String, nil]
+          # @param cacheable [Boolean]
+          # @param diagnostics [Html2rss::Web::ErrorClassifier::Diagnostics]
+          # @return [Hash{Symbol=>Object}]
+          def failure_details(error_code:, error_class:, error_message:, cacheable:, diagnostics:)
+            { error_code:, error_class:, error_message:, cacheable:, **diagnostics.to_h }.compact
           end
 
-          # @param target_kind [Symbol]
-          # @param identifier [String]
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
-          # @return [void]
-          def emit_empty(target_kind:, identifier:, resolved_source:, result:)
-            details = {
-              url: resolved_source.generator_input.dig(:channel, :url),
-              reason: empty_reason_for(result)
-            }
-            strategy = resolved_source.generator_input[:strategy]
-            details[:strategy] = strategy if strategy
-            details[:feed_name] = identifier if target_kind == :static
+          # @param extras [Hash{Symbol=>Object}]
+          # @return [Hash{Symbol=>Object}]
+          def render_details(resolved_source, **extras)
+            { url: resolved_source.url, **extras, strategy: resolved_source.strategy,
+              feed_name: resolved_source.feed_name }.compact
+          end
 
-            Observability.emit(event_name: 'feed.render', outcome: 'failure', details:, level: :warn)
+          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
+          # @return [Hash{Symbol=>Object}]
+          def feed_status_details(result)
+            status = result.scraper_status
+            status ? { scraper_status: status.to_h } : {}
           end
 
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @return [String]
           def empty_reason_for(result)
-            return 'content_extraction_empty' if result.error_kind == :extraction_empty
+            reason = result.empty_reason
+            raise ArgumentError, 'empty RenderResult requires empty_reason' if reason.to_s.empty?
 
-            'feed_empty'
+            reason
           end
 
           # @param target_kind [Symbol]
@@ -149,19 +141,20 @@ module Html2rss
           # @param error [StandardError]
           # @return [void]
           def emit_failure(target_kind:, identifier:, error:)
-            details = { error_class: error.class.name, error_message: error.message }
+            decision = ErrorClassifier.classify(error)
+            details = failure_details(
+              error_code: decision.code, error_class: error.class.name, error_message: error.message,
+              cacheable: decision.cacheable, diagnostics: ErrorClassifier::Diagnostics.from_error(error)
+            )
             details[:feed_name] = identifier if target_kind == :static
-
-            Observability.emit(event_name: 'feed.render', outcome: 'failure', details:, level: :warn)
+            emit_failure_event(details, decision)
           end
 
-          # @param status [Symbol]
-          # @return [Integer]
-          def status_for(status)
-            return 200 if status == :ok
-            return 422 if status == :empty
-
-            500
+          # @param details [Hash{Symbol=>Object}]
+          # @param decision [Html2rss::Web::ErrorClassifier::Decision]
+          # @return [void]
+          def emit_failure_event(details, decision)
+            Observability.emit(event_name: 'feed.render', outcome: 'failure', level: decision.log_level, details:)
           end
         end
       end

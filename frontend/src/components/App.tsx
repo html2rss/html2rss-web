@@ -1,344 +1,255 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { ResultDisplay } from './ResultDisplay';
-import { CreateFeedPanel, UtilityStrip } from './AppPanels';
-import { useAccessToken } from '../hooks/useAccessToken';
-import { useApiMetadata } from '../hooks/useApiMetadata';
-import { useFeedConversion } from '../hooks/useFeedConversion';
-import { useAppRoute } from '../routes/appRoute';
-import { clearFeedDraftState, loadFeedDraftState, saveFeedDraftState } from '../utils/feedWorkflowStorage';
-import { normalizeUserUrl } from '../utils/url';
-import type { WorkflowState } from './AppPanels';
-import type { FeedCreationError } from '../api/contracts';
+import { useEffect, useRef } from 'preact/hooks';
+import { FeedWorkspace, PublicFeedPage } from './FeedWorkspace';
+import { CreateFeedPanel, ProjectLinks, TaskLinks } from './AppPanels';
+import { focusTopBarControl, TopBar } from './TopBar';
+import { IosShortcutHelp } from './IosShortcutHelp';
+import { CUSTOMIZE_ENTRY_ID, CustomizeWorkspace } from '../customize';
+import { Notice } from './Notice';
+import { COPY } from '../journey/copy';
+import { useSession } from '../session';
+import { useFeedFlow, type UtilityHelpKind } from '../feed';
+import { buildCreatePrefillPrefix, useAppRoute } from '../routes/appRoute';
 
-const EMPTY_FEED_ERRORS = { url: '', form: '' };
-const DEFAULT_FEED_CREATION = { enabled: true, access_token_required: true };
-
-function deriveWorkflowState({
-  conversionError,
-  feedFieldErrors,
-  isConverting,
-  routeKind,
-  tokenError,
-  tokenStateError,
-  metadataError,
-}: {
-  conversionError?: FeedCreationError;
-  feedFieldErrors: { url: string; form: string };
-  isConverting: boolean;
-  routeKind: string;
-  tokenError: string;
-  tokenStateError?: string;
-  metadataError?: string;
-}): WorkflowState {
-  if (tokenStateError || metadataError) return 'error';
-  if (routeKind === 'token' || tokenError) return 'token_prompt';
-  if (conversionError?.nextAction === 'enter_token' || conversionError?.kind === 'auth')
-    return 'token_prompt';
-  if (routeKind === 'result') return 'result';
-  if (feedFieldErrors.url || feedFieldErrors.form || conversionError?.nextAction === 'correct_input') {
-    return 'error';
-  }
-  if (isConverting) return 'submitting';
-
-  if (conversionError) return 'error';
-
-  return 'create';
-}
-
-function BrandLockup({ onNavigateHome }: { onNavigateHome: () => void }) {
-  return (
-    <a
-      class="brand-lockup"
-      href="/#/create"
-      aria-label="html2rss"
-      onClick={(event) => {
-        event.preventDefault();
-        onNavigateHome();
-      }}
-    >
-      <span class="brand-lockup__mark" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </span>
-      <strong class="brand-lockup__wordmark">html2rss</strong>
-    </a>
-  );
+function utilityHelpControlId(kind: UtilityHelpKind): string {
+  return kind === 'bookmarklet' ? 'bookmarklet' : 'ios-shortcut';
 }
 
 export function App() {
-  const { route, navigate } = useAppRoute();
+  const { route, navigate, createEntryKey } = useAppRoute();
+  const dismissHelpButtonReference = useRef<HTMLButtonElement>(null);
+  const lastUtilityHelpReference = useRef<UtilityHelpKind | undefined>(undefined);
+  const createPrefillPrefix = buildCreatePrefillPrefix();
+
   const {
     token,
     hasToken,
+    metadata,
+    catalogEntries,
+    featuredFeeds,
+    isLoading: sessionLoading,
+    metadataError,
+    tokenStateError,
     saveToken,
     clearToken,
-    isLoading: tokenLoading,
-    error: tokenStateError,
-  } = useAccessToken();
-  const { metadata, isLoading: metadataLoading, error: metadataError } = useApiMetadata();
-  const {
-    isConverting,
-    result,
-    error: conversionError,
-    convertFeed,
-    clearError,
-    clearResult,
-    retryPreviewFetch,
-  } = useFeedConversion();
+    feedCreationEnabled,
+    mayCreate,
+  } = useSession();
 
-  const [feedFormData, setFeedFormData] = useState(() => loadFeedDraftState() ?? { url: '' });
-  const [feedFieldErrors, setFeedFieldErrors] = useState(EMPTY_FEED_ERRORS);
-  const [tokenDraft, setTokenDraft] = useState('');
-  const [tokenError, setTokenError] = useState('');
-  const [focusCreateComposerKey, setFocusCreateComposerKey] = useState(0);
-  const autoSubmitUrlReference = useRef<string | undefined>(route.prefillUrl);
-  const hasAutoSubmittedReference = useRef(false);
-  const isTokenRoute = route.kind === 'token';
-  const activeResult =
-    route.kind === 'result' && result?.feed.feed_token === route.feedToken ? result : undefined;
-  let visibleRouteKind = 'create';
-  if (activeResult) {
-    visibleRouteKind = 'result';
-  } else if (isTokenRoute) {
-    visibleRouteKind = 'token';
-  }
-  const workflowState: WorkflowState = deriveWorkflowState({
-    conversionError,
+  const {
+    viewModel,
+    isCreating,
+    clearError,
+    feedFormData,
     feedFieldErrors,
-    isConverting,
-    routeKind: visibleRouteKind,
-    tokenError,
-    tokenStateError,
-    metadataError,
+    tokenDraft,
+    utilityHelp,
+    focusCreateComposerKey,
+    submitDisabled: flowSubmitDisabled,
+    onFeedFieldChange,
+    onFeedSubmit,
+    onSaveToken,
+    onCancelTokenPrompt,
+    onRetryCreate,
+    onCreateAnother,
+    customizeSaveError,
+    onOpenCustomize,
+    onCloseCustomize,
+    onCustomizeSave,
+    onCustomizeAuthFailure,
+    setUtilityHelp,
+    setTokenDraft,
+    setTokenError,
+  } = useFeedFlow({
+    token,
+    isLoading: sessionLoading,
+    feedCreationEnabled,
+    mayCreate,
+    saveToken,
+    clearToken,
+    route,
+    navigate,
+    createEntryKey,
   });
 
   useEffect(() => {
-    if (!route.prefillUrl) return;
-    autoSubmitUrlReference.current = route.prefillUrl;
-    if (feedFormData.url) return;
+    if (!utilityHelp) return;
 
-    setFeedFormData((previous) => ({ ...previous, url: route.prefillUrl ?? previous.url }));
-  }, [feedFormData.url, route.prefillUrl]);
-
-  const feedCreation = metadata?.instance.feed_creation ?? DEFAULT_FEED_CREATION;
-  const featuredFeeds = metadata?.instance.featured_feeds ?? [];
-  const submitDisabled = isConverting || !feedCreation.enabled || isTokenRoute;
-
-  const setFeedField = (key: 'url', value: string) => {
-    setFeedFormData((previous) => {
-      const next = { ...previous, [key]: value };
-      if (next.url.trim()) {
-        saveFeedDraftState(next);
-      } else {
-        clearFeedDraftState();
-      }
-      return next;
+    lastUtilityHelpReference.current = utilityHelp;
+    const focusHandle = requestAnimationFrame(() => {
+      dismissHelpButtonReference.current?.focus();
     });
-    setFeedFieldErrors((previous) => ({ ...previous, url: '', form: '' }));
-    clearError();
-  };
+    return () => cancelAnimationFrame(focusHandle);
+  }, [utilityHelp]);
 
-  const attemptFeedCreation = async (accessToken: string) => {
-    const normalizedUrl = normalizeUserUrl(feedFormData.url);
-
-    if (!normalizedUrl) {
-      setFeedFieldErrors({ ...EMPTY_FEED_ERRORS, url: 'Source URL is required.' });
-      return false;
-    }
-
-    if (!feedCreation.enabled) {
-      setFeedFieldErrors({
-        ...EMPTY_FEED_ERRORS,
-        form: 'Feed creation is disabled on this instance.',
-      });
-      return false;
-    }
-
-    if (feedCreation.access_token_required && !accessToken) {
-      setFeedFormData((previous) => ({ ...previous, url: normalizedUrl }));
-      clearError();
-      setTokenError('');
-      if (route.kind !== 'token') navigate({ kind: 'token', prefillUrl: normalizedUrl });
-      return false;
-    }
-
-    try {
-      setFeedFormData((previous) => ({ ...previous, url: normalizedUrl }));
-      const createdResult = await convertFeed(normalizedUrl, accessToken);
-      clearFeedDraftState();
-      navigate({ kind: 'result', feedToken: createdResult.feed.feed_token });
-      setTokenError('');
-      return true;
-    } catch (submitError) {
-      const failure = submitError as FeedCreationError;
-
-      if (failure.kind === 'auth' || failure.nextAction === 'enter_token') {
-        clearToken();
-        clearError();
-        setTokenDraft('');
-        if (route.kind !== 'token') navigate({ kind: 'token', prefillUrl: normalizedUrl });
-        setTokenError('Access token was rejected. Paste a valid token to continue.');
-        setFeedFieldErrors(EMPTY_FEED_ERRORS);
-        return false;
-      }
-
-      if (failure.nextAction === 'correct_input') {
-        setFeedFieldErrors({ ...EMPTY_FEED_ERRORS, form: failure.message });
-        return false;
-      }
-
-      setFeedFieldErrors({ ...EMPTY_FEED_ERRORS, form: failure.message });
-      return false;
-    }
-  };
-
-  const handleFeedSubmit = async (event: Event) => {
-    event.preventDefault();
-    setFeedFieldErrors(EMPTY_FEED_ERRORS);
-    await attemptFeedCreation(token ?? '');
-  };
-
-  const handleSaveToken = async () => {
-    try {
-      const normalizedToken = tokenDraft.trim();
-      await saveToken(normalizedToken);
-      setTokenError('');
-      const created = await attemptFeedCreation(normalizedToken);
-      if (created) setTokenDraft('');
-    } catch (error) {
-      setTokenError(error instanceof Error ? error.message : 'Unable to save access token.');
-    }
-  };
-
-  const handleCreateAnother = () => {
-    clearResult();
-    setFocusCreateComposerKey((current) => current + 1);
-    navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
-  };
-
-  const handleRetryCreation = () => {
-    setFeedFieldErrors(EMPTY_FEED_ERRORS);
-    clearError();
-    void attemptFeedCreation(token ?? '');
-  };
-
+  // Back from customizing a page without a feed returns focus to the control that opened it.
+  const isReturningFromCustomize = useRef(false);
   useEffect(() => {
-    const autoSubmitUrl = autoSubmitUrlReference.current;
-    if (!autoSubmitUrl || hasAutoSubmittedReference.current) return;
-    if (metadataLoading || tokenLoading) return;
-    if (feedFormData.url !== autoSubmitUrl) return;
+    if (!isReturningFromCustomize.current || viewModel.kind === 'customize') return;
+    isReturningFromCustomize.current = false;
+    const focusHandle = requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`#${CUSTOMIZE_ENTRY_ID}`)?.focus();
+    });
+    return () => cancelAnimationFrame(focusHandle);
+  }, [viewModel.kind]);
+  const onCancelCustomize = () => {
+    isReturningFromCustomize.current = true;
+    onCloseCustomize();
+  };
 
-    if (feedCreation.access_token_required && !token) {
-      hasAutoSubmittedReference.current = true;
-      setFeedFormData((previous) => ({ ...previous, url: normalizeUserUrl(autoSubmitUrl) }));
-      setTokenError('');
-      if (route.kind !== 'token') {
-        navigate({ kind: 'token', prefillUrl: normalizeUserUrl(autoSubmitUrl) });
-      }
-      return;
-    }
-
-    hasAutoSubmittedReference.current = true;
-    setFeedFieldErrors(EMPTY_FEED_ERRORS);
-    void attemptFeedCreation(token ?? '');
-  }, [
-    feedCreation.access_token_required,
-    feedFormData.url,
-    metadataLoading,
-    navigate,
-    route.kind,
-    token,
-    tokenLoading,
-  ]);
+  // Customize needs an access token and an instance that enables it; guests never see selector controls.
+  const customizeAvailable = hasToken && metadata?.instance.customize?.enabled === true;
+  const submitDisabled = flowSubmitDisabled || viewModel.kind === 'token_prompt';
+  const onTokenDraftChange = (value: string) => {
+    setTokenDraft(value);
+    setTokenError('');
+    clearError();
+  };
+  const onClearToken = () => {
+    clearToken();
+    setTokenDraft('');
+    setTokenError('');
+    clearError();
+    navigate({ kind: 'create' });
+    // Logout unmounts its own button; keep focus in the top bar unless the remounted create took it.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) focusTopBarControl(undefined);
+    });
+  };
+  const onShowBookmarkletHelp = () => setUtilityHelp('bookmarklet');
+  const onShowIosShortcutHelp = () => setUtilityHelp('iosShortcut');
+  const onDismissUtilityHelp = () => {
+    const invoker = lastUtilityHelpReference.current;
+    setUtilityHelp(undefined);
+    requestAnimationFrame(() => {
+      if (!invoker) return;
+      focusTopBarControl(document.querySelector<HTMLElement>(`#${utilityHelpControlId(invoker)}`));
+    });
+  };
 
   let bodyContent: JSX.Element;
-  if (metadataLoading || tokenLoading) {
+  if (sessionLoading) {
     bodyContent = (
-      <div class="ui-card ui-card--notice ui-card--roomy notice" data-state="loading" aria-live="polite">
-        <div class="notice__spinner" aria-hidden="true" />
-        <div>
-          <strong>Loading instance</strong>
-          <p>Reading feed-generation capabilities.</p>
-        </div>
+      <div class="layout-grid page-loading">
+        <Notice className="layout-center" title={COPY.loadingInstance} state="loading" ariaLive="polite">
+          <p>{COPY.loadingInstanceBody}</p>
+        </Notice>
       </div>
     );
-  } else if (activeResult) {
+  } else if (viewModel.kind === 'public_feed') {
+    bodyContent = <PublicFeedPage key={viewModel.path} path={viewModel.path} />;
+  } else if (!customizeAvailable && viewModel.kind === 'result') {
+    bodyContent = <FeedWorkspace feed={viewModel.feed} onCreateAnother={onCreateAnother} />;
+  } else if (viewModel.kind === 'customize' || viewModel.kind === 'result') {
+    // One instance across Update and the first save of a page without a feed, so the controls keep their draft.
+    const feed = viewModel.kind === 'result' ? viewModel.feed : undefined;
+    const pageUrl = viewModel.kind === 'result' ? viewModel.feed.url : viewModel.url;
     bodyContent = (
-      <ResultDisplay
-        result={activeResult}
-        workflowState={workflowState}
-        onCreateAnother={handleCreateAnother}
-        onRetryPreview={retryPreviewFetch}
+      <CustomizeWorkspace
+        url={pageUrl}
+        token={token ?? ''}
+        feed={feed}
+        isSaving={isCreating}
+        saveError={customizeSaveError}
+        onSave={(options) => onCustomizeSave(pageUrl, options)}
+        onCancel={onCancelCustomize}
+        onCreateAnother={onCreateAnother}
+        onAuthFailure={() => onCustomizeAuthFailure(pageUrl)}
       />
     );
   } else {
     bodyContent = (
       <CreateFeedPanel
         focusComposerKey={focusCreateComposerKey}
-        workflowState={workflowState}
+        viewModel={viewModel}
+        isCreating={isCreating}
         feedFormData={feedFormData}
         feedFieldErrors={feedFieldErrors}
-        conversionError={conversionError}
-        errorKind={conversionError?.kind}
-        isConverting={isConverting}
         submitDisabled={submitDisabled}
-        feedCreationEnabled={feedCreation.enabled}
+        feedCreationEnabled={feedCreationEnabled}
+        catalogEntries={catalogEntries}
         featuredFeeds={featuredFeeds}
         tokenDraft={tokenDraft}
-        tokenError={tokenError}
-        showTokenPrompt={isTokenRoute}
-        onFeedSubmit={handleFeedSubmit}
-        onFeedFieldChange={setFeedField}
-        onTokenDraftChange={(value) => {
-          setTokenDraft(value);
-          setTokenError('');
-          clearError();
-        }}
-        onSaveToken={handleSaveToken}
-        onCancelTokenPrompt={() => {
-          setTokenError('');
-          clearError();
-          navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
-        }}
-        onRetryCreate={handleRetryCreation}
+        onFeedSubmit={onFeedSubmit}
+        onFeedFieldChange={onFeedFieldChange}
+        onTokenDraftChange={onTokenDraftChange}
+        onSaveToken={onSaveToken}
+        onCancelTokenPrompt={onCancelTokenPrompt}
+        onRetryCreate={onRetryCreate}
+        onCustomize={
+          customizeAvailable && feedFormData.url ? () => onOpenCustomize(feedFormData.url) : undefined
+        }
       />
     );
   }
 
+  let utilityHelpNotice: JSX.Element | undefined;
+  if (utilityHelp === 'bookmarklet') {
+    utilityHelpNotice = (
+      <Notice
+        title={COPY.bookmarkletTitle}
+        ariaLive="polite"
+        onDismiss={onDismissUtilityHelp}
+        dismissRef={dismissHelpButtonReference}
+      >
+        <p>{COPY.bookmarkletHelp}</p>
+      </Notice>
+    );
+  } else if (utilityHelp === 'iosShortcut') {
+    utilityHelpNotice = (
+      <Notice
+        title={COPY.iosShortcutTitle}
+        ariaLive="polite"
+        onDismiss={onDismissUtilityHelp}
+        dismissRef={dismissHelpButtonReference}
+      >
+        <IosShortcutHelp createPrefillPrefix={createPrefillPrefix} />
+      </Notice>
+    );
+  }
+
+  const isWorkbench = !sessionLoading && ['result', 'customize', 'public_feed'].includes(viewModel.kind);
+  const hasNotices = Boolean(utilityHelpNotice || metadataError || tokenStateError);
+
   return (
-    <>
-      <section class="workspace-shell workspace-shell--centered">
-        <header class="workspace-hero">
-          <BrandLockup onNavigateHome={() => navigate({ kind: 'create' })} />
-        </header>
+    <div class="page-shell" data-mode={isWorkbench ? 'workbench' : 'landing'}>
+      <TopBar
+        onNavigateHome={() => navigate({ kind: 'create' })}
+        routeKey={`${route.kind}:${createEntryKey}`}
+      >
+        <TaskLinks
+          hasAccessToken={hasToken}
+          catalogCount={catalogEntries.length}
+          onClearToken={onClearToken}
+          bookmarkletHelpExpanded={utilityHelp === 'bookmarklet'}
+          iosShortcutHelpExpanded={utilityHelp === 'iosShortcut'}
+          onShowBookmarkletHelp={onShowBookmarkletHelp}
+          onShowIosShortcutHelp={onShowIosShortcutHelp}
+        />
+      </TopBar>
 
-        <div class="workspace-content">
-          {(metadataError || tokenStateError) && (
-            <section class="ui-card ui-card--notice ui-card--padded notice" data-tone="error" role="alert">
-              <div class="notice__title">Instance metadata unavailable</div>
-              <p>{metadataError ?? tokenStateError}</p>
-            </section>
-          )}
+      <main class="page-main layout-page">
+        {hasNotices && (
+          <div class="page-notices layout-grid">
+            <div class="page-notices__stack layout-center">
+              {utilityHelpNotice}
 
-          {bodyContent}
-        </div>
-      </section>
+              {(metadataError || tokenStateError) && (
+                <Notice
+                  tone="error"
+                  title={metadataError ? COPY.instanceMetadataUnavailable : COPY.accessTokenUnavailable}
+                >
+                  <p>{metadataError ?? tokenStateError}</p>
+                </Notice>
+              )}
+            </div>
+          </div>
+        )}
 
-      <footer class="app-footer" aria-label="Footer navigation">
-        <div class="app-footer__inner">
-          <UtilityStrip
-            hasAccessToken={hasToken}
-            openapiUrl={metadata?.api.openapi_url}
-            onClearToken={() => {
-              clearToken();
-              clearError();
-              navigate({ kind: 'create', prefillUrl: feedFormData.url || undefined });
-            }}
-          />
-        </div>
-      </footer>
-    </>
+        {bodyContent}
+      </main>
+
+      <ProjectLinks openapiUrl={metadata?.api.openapi_url} />
+    </div>
   );
 }

@@ -3,8 +3,6 @@
 require 'spec_helper'
 require 'stringio'
 
-require_relative '../../../app'
-
 RSpec.describe Html2rss::Web::ErrorResponder do
   def build_request(path:, accept: nil, target: nil, rack_errors: StringIO.new)
     env = { 'rack.errors' => rack_errors, Html2rss::Web::RequestTarget::ENV_KEY => target }
@@ -37,9 +35,8 @@ RSpec.describe Html2rss::Web::ErrorResponder do
   end
 
   def extraction_empty_api_error_response
-    no_feed_items_extracted = stub_const('Html2rss::NoFeedItemsExtracted', Class.new(Html2rss::Error))
     response, body = respond_with(
-      error: no_feed_items_extracted.new('No feed items extracted after auto fallback'),
+      error: Html2rss::NoItemsError.new(attempts: []),
       path: '/api/v1/feeds',
       target: Html2rss::Web::RequestTarget::API
     )
@@ -48,7 +45,6 @@ RSpec.describe Html2rss::Web::ErrorResponder do
   end
 
   def legacy_error_response
-    allow(Html2rss::Web::XmlBuilder).to receive(:build_error_feed).and_return('<error/>')
     response, body = respond_with(
       error: Html2rss::Web::InternalServerError.new('oops'),
       path: '/legacy'
@@ -64,18 +60,7 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       target: Html2rss::Web::RequestTarget::FEED
     )
 
-    [response.status, response['Content-Type'], JSON.parse(body).slice('version', 'title', 'description')]
-  end
-
-  def xml_preferred_feed_error_response
-    response, body = respond_with(
-      error: Html2rss::Web::UnauthorizedError.new('Invalid token'),
-      path: '/api/v1/feeds/token',
-      accept: 'application/xml;q=1.0, application/feed+json;q=0.2',
-      target: Html2rss::Web::RequestTarget::FEED
-    )
-
-    [response['Content-Type'], body.include?('Invalid token')]
+    [response.status, response['Content-Type'], body]
   end
 
   def expected_api_error_response # rubocop:disable Metrics/MethodLength
@@ -94,6 +79,26 @@ RSpec.describe Html2rss::Web::ErrorResponder do
   end
 
   describe '.respond' do
+    it 'captures a non-http internal error in Sentry' do
+      sentry = stub_sentry
+
+      respond_with(error: StandardError.new('boom'), path: '/api/v1/feeds', target: Html2rss::Web::RequestTarget::API)
+
+      expect(sentry).to have_received(:capture_exception)
+    end
+
+    it 'does not capture an HttpError classified as internal' do
+      sentry = stub_sentry
+
+      respond_with(
+        error: Html2rss::Web::InternalServerError.new('oops'),
+        path: '/api/v1/feeds',
+        target: Html2rss::Web::RequestTarget::API
+      )
+
+      expect(sentry).not_to have_received(:capture_exception)
+    end
+
     it 'returns json error payload for unexpected api errors' do
       expect(api_error_response).to eq(expected_api_error_response)
     end
@@ -104,20 +109,14 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       )
     end
 
-    it 'returns xml error payload for non-api routes' do
-      expect(legacy_error_response).to eq([500, 'application/xml', '<error/>'])
+    it 'returns plain text error payload for non-api routes by default' do
+      expect(legacy_error_response).to eq([500, 'text/plain; charset=utf-8', 'Failed to generate feed: oops'])
     end
 
-    it 'returns a JSON Feed-shaped error payload for json feed routes' do
+    it 'returns plain text feed errors for json feed routes by default' do
       expect(json_feed_error_response).to eq(
-        [401, 'application/feed+json',
-         { 'version' => 'https://jsonfeed.org/version/1.1', 'title' => 'Error',
-           'description' => 'Failed to generate feed: Invalid token' }]
+        [401, 'text/plain; charset=utf-8', 'Failed to generate feed: Invalid token']
       )
-    end
-
-    it 'keeps the xml error representation when xml outranks json' do
-      expect(xml_preferred_feed_error_response).to eq(['application/xml', true])
     end
 
     it 'maps TooManyRequestsError to 429 and injects Retry-After header', :aggregate_failures do
@@ -130,26 +129,60 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       expect(response['Retry-After']).to eq('60')
     end
 
-    it 'maps Rack::Timeout::RequestTimeoutException to 503 and injects Retry-After header', :aggregate_failures do
-      stub_const('Rack::Timeout::RequestTimeoutException', Class.new(StandardError))
+    it 'maps Async::TimeoutError to 504 and injects Retry-After header', :aggregate_failures do
+      require 'async'
       response, _body = respond_with(
-        error: Rack::Timeout::RequestTimeoutException.new('timeout'),
-        path: '/api/v1/feeds',
-        target: Html2rss::Web::RequestTarget::API
-      )
-      expect(response.status).to eq(503)
-      expect(response['Retry-After']).to eq('300')
-    end
-
-    it 'maps network timeouts to 504 and injects Retry-After header', :aggregate_failures do
-      response, _body = respond_with(
-        error: Net::OpenTimeout.new('timeout'),
+        error: Async::TimeoutError.new,
         path: '/api/v1/feeds',
         target: Html2rss::Web::RequestTarget::API
       )
       expect(response.status).to eq(504)
       expect(response['Retry-After']).to eq('300')
     end
+
+    it 'maps network timeouts to 504 and injects Retry-After header', :aggregate_failures do
+      response, _body = respond_with(
+        error: Html2rss::RequestService::RequestTimedOut.new('timeout'),
+        path: '/api/v1/feeds',
+        target: Html2rss::Web::RequestTarget::API
+      )
+      expect(response.status).to eq(504)
+      expect(response['Retry-After']).to eq('300')
+    end
+
+    it 'preserves existing Retry-After header for 503 errors', :aggregate_failures do
+      existing_response = Rack::Response.new
+      existing_response['Retry-After'] = '10'
+      response, _body = respond_with(
+        error: Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::Decisions::SERVICE_UNAVAILABLE),
+        path: '/api/v1/feeds',
+        target: Html2rss::Web::RequestTarget::API,
+        response: existing_response
+      )
+      expect(response.status).to eq(503)
+      expect(response['Retry-After']).to eq('10')
+    end
+
+    it 'preserves existing Retry-After header for 504 errors', :aggregate_failures do
+      existing_response = Rack::Response.new
+      existing_response['Retry-After'] = '10'
+      response, _body = respond_with(
+        error: Html2rss::Web::ErrorClassifier::DecidedError.new(Html2rss::Web::ErrorClassifier::Decisions::GATEWAY_TIMEOUT),
+        path: '/api/v1/feeds',
+        target: Html2rss::Web::RequestTarget::API,
+        response: existing_response
+      )
+      expect(response.status).to eq(504)
+      expect(response['Retry-After']).to eq('10')
+    end
+  end
+
+  # @return [Class]
+  def stub_sentry
+    sentry = stub_const('Sentry', Class.new { def self.capture_exception(_error) = nil })
+    allow(sentry).to receive(:capture_exception).and_call_original
+    allow(Html2rss::Web::RuntimeEnv).to receive(:sentry_enabled?).and_return(true)
+    sentry
   end
 
   # @return [Hash{String=>Object}]
@@ -162,13 +195,185 @@ RSpec.describe Html2rss::Web::ErrorResponder do
 
   # @return [Hash{String=>Object}]
   def extraction_empty_error_fields
+    decision = Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY
+
     {
-      'code' => Html2rss::Web::ErrorResponder::EXTRACTION_EMPTY_CODE,
-      'message' => Html2rss::Web::ErrorResponder::EXTRACTION_EMPTY_MESSAGE,
-      'kind' => 'input',
-      'retryable' => false,
-      'next_action' => 'correct_input',
-      'retry_action' => 'none'
+      'code' => decision.code,
+      'message' => decision.message,
+      'kind' => decision.kind,
+      'retryable' => decision.retryable,
+      'next_action' => decision.next_action,
+      'retry_action' => decision.retry_action
     }
+  end
+
+  describe 'Retry-After handling' do
+    it 'defaults 429 responses to the rate limit window', :aggregate_failures do
+      allow(Html2rss::Web::Flags).to receive(:rate_limit_window_seconds).and_return(42)
+      response, = respond_with(error: Html2rss::Web::TooManyRequestsError.new, path: '/x')
+
+      expect(response['Retry-After']).to eq('42')
+    end
+
+    it 'keeps a Retry-After header the caller already set' do
+      response = Rack::Response.new
+      response['Retry-After'] = '7'
+      respond_with(error: Html2rss::Web::TooManyRequestsError.new, path: '/x', response:)
+
+      expect(response['Retry-After']).to eq('7')
+    end
+
+    it 'uses the timeout retry for 503 and 504', :aggregate_failures do
+      allow(Html2rss::Web::Flags).to receive(:retry_after_timeout_seconds).and_return(9)
+      %i[SERVICE_UNAVAILABLE GATEWAY_TIMEOUT].each do |name|
+        decision = Html2rss::Web::ErrorClassifier::Decisions.const_get(name)
+        response, = respond_with(error: Html2rss::Web::ErrorClassifier::DecidedError.new(decision), path: '/x')
+        expect(response['Retry-After']).to eq('9')
+      end
+    end
+
+    it 'sets no Retry-After for other statuses' do
+      response, = respond_with(error: Html2rss::Web::BadRequestError.new('x'), path: '/x')
+
+      expect(response['Retry-After']).to be_nil
+    end
+  end
+
+  describe 'rendering target selection' do
+    it 'renders plain text for the feed target even on api paths' do
+      response, body = respond_with(error: StandardError.new('b'), path: '/api/v1/feeds/x',
+                                    target: Html2rss::Web::RequestTarget::FEED)
+
+      expect([response['Content-Type'], body]).not_to include('application/json')
+    end
+
+    it 'renders JSON for api paths without a target and plain text elsewhere', :aggregate_failures do
+      api, api_body = respond_with(error: StandardError.new('b'), path: '/api/v1/other')
+      other, = respond_with(error: StandardError.new('b'), path: '/other')
+
+      expect(api['Content-Type']).to eq('application/json')
+      expect(JSON.parse(api_body)).to include('success' => false)
+      expect(other['Content-Type']).not_to eq('application/json')
+    end
+
+    it 'renders JSON for the API target regardless of the path' do
+      response, body = respond_with(error: StandardError.new('b'), path: '/elsewhere',
+                                    target: Html2rss::Web::RequestTarget::API)
+
+      expect([response['Content-Type'], JSON.parse(body)['success']]).to eq(['application/json', false])
+    end
+
+    it 'falls back to the path when the request has no target key at all', :aggregate_failures do
+      request = build_request(path: '/api/v1/other')
+      request.env.delete(Html2rss::Web::RequestTarget::ENV_KEY)
+      response = Rack::Response.new
+      described_class.respond(request:, response:, error: StandardError.new('b'))
+
+      expect(response['Content-Type']).to eq('application/json')
+    end
+
+    it 'limits the API payload to the public error fields' do
+      _, body = respond_with(error: StandardError.new('b'), path: '/api/v1/x', target: Html2rss::Web::RequestTarget::API)
+
+      expect(JSON.parse(body).fetch('error').keys - %w[code message kind retryable next_action
+                                                       retry_action]).to be_empty
+    end
+  end
+
+  describe 'internal error logging' do
+    it 'writes the message with the request id to rack.errors for non-HTTP errors', :aggregate_failures do
+      io = StringIO.new
+      request = build_request(path: '/x', rack_errors: io)
+      request.env['html2rss.request_context'] = Struct.new(:request_id).new('req-1')
+      described_class.respond(request:, response: Rack::Response.new, error: StandardError.new('kaboom'))
+
+      expect(io.string).to eq("[request_id=req-1] kaboom\n")
+    end
+
+    it 'falls back to the X-Request-Id header and then to the bare message', :aggregate_failures do
+      io = StringIO.new
+      request = build_request(path: '/x', rack_errors: io)
+      allow(request).to receive(:get_header).with('HTTP_X_REQUEST_ID').and_return('hdr-1')
+      described_class.respond(request:, response: Rack::Response.new, error: StandardError.new('one'))
+      expect(io.string).to eq("[request_id=hdr-1] one\n")
+
+      io2 = StringIO.new
+      bare = build_request(path: '/x', rack_errors: io2)
+      allow(bare).to receive(:get_header).with('HTTP_X_REQUEST_ID').and_return(nil)
+      described_class.respond(request: bare, response: Rack::Response.new, error: StandardError.new('two'))
+      expect(io2.string).to eq("two\n")
+    end
+
+    it 'does not log HTTP errors' do
+      io = StringIO.new
+      request = build_request(path: '/x', rack_errors: io)
+      described_class.respond(request:, response: Rack::Response.new, error: Html2rss::Web::BadRequestError.new('no'))
+
+      expect(io.string).to be_empty
+    end
+  end
+
+  describe 'observability' do
+    before do
+      allow(Html2rss::Web::Observability).to receive(:emit)
+      stub_const('Sentry', Module.new { def self.capture_exception(_error) = nil })
+      allow(Sentry).to receive(:capture_exception)
+    end
+
+    it 'emits a request.error event with decision details', :aggregate_failures do
+      respond_with(error: Html2rss::Web::BadRequestError.new('bad'), path: '/x')
+
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(
+        event_name: 'request.error', outcome: 'failure', level: :warn,
+        details: hash_including(error_class: 'Html2rss::Web::BadRequestError', error_code: 'BAD_REQUEST',
+                                error_message: 'bad', status: 400)
+      )
+    end
+
+    it 'captures unexpected internal faults in Sentry only when enabled', :aggregate_failures do
+      allow(Html2rss::Web::RuntimeEnv).to receive(:sentry_enabled?).and_return(true, false)
+      error = StandardError.new('boom')
+      respond_with(error:, path: '/x')
+      respond_with(error: StandardError.new('quiet'), path: '/x')
+
+      expect(Sentry).to have_received(:capture_exception).with(error).once
+    end
+
+    it 'does not report classified non-500 faults to Sentry' do
+      allow(Html2rss::Web::RuntimeEnv).to receive(:sentry_enabled?).and_return(true)
+      respond_with(error: Html2rss::NoItemsError.new(attempts: []), path: '/x')
+
+      expect(Sentry).not_to have_received(:capture_exception)
+    end
+
+    it 'never reports HTTP errors to Sentry' do
+      allow(Html2rss::Web::RuntimeEnv).to receive(:sentry_enabled?).and_return(true)
+      respond_with(error: Html2rss::Web::BadRequestError.new('x'), path: '/x')
+
+      expect(Sentry).not_to have_received(:capture_exception)
+    end
+
+    it 'swallows Sentry failures' do
+      allow(Html2rss::Web::RuntimeEnv).to receive(:sentry_enabled?).and_return(true)
+      allow(Sentry).to receive(:capture_exception).and_raise(StandardError)
+
+      expect { respond_with(error: StandardError.new('x'), path: '/x') }.not_to raise_error
+    end
+  end
+
+  describe 'schema issues in the API envelope' do
+    def api_error_body(error)
+      _response, body = respond_with(error:, path: '/api/v1/feeds/preview', target: Html2rss::Web::RequestTarget::API)
+      JSON.parse(body).fetch('error')
+    end
+
+    it 'lists the rejected keys only when core reported them', :aggregate_failures do
+      report = Html2rss::Config.validate({ auto_source: {},
+                                           channel: { url: 'https://example.com/', time_zone: 'Mars/Olympus' } })
+
+      expect(api_error_body(Html2rss::Web::SchemaInvalidError.new(report))['issues'])
+        .to eq([{ 'path' => %w[channel time_zone], 'message' => 'is not a known IANA time zone identifier' }])
+      expect(api_error_body(Html2rss::Web::BadRequestError.new('nope'))).not_to have_key('issues')
+    end
   end
 end

@@ -1,15 +1,17 @@
 # frozen_string_literal: true
 
 require 'roda'
-require 'rack/cache'
 require 'json'
 require 'base64'
 
 require 'html2rss'
 require_relative 'app/web/boot'
 
-Html2rss::Web::Boot.setup!(reloadable: ENV['RACK_ENV'] == 'development')
+ENV['RACK_ENV'] == 'development' ? Html2rss::Web::Boot.setup_reloading! : Html2rss::Web::Boot.setup!
 Html2rss::Web::Boot::Setup.call!
+
+# Rack ships no mapping for .webmanifest; Roda's public plugin would serve it as text/plain.
+Rack::Mime::MIME_TYPES['.webmanifest'] ||= 'application/manifest+json'
 
 module Html2rss
   module Web
@@ -20,7 +22,6 @@ module Html2rss
       'X-Permitted-Cross-Domain-Policies' => 'none',
       'Referrer-Policy' => 'strict-origin-when-cross-origin',
       'Permissions-Policy' => 'geolocation=(), microphone=(), camera=()',
-      'Strict-Transport-Security' => 'max-age=31536000; includeSubDomains; preload',
       'Cross-Origin-Embedder-Policy' => 'require-corp',
       'Cross-Origin-Opener-Policy' => 'same-origin',
       'Cross-Origin-Resource-Policy' => 'same-origin',
@@ -49,14 +50,16 @@ module Html2rss
       FRONTEND_DIST_PATH = 'frontend/dist'
       FRONTEND_DIST_INDEX_PATH = File.join(FRONTEND_DIST_PATH, 'index.html')
       FRONTEND_SOURCE_INDEX_PATH = 'frontend/index.html'
-      def self.development? = EnvironmentValidator.development?
+      def self.development? = RuntimeEnv.development?
 
       def development? = self.class.development?
+
+      # @param error [Exception]
+      # @return [Boolean] whether nothing maps the error to an expected HTTP outcome
+      def unclassified?(error) = !error.is_a?(HttpError) && ErrorClassifier.classify(error).status == 500
       opts.merge!(check_dynamic_arity: false, check_arity: :warn)
       use RequestContextMiddleware
       use RateLimiter
-      use Rack::Cache, metastore: 'file:./tmp/rack-cache-meta', entitystore: 'file:./tmp/rack-cache-body',
-                       verbose: development?
 
       plugin :content_security_policy do |csp|
         csp.default_src :none
@@ -76,11 +79,10 @@ module Html2rss
         csp.frame_src :self
         csp.object_src :none
         csp.media_src :none
-        csp.manifest_src :none
+        csp.manifest_src :self
         csp.worker_src :none
         csp.child_src :none
         csp.block_all_mixed_content
-        csp.upgrade_insecure_requests
       end
       plugin :default_headers, DEFAULT_HEADERS
 
@@ -93,23 +95,29 @@ module Html2rss
       plugin :head
       plugin :not_allowed
       plugin :exception_page
+      # Development shows the exception page only for errors nothing classifies (a 500); expected outcomes
+      # such as a core fetch timeout keep their JSON envelope so the frontend can handle them.
       plugin :error_handler do |error|
-        next exception_page(error) if development? && !error.is_a?(HttpError)
+        next exception_page(error) if development? && unclassified?(error)
 
         ErrorResponder.respond(request: request, response: response, error: error)
       end
 
       route do |r|
+        if r.ssl?
+          response['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains; preload'
+          content_security_policy(&:upgrade_insecure_requests)
+        end
+
         r.public
 
         Routes::ApiV1.call(r) ||
-          Routes::FeedPages.call(r, index_renderer: ->(router_ctx) { render_index_page(router_ctx) })
+          Routes::FeedPages.call(r, index_renderer: ->(_router) { render_index_page })
       end
 
       private
 
-      def render_index_page(router)
-        router.response['Content-Type'] = 'text/html'
+      def render_index_page
         index_path = index_page_path
         return File.read(index_path) if index_path
 

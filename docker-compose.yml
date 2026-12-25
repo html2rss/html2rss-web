@@ -1,75 +1,65 @@
-# Docker Compose configuration for html2rss-web
-# This is the default configuration - customize as needed
+# Docker Compose configuration for html2rss-web + botasaurus-scrape-api
+#
+# Quickstart:
+#   1. cp .env.example .env
+#   2. openssl rand -hex 32  # Run three times to generate HTML2RSS_SECRET_KEY, HTML2RSS_ACCESS_TOKEN and HEALTH_CHECK_TOKEN
+#   3. docker compose up -d
+#   4. Open http://localhost:4000/ (or your LAN IP: http://<LAN_IP>:4000/)
 
 services:
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - html2rss-web
-    command:
-      - sh
-      - -c
-      - |
-        caddy run --config - --adapter caddyfile <<EOF
-        {
-          admin off
-          ${CADDY_GLOBAL_OPTIONS:-}
-        }
-        https://${CADDY_HOST:-localhost} {
-          reverse_proxy html2rss-web:4000 {
-            header_up   X-Forwarded-For {client_ip}
-            header_up   X-Real-IP       {client_ip}
-            header_down -Via
-          }
-        }
-        EOF
-
   html2rss-web:
     image: html2rss/web
     restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      # Nothing the app writes at run time lives outside /tmp and the feeds volume.
+      - /tmp:size=16m
+    ports:
+      - "4000:4000"
+    env_file: .env
     environment:
       RACK_ENV: production
       PORT: 4000
+      # The read-only root has no home for Bundler's cache; keep it in the tmpfs.
+      BUNDLE_USER_HOME: /tmp/bundler
       BUILD_TAG: ${BUILD_TAG:-local}
       GIT_SHA: ${GIT_SHA:-local}
-      AUTO_SOURCE_ENABLED: ${AUTO_SOURCE_ENABLED:-false}
-      HTML2RSS_ACCESS_TOKEN: ${HTML2RSS_ACCESS_TOKEN:-}
-      HTML2RSS_SECRET_KEY: ${HTML2RSS_SECRET_KEY:?set HTML2RSS_SECRET_KEY}
-      HEALTH_CHECK_TOKEN: ${HEALTH_CHECK_TOKEN:?set HEALTH_CHECK_TOKEN}
+      HTML2RSS_SECRET_KEY: ${HTML2RSS_SECRET_KEY:?set HTML2RSS_SECRET_KEY in .env (generate with `openssl rand -hex 32`)}
+      HTML2RSS_ACCESS_TOKEN: ${HTML2RSS_ACCESS_TOKEN:?set HTML2RSS_ACCESS_TOKEN in .env (generate with `openssl rand -hex 32`)}
+      AUTO_SOURCE_ENABLED: ${AUTO_SOURCE_ENABLED:-true}
+      HEALTH_CHECK_TOKEN: ${HEALTH_CHECK_TOKEN:?set HEALTH_CHECK_TOKEN in .env (at least 16 characters; generate with `openssl rand -hex 32`)}
+      # Web Sentry (Project A): unexpected exceptions only
       SENTRY_DSN: ${SENTRY_DSN:-}
-      SENTRY_ENABLE_LOGS: ${SENTRY_ENABLE_LOGS:-false}
-      HTML2RSS_TOTAL_TIMEOUT_SECONDS: 25
-      RACK_TIMEOUT_SERVICE_TIMEOUT: 30
-      BROWSERLESS_IO_WEBSOCKET_URL: ws://browserless:4002
-      BROWSERLESS_IO_API_TOKEN: ${BROWSERLESS_IO_API_TOKEN:?set BROWSERLESS_IO_API_TOKEN}
-    # Trial runs use the image's bundled config/feeds.yml.
-    # Uncomment the block below when you want to replace it with your own file.
-    # volumes:
-    #   - type: bind
-    #     source: ./config/feeds.yml
-    #     target: /app/config/feeds.yml
-    #     read_only: true
+      HTML2RSS_TOTAL_TIMEOUT_SECONDS: 50
+      REQUEST_TIMEOUT_SECONDS: 55
+      BOTASAURUS_SCRAPE_TIMEOUT_SECONDS: 45
+      BOTASAURUS_SCRAPE_WORK_TIMEOUT_SECONDS: 30
+      BOTASAURUS_SCRAPER_URL: http://botasaurus:4010
+    # Feeds added with `registry add` live in this volume and survive upgrades.
+    # Settings (accounts, headers, stylesheets): uncomment to mount your own config.yml.
+    volumes:
+      - feeds:/app/data/feeds
+      # - type: bind
+      #   source: ./config.yml
+      #   target: /app/config/config.yml
+      #   read_only: true
 
-  browserless:
-    image: "ghcr.io/browserless/chromium"
+  botasaurus:
+    image: html2rss/botasaurus-scrape-api:latest
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:4002:4002"
     environment:
-      PORT: 4002
-      CONCURRENT: 10
-      TOKEN: ${BROWSERLESS_IO_API_TOKEN:?set BROWSERLESS_IO_API_TOKEN}
+      # Scraper Sentry (Project B): BOTASAURUS_SENTRY_DSN only — not web SENTRY_DSN
+      SENTRY_DSN: ${BOTASAURUS_SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${ENVIRONMENT:-production}
+      SENTRY_RELEASE: ${GIT_SHA:-unknown}
+      SCRAPE_TIMEOUT_SECONDS: 45
+      SCRAPE_WORK_TIMEOUT_SECONDS: 30
+    ports:
+      - "127.0.0.1:4010:4010"
 
 volumes:
-  caddy_data:
-  caddy_config:
+  feeds:

@@ -8,148 +8,101 @@ module Html2rss
       module Service
         class << self
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
+          # @param extract [Proc, nil] block that runs the scrape itself and replaces core's +feed_result+
+          # @yieldparam config [Hash{Symbol=>Object}] the generator input
+          # @yieldreturn [Html2rss::FeedResult] the scrape, or it raises as {Html2rss.feed_result} would
           # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
-          def call(resolved_source)
-            cache_key = "feed_result:#{resolved_source.cache_identity}"
-
-            Cache.fetch(
-              cache_key,
-              ttl_seconds: resolved_source.ttl_seconds,
-              cacheable: ->(result) { result.status != :error }
-            ) do
-              build_result(resolved_source, cache_key)
+          def call(resolved_source, &extract)
+            Cache.fetch(resolved_source.cache_key, ttl_seconds: resolved_source.ttl_seconds) do
+              result = scrape_result(resolved_source, extract)
+              record_directory_last_result(resolved_source, result)
+              result
             end
           end
 
           private
 
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @param cache_key [String]
+          # @param extract [#call, nil] the caller's scrape; core's +feed_result+ without one
           # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
-          def build_result(resolved_source, cache_key)
-            feed = Html2rss.feed(resolved_source.generator_input)
-            success_result(feed, resolved_source, cache_key)
+          def scrape_result(resolved_source, extract)
+            config = GeneratorInput.with_caller(resolved_source.generator_input, resolved_source.purpose)
+            feed_result = extract ? extract.call(config) : Html2rss.feed_result(config)
+            payload = payload_for(resolved_source, feed_result:)
+            return render_result(:ok, resolved_source, payload:) unless feed_result.empty?
+
+            render_result(
+              :empty, resolved_source,
+              decision: ErrorClassifier::Decisions::EXTRACTION_EMPTY, payload:, empty_reason: 'feed_empty'
+            )
           rescue StandardError => error
-            return empty_result(error, resolved_source, cache_key) if extraction_empty_error?(error)
-
-            error_result(error, resolved_source, cache_key)
+            failure_result(error, resolved_source)
           end
 
-          # @param feed [Object]
+          # Records only static scrapes whose request params match directory defaults.
+          # Cache hits never reach this path (see {#call}).
+          #
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @param cache_key [String]
+          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
+          # @return [void]
+          def record_directory_last_result(resolved_source, result)
+            return unless resolved_source.source_kind == :static
+            return unless DirectoryParams.match?(
+              resolved_source.directory_defaults,
+              resolved_source.request_params
+            )
+
+            LastResults.record(resolved_source.feed_name, result)
+          end
+
+          # Client errors (status below 500) render as empty with the decision's reason; others as error.
+          # decision.status owns the body; decision.cacheable owns Cache.fetch write.
+          #
+          # @param error [StandardError]
+          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
-          def success_result(feed, resolved_source, cache_key)
-            Contracts::RenderResult.new(
-              status: result_status(feed),
-              payload: payload_for(feed, resolved_source),
-              message: nil,
-              ttl_seconds: resolved_source.ttl_seconds,
-              cache_key: cache_key,
-              error_message: nil,
-              error_kind: nil
-            )
+          def failure_result(error, resolved_source)
+            decision = ErrorClassifier.classify(error)
+            empty = !decision.server_error?
+            fields = { decision:, error_message: error.message, error_class: error.class.name,
+                       diagnostics: ErrorClassifier::Diagnostics.from_error(error) }
+            fields = fields.merge(payload: payload_for(resolved_source), empty_reason: decision.empty_reason) if empty
+            render_result(empty ? :empty : :error, resolved_source, **fields)
           end
 
-          # @param feed [Object]
-          # @return [Boolean]
-          def feed_has_items?(feed)
-            feed.respond_to?(:items) && !feed.items.empty?
-          end
-
-          # @param feed [Object]
-          # @return [Symbol]
-          def result_status(feed)
-            feed_has_items?(feed) ? :ok : :empty
-          end
-
-          # @param feed [Object]
+          # @param status [Symbol]
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @return [Html2rss::Web::Feeds::Contracts::RenderPayload]
-          def payload_for(feed, resolved_source)
-            Contracts::RenderPayload.new(
-              feed: feed,
-              site_title: site_title_for(feed, resolved_source.generator_input.dig(:channel, :url)),
-              url: resolved_source.generator_input.dig(:channel, :url),
-              strategy: resolved_source.generator_input[:strategy]&.to_s
+          # @param fields [Hash{Symbol=>Object}]
+          # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
+          def render_result(status, resolved_source, **fields)
+            Contracts::RenderResult.new(
+              status:, ttl_seconds: resolved_source.ttl_seconds, cache_key: resolved_source.cache_key, **fields
             )
           end
 
-          # @param feed [Object]
-          # @param url [String, nil]
+          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
+          # @param feed_result [Html2rss::FeedResult, nil]
+          # @return [Html2rss::Web::Feeds::Contracts::RenderPayload]
+          def payload_for(resolved_source, feed_result: nil)
+            Contracts::RenderPayload.new(
+              feed: feed_result,
+              site_title: site_title_for(resolved_source, feed_result:),
+              url: resolved_source.url
+            )
+          end
+
+          # Prefers gem channel title, then the URL-derived title, then the URL string.
+          #
+          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
+          # @param feed_result [Html2rss::FeedResult, nil]
           # @return [String]
-          def site_title_for(feed, url)
-            title = feed.respond_to?(:channel) ? feed.channel&.title.to_s.strip : ''
-            return title unless title.empty?
+          def site_title_for(resolved_source, feed_result:)
+            channel_title = feed_result&.channel_title
+            return channel_title unless channel_title.to_s.empty?
 
-            url.to_s
-          end
-
-          # @param error [StandardError]
-          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @param cache_key [String]
-          # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
-          def error_result(error, resolved_source, cache_key)
-            Contracts::RenderResult.new(
-              status: :error,
-              payload: nil,
-              message: Html2rss::Web::HttpError::DEFAULT_MESSAGE,
-              ttl_seconds: resolved_source.ttl_seconds,
-              cache_key: cache_key,
-              error_message: error.message,
-              error_kind: nil
-            )
-          end
-
-          # @param error [Html2rss::NoFeedItemsExtracted]
-          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @param cache_key [String]
-          # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
-          def empty_result(error, resolved_source, cache_key)
-            Contracts::RenderResult.new(
-              status: :empty,
-              payload: payload_for_empty_result(resolved_source),
-              message: nil,
-              ttl_seconds: resolved_source.ttl_seconds,
-              cache_key: cache_key,
-              error_message: error.message,
-              error_kind: :extraction_empty
-            )
-          end
-
-          # @param error [StandardError]
-          # @return [Boolean]
-          def extraction_empty_error?(error)
-            return false unless defined?(::Html2rss::NoFeedItemsExtracted)
-
-            error_chain(error).any?(::Html2rss::NoFeedItemsExtracted)
-          end
-
-          # @param error [StandardError, nil]
-          # @return [Array<StandardError>]
-          def error_chain(error)
-            errors = []
-            seen = {}.compare_by_identity
-            current = error
-
-            while current && !seen[current]
-              errors << current
-              seen[current] = true
-              current = current.respond_to?(:cause) ? current.cause : nil
-            end
-
-            errors
-          end
-
-          # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
-          # @return [Html2rss::Web::Feeds::Contracts::RenderPayload]
-          def payload_for_empty_result(resolved_source)
-            Contracts::RenderPayload.new(
-              feed: nil,
-              site_title: resolved_source.generator_input.dig(:channel, :url).to_s,
-              url: resolved_source.generator_input.dig(:channel, :url),
-              strategy: resolved_source.generator_input[:strategy]&.to_s
-            )
+            Url.for_channel(resolved_source.url)&.channel_titleized || resolved_source.url.to_s
+          rescue Html2rss::InvalidUrl
+            resolved_source.url
           end
         end
       end

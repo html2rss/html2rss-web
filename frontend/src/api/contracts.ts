@@ -1,4 +1,10 @@
-import type { GetApiMetadataResponses } from './generated';
+import type { CreateFeedResponses, GetApiMetadataResponses } from './generated';
+
+/**
+What creating a feed already extracted, as the API sends it: the feed's items, and with Customize on its quality
+checks, so the result page needs no preview request of its own.
+*/
+export type CreatedPreview = CreateFeedResponses[201]['data']['preview'];
 
 export interface FeedRecord {
   id: string;
@@ -9,41 +15,59 @@ export interface FeedRecord {
   json_public_url: string;
   created_at: string;
   updated_at: string;
+  /**
+  The extraction that created the feed; absent on feeds read back and on feeds created with Customize options,
+  whose preview the Customize workspace already holds.
+  */
+  preview?: CreatedPreview;
 }
 
-export type FeedWorkflowState = 'created' | 'preview_loading' | 'preview_ready' | 'preview_failed';
+export type FeedPreviewStatus = 'preview_ready' | 'preview_failed';
 export type FeedRetryAction = 'alternate' | 'primary' | 'none';
 export type FeedNextAction = 'enter_token' | 'correct_input' | 'retry' | 'wait' | 'none';
+export type FeedErrorKind = 'auth' | 'input' | 'network' | 'server' | 'client';
+
+export type FeedCreationErrorCode =
+  | 'EXTRACTION_EMPTY'
+  | 'BLOCKED_SURFACE'
+  | 'SCRAPER_UNAVAILABLE'
+  | 'SCRAPER_UNCONFIGURED'
+  | 'UPSTREAM_ERROR'
+  | 'UPSTREAM_UNREACHABLE'
+  | 'FETCH_LIMIT_EXCEEDED'
+  | 'UNRESOLVABLE_HOST'
+  | 'UNAUTHORIZED'
+  | 'BAD_REQUEST'
+  | 'FORBIDDEN'
+  | 'TOO_MANY_REQUESTS'
+  | 'SERVICE_UNAVAILABLE'
+  | 'GATEWAY_TIMEOUT'
+  | 'INTERNAL_SERVER_ERROR'
+  | 'INVALID_RESPONSE'
+  | 'NETWORK_ERROR'
+  | 'UNKNOWN_ERROR'
+  | (string & {});
 
 export interface FeedPreviewItem {
   title: string;
-  excerpt: string;
   publishedLabel: string;
   url?: string;
+  /**
+  The feed's own summary, when the JSON Feed serves one.
+  */
+  excerpt?: string;
 }
 
 export interface FeedPreviewWarning {
-  code: string;
+  code: FeedCreationErrorCode;
   message: string;
   retryable: boolean;
   nextAction: FeedNextAction;
 }
 
-export interface FeedPreviewState {
-  items: FeedPreviewItem[];
-  isLoading: boolean;
-}
-
-export interface CreatedFeedResult {
-  feed: FeedRecord;
-  preview: FeedPreviewState;
-  workflowState: FeedWorkflowState;
-  warnings: FeedPreviewWarning[];
-}
-
 export interface FeedCreationError {
-  kind: 'auth' | 'input' | 'network' | 'server';
-  code: string;
+  kind: FeedErrorKind;
+  code: FeedCreationErrorCode;
   retryable: boolean;
   nextAction: FeedNextAction;
   retryAction: FeedRetryAction;
@@ -51,17 +75,7 @@ export interface FeedCreationError {
   status?: number;
 }
 
-export interface ApiMetadataRecord {
-  api: GetApiMetadataResponses[200]['data']['api'];
-  instance: {
-    feed_creation: {
-      enabled: boolean;
-      access_token_required: boolean;
-    };
-    featured_feeds?: Array<{
-      path: string;
-      title: string;
-      description: string;
-    }>;
-  };
-}
+/**
+`GET /api/v1` payload; `instance.customize` is present only for an authenticated caller.
+*/
+export type ApiMetadataRecord = GetApiMetadataResponses[200]['data'];

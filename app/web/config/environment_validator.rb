@@ -6,15 +6,15 @@ module Html2rss
     # Environment validation for html2rss-web
     # Handles validation of environment variables and configuration
     module EnvironmentValidator # rubocop:disable Metrics/ModuleLength
-      # rubocop:disable Metrics/ClassLength
+      # rubocop:disable-next Metrics/ClassLength
       class << self
         ##
         # Validate required environment variables on startup
         # @return [void]
         def validate_environment!
-          return if ENV['HTML2RSS_SECRET_KEY']
+          return if ENV.key?('HTML2RSS_SECRET_KEY')
 
-          if non_production?
+          if RuntimeEnv.non_production?
             set_development_key
           else
             show_production_error
@@ -25,25 +25,10 @@ module Html2rss
         # Validate production security configuration
         # @return [void]
         def validate_production_security!
-          return if non_production?
+          return if RuntimeEnv.non_production?
 
           validate_secret_key!
           validate_account_configuration!
-        end
-
-        # @return [Boolean]
-        def development? = ENV['RACK_ENV'] == 'development'
-        # @return [Boolean]
-        def test? = ENV['RACK_ENV'] == 'test'
-
-        # @return [Boolean]
-        def non_production?
-          development? || test?
-        end
-
-        # @return [Boolean]
-        def auto_source_enabled?
-          Flags.auto_source_enabled?
         end
 
         private
@@ -55,13 +40,10 @@ module Html2rss
             'WARNING: Using default secret key for development/testing only!',
             'Set HTML2RSS_SECRET_KEY environment variable for production use.'
           )
-          nil
         end
 
         def show_production_error
-          SecurityLogger.log_config_validation_failure('secret_key', 'Missing required secret key')
-          warn_lines(*production_error_message.lines(chomp: true))
-          exit 1
+          fail_boot!('secret_key', 'Missing required secret key', *production_error_message.lines(chomp: true))
         end
 
         def production_error_message
@@ -81,24 +63,23 @@ module Html2rss
         end
 
         def validate_secret_key!
-          secret = ENV.fetch('HTML2RSS_SECRET_KEY', nil)
-          return unless secret == 'your-generated-secret-key-here' || secret.length < 32
+          secret = ENV.fetch('HTML2RSS_SECRET_KEY')
+          return unless secret.length < 32
 
-          SecurityLogger.log_config_validation_failure('secret_key', 'Invalid or weak secret key')
-          warn_lines(
+          fail_boot!(
+            'secret_key', 'Invalid or weak secret key',
             'CRITICAL: Invalid secret key for production deployment!',
             'Secret key must be at least 32 characters and not the default placeholder.',
             'Generate a secure key: openssl rand -hex 32'
           )
-          exit 1
         end
 
         def validate_account_configuration!
           accounts = AccountManager.accounts
           validate_account_token_shapes!(accounts)
           validate_health_check_token!(accounts)
-          validate_create_feed_token!(accounts)
-          weak_tokens = accounts.select { |acc| acc[:token].length < 16 }
+          validate_placeholder_account_tokens!(accounts)
+          weak_tokens = accounts.select { |acc| acc.fetch(:token).length < 16 }
           return unless weak_tokens.any?
 
           handle_weak_account_tokens!(weak_tokens)
@@ -107,26 +88,37 @@ module Html2rss
         # @param accounts [Array<Hash{Symbol=>Object}>]
         # @return [void]
         def validate_account_token_shapes!(accounts)
-          malformed_accounts = accounts.reject { |acc| acc[:token].is_a?(String) && !acc[:token].empty? }
+          malformed_accounts = accounts.reject { |acc| acc.fetch(:token).then { it.is_a?(String) && !it.empty? } }
           return unless malformed_accounts.any?
 
           handle_malformed_account_tokens!(malformed_accounts)
         end
 
+        # Account tokens authorize only feed creation, which requires auto source.
+        #
         # @param accounts [Array<Hash{Symbol=>Object}>]
         # @return [void]
-        def validate_create_feed_token!(accounts)
-          return unless invalid_placeholder_create_feed_token?(accounts)
+        def validate_placeholder_account_tokens!(accounts)
+          return unless Flags.auto_source_enabled?
 
-          SecurityLogger.log_config_validation_failure(
-            'access_token',
-            'Placeholder create-feed token is not allowed when auto source is enabled'
+          placeholders = accounts.select { |acc| RuntimeEnv.placeholder_token?(acc.fetch(:token)) }
+          return if placeholders.empty?
+
+          names = placeholders.map { |acc| acc.fetch(:username) }.join(', ')
+          fail_boot!(
+            'account_tokens', "Placeholder tokens for users: #{names}",
+            'CRITICAL: Placeholder account tokens detected in production!',
+            "Set a real token or remove the account from production config. Affected users: #{names}",
+            *admin_token_hint(placeholders)
           )
-          warn_lines(
-            'CRITICAL: Placeholder create-feed token detected in production!',
-            'Set HTML2RSS_ACCESS_TOKEN to a strong token before enabling automatic feed generation.'
-          )
-          exit 1
+        end
+
+        # @param placeholders [Array<Hash{Symbol=>Object}>]
+        # @return [String, nil]
+        def admin_token_hint(placeholders)
+          return unless placeholders.any? { |acc| acc.fetch(:token) == RuntimeEnv::ADMIN_ACCESS_TOKEN_PLACEHOLDER }
+
+          'The admin account reads its token from HTML2RSS_ACCESS_TOKEN.'
         end
 
         # @param accounts [Array<Hash{Symbol=>Object}>]
@@ -134,35 +126,19 @@ module Html2rss
         def validate_health_check_token!(accounts)
           return unless placeholder_health_check_token?(accounts)
 
-          SecurityLogger.log_config_validation_failure(
-            'health_check_token',
-            'Placeholder health-check token is not allowed in production'
-          )
-          warn_lines(
+          fail_boot!(
+            'health_check_token', 'Placeholder health-check token is not allowed in production',
             'CRITICAL: Placeholder health-check token detected in production!',
             'Set a real token for the health-check account or remove the account from production config.'
           )
-          exit 1
-        end
-
-        # @param accounts [Array<Hash{Symbol=>Object}>]
-        # @return [Boolean]
-        def invalid_placeholder_create_feed_token?(accounts)
-          auto_source_enabled? && placeholder_create_feed_token?(accounts)
-        end
-
-        # @param accounts [Array<Hash{Symbol=>Object}>]
-        # @return [Boolean]
-        def placeholder_create_feed_token?(accounts)
-          accounts.any? { |account| account[:token] == RuntimeEnv::ADMIN_ACCESS_TOKEN_PLACEHOLDER }
         end
 
         # @param accounts [Array<Hash{Symbol=>Object}>]
         # @return [Boolean]
         def placeholder_health_check_token?(accounts)
           accounts.any? do |account|
-            account[:username] == 'health-check' &&
-              account[:token] == RuntimeEnv::HEALTH_CHECK_TOKEN_PLACEHOLDER
+            account.fetch(:username) == 'health-check' &&
+              account.fetch(:token) == RuntimeEnv::HEALTH_CHECK_TOKEN_PLACEHOLDER
           end
         end
 
@@ -175,41 +151,48 @@ module Html2rss
 
         # @return [void]
         def log_development_default_secret_key_warning
-          SecurityLogger.log_config_validation_failure(
-            'secret_key',
-            'Using development default secret key',
-            severity: :warn
+          Observability.emit(
+            event_name: 'config.validation', outcome: 'failure', level: :warn,
+            details: { component: 'secret_key', details: 'Using development default secret key' }
           )
         end
 
         # @param weak_tokens [Array<Hash{Symbol=>String}>]
         # @return [void]
         def handle_weak_account_tokens!(weak_tokens)
-          weak_usernames = weak_tokens.map { |acc| acc[:username] }.join(', ')
-          SecurityLogger.log_config_validation_failure('account_tokens', "Weak tokens for users: #{weak_usernames}")
-          warn_lines(
+          weak_usernames = weak_tokens.map { |acc| acc.fetch(:username) }.join(', ')
+          fail_boot!(
+            'account_tokens', "Weak tokens for users: #{weak_usernames}",
             'CRITICAL: Weak authentication tokens detected in production!',
             'All tokens must be at least 16 characters long.',
             "Weak tokens found for users: #{weak_usernames}"
           )
-          exit 1
         end
 
         # @param malformed_accounts [Array<Hash{Symbol=>Object}>]
         # @return [void]
         def handle_malformed_account_tokens!(malformed_accounts)
           malformed_usernames = malformed_accounts.map { |acc| acc[:username] || '(unknown)' }.join(', ')
-          SecurityLogger.log_config_validation_failure('account_tokens',
-                                                       "Invalid token configuration for users: #{malformed_usernames}")
-          warn_lines(
+          fail_boot!(
+            'account_tokens', "Invalid token configuration for users: #{malformed_usernames}",
             'CRITICAL: Invalid account token configuration detected in production!',
             'Each account token must be a non-empty string.',
             "Invalid token configuration found for users: #{malformed_usernames}"
           )
+        end
+
+        # Emits a failed +config.validation+ event, prints the operator message and aborts boot.
+        #
+        # @param component [String]
+        # @param details [String]
+        # @param lines [Array<String>] stderr lines shown to the operator.
+        # @return [void]
+        def fail_boot!(component, details, *lines)
+          Observability.failure('config.validation', component:, details:)
+          warn_lines(*lines)
           exit 1
         end
       end
-      # rubocop:enable Metrics/ClassLength
     end
   end
 end

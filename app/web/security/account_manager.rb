@@ -1,14 +1,27 @@
 # frozen_string_literal: true
 
+require 'digest'
+
 module Html2rss
   module Web
     ##
-    # Thread-safe account snapshot cache.
+    # Fiber-native account snapshot cache.
     #
     # Keeps config reads cheap by materializing one immutable snapshot and
     # exposing narrow lookup helpers for auth and authorization flows.
     module AccountManager
-      @mutex = Mutex.new
+      # Immutable account lookup state.
+      #
+      # `token_index` is keyed by the SHA256 digest of each token, never the raw token, so lookups
+      # hash attacker-controlled input first and no secret is held as a Hash key.
+      #
+      # @!attribute [r] accounts
+      #   @return [Array<Hash{Symbol=>Object}>]
+      # @!attribute [r] token_index
+      #   @return [Hash{String=>Hash{Symbol=>Object}}] accounts by token digest.
+      # @!attribute [r] username_index
+      #   @return [Hash{Object=>Hash{Symbol=>Object}}] accounts by username.
+      Snapshot = Data.define(:accounts, :token_index, :username_index)
       @snapshot = nil
 
       class << self
@@ -17,22 +30,24 @@ module Html2rss
         # @param reason [String]
         # @return [nil]
         def reload!(reason: 'manual')
-          @mutex.synchronize { @snapshot = nil }
-          SecurityLogger.log_cache_lifecycle('account_manager', 'reload', reason: reason)
+          # rubocop:disable-next ThreadSafety/ClassInstanceVariable
+          @snapshot = nil
+          Observability.success('cache.lifecycle', component: 'account_manager', event: 'reload', reason:)
           nil
         end
 
         # @param token [String, nil]
         # @return [Hash{Symbol=>Object}, nil]
         def get_account(token)
-          return nil unless token
-
-          snapshot[:token_index][token]
+          case token
+          in String then snapshot.token_index[digest(token)]
+          else nil
+          end
         end
 
         # @return [Array<Hash{Symbol=>Object}>]
         def accounts
-          snapshot[:accounts]
+          snapshot.accounts
         end
 
         # @param username [String, nil]
@@ -40,23 +55,28 @@ module Html2rss
         def get_account_by_username(username)
           return nil unless username
 
-          snapshot[:username_index][username]
+          snapshot.username_index[username]
         end
 
         private
 
+        # @param token [String]
+        # @return [String]
+        def digest(token) = Digest::SHA256.hexdigest(token)
+
+        # @return [Snapshot]
         def snapshot
-          @mutex.synchronize { @snapshot ||= build_snapshot }
+          # rubocop:disable-next ThreadSafety/ClassInstanceVariable
+          @snapshot ||= build_snapshot
         end
 
+        # @return [Snapshot]
         def build_snapshot
-          raw_accounts = LocalConfig.global.dig(:auth, :accounts)
-          accounts = normalized_accounts(raw_accounts)
-          token_index = index_accounts(accounts, :token)
-          username_index = index_accounts(accounts, :username)
-
-          SecurityLogger.log_cache_lifecycle('account_manager', 'build', accounts_count: accounts.length)
-          { accounts: accounts, token_index: token_index, username_index: username_index }.freeze
+          accounts = normalized_accounts(LocalConfig.global.dig(:auth, :accounts))
+          Observability.success('cache.lifecycle', component: 'account_manager', event: 'build',
+                                                   accounts_count: accounts.length)
+          Snapshot.new(accounts:, token_index: index_by_token_digest(accounts),
+                       username_index: accounts.to_h { [it[:username], it] }.freeze)
         end
 
         # @param raw_accounts [Array<Hash>, nil]
@@ -66,10 +86,14 @@ module Html2rss
         end
 
         # @param accounts [Array<Hash{Symbol=>Object}>]
-        # @param key [Symbol]
-        # @return [Hash{Object=>Hash{Symbol=>Object}}]
-        def index_accounts(accounts, key)
-          accounts.to_h { |account| [account[key], account] }.freeze
+        # @return [Hash{String=>Hash{Symbol=>Object}}] accounts with a String token, keyed by token digest.
+        def index_by_token_digest(accounts)
+          accounts.filter_map do |account|
+            case account
+            in { token: String => token } then [digest(token), account]
+            else nil
+            end
+          end.to_h.freeze
         end
       end
     end

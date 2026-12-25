@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'html2rss/url'
-
 module Html2rss
   module Web
     module Api
@@ -10,34 +8,22 @@ module Html2rss
         # Immutable contracts for feed creation and API serialization.
         module FeedMetadata
           class << self
+            # @param account [Hash{Symbol=>Object}]
+            # @param name [String, nil]
             # @param url [String]
-            # @return [String, nil]
-            def site_title_for(url)
-              Html2rss::Url.for_channel(url).channel_titleized
-            rescue StandardError
-              nil
-            end
-
-            # @param attributes [Hash{Symbol=>Object}]
+            # @param feed_token [String]
             # @return [Html2rss::Web::Api::V1::FeedMetadata::Metadata]
-            def build(attributes)
-              Metadata.new(**metadata_attributes(attributes))
-            end
-
-            private
-
-            # @param attributes [Hash{Symbol=>Object}]
-            # @return [Hash{Symbol=>Object}]
-            def metadata_attributes(attributes)
-              {
-                id: stable_id(attributes[:username], attributes[:url], attributes[:identity_token]),
-                name: attributes[:name],
-                url: attributes[:url],
-                username: attributes[:username],
-                feed_token: attributes[:feed_token],
-                public_url: public_url(attributes[:feed_token]),
-                json_public_url: json_public_url(attributes[:feed_token])
-              }
+            def build(account:, name:, url:, feed_token:)
+              username = account[:username]
+              Metadata.new(
+                id: stable_id(username, url, account[:token]),
+                name:,
+                url:,
+                username:,
+                feed_token:,
+                public_url: public_url(feed_token),
+                json_public_url: json_public_url(feed_token)
+              )
             end
 
             # @param username [String]
@@ -45,7 +31,7 @@ module Html2rss
             # @param token [String]
             # @return [String]
             def stable_id(username, url, token)
-              Digest::SHA256.hexdigest("#{username}:#{url}:#{token}")[0..15]
+              Digest::SHA256.hexdigest("#{username}:#{url}:#{token}")[0, 16]
             end
 
             # @param feed_token [String]
@@ -62,30 +48,14 @@ module Html2rss
           end
 
           ##
-          # Feed create parameters contract.
-          CreateParams = Data.define(:url, :name) do
-            # @return [Hash{Symbol=>Object}]
-            def to_h
-              { url: url, name: name }
-            end
-          end
+          # Feed create parameters contract; +selectors+ are validated, or nil for automatic extraction;
+          # +options+ are validated Customize options, or nil; +strategy+ is a registered strategy name, or nil
+          # for the gem default.
+          CreateParams = Data.define(:url, :name, :selectors, :options, :strategy)
 
           ##
           # Feed metadata contract used between creation services and API responses.
-          Metadata = Data.define(:id, :name, :url, :username, :feed_token, :public_url, :json_public_url) do
-            # @return [Hash{Symbol=>Object}]
-            def to_h
-              {
-                id: id,
-                name: name,
-                url: url,
-                username: username,
-                feed_token: feed_token,
-                public_url: public_url,
-                json_public_url: json_public_url
-              }
-            end
-          end
+          Metadata = Data.define(:id, :name, :url, :username, :feed_token, :public_url, :json_public_url)
         end
       end
     end

@@ -9,16 +9,26 @@ export const server = setupServer(
         api: {
           name: 'html2rss-web API',
           description: 'RESTful API for converting websites to RSS feeds',
-          openapi_url: 'http://example.test/openapi.yaml',
+          openapi_url: 'https://example.test/openapi.yaml',
         },
         instance: {
           feed_creation: {
             enabled: true,
             access_token_required: true,
           },
-          featured_feeds: [],
+          catalog: {
+            enabled: true,
+            url: '/api/v1/configs',
+          },
         },
       },
+    });
+  }),
+  http.get('/api/v1/configs', () => {
+    return HttpResponse.json({
+      success: true,
+      data: { configs: [] },
+      meta: { total: 0, catalog_version: 2, starters: [] },
     });
   })
 );
@@ -32,6 +42,7 @@ export interface FeedResponseOverrides {
   json_public_url?: string;
   created_at?: string;
   updated_at?: string;
+  preview?: object;
 }
 
 export interface StructuredErrorOverrides {
@@ -58,6 +69,7 @@ export function buildFeedResponse(overrides: FeedResponseOverrides = {}) {
         created_at: timestamp,
         updated_at: overrides.updated_at ?? timestamp,
       },
+      ...(overrides.preview && { preview: overrides.preview }),
     },
     meta: { created: true },
   };
