@@ -8,7 +8,7 @@
 #   - Caddy (public HTTPS) stays off by default; the `https` profile adds it on 80 and 443
 #   - Production web runs with a read-only root, no capabilities, no-new-privileges and a /tmp tmpfs
 #
-# Production pass writes HTML2RSS_SECRET_KEY / HTML2RSS_ACCESS_TOKEN / HEALTH_CHECK_TOKEN to an `.env` in a
+# Production pass writes HTML2RSS_SECRET_KEY / HTML2RSS_ACCESS_TOKEN to an `.env` in a
 # temporary project directory, so `env_file` and `:?` resolve as in a real deployment.
 
 require 'json'
@@ -23,8 +23,7 @@ LOOPBACK = '127.0.0.1'
 ALL_INTERFACE_HOST_IPS = [nil, '', '0.0.0.0'].freeze
 PRODUCTION_STUB_ENV = {
   'HTML2RSS_SECRET_KEY' => 'ci-compose-contract-secret-key-32b',
-  'HTML2RSS_ACCESS_TOKEN' => 'ci-compose-contract-access',
-  'HEALTH_CHECK_TOKEN' => 'ci-compose-contract-health-token'
+  'HTML2RSS_ACCESS_TOKEN' => 'ci-compose-contract-access'
 }.freeze
 HTTPS_ENV = {
   'COMPOSE_PROFILES' => 'https',
@@ -132,7 +131,7 @@ def assert_production_env!(environment)
   assert_equal!(environment['BOTASAURUS_SCRAPER_URL'], SCRAPER_URL, 'production BOTASAURUS_SCRAPER_URL')
   assert_truthy_string!(environment['HTML2RSS_SECRET_KEY'], 'production HTML2RSS_SECRET_KEY')
   assert_truthy_string!(environment['HTML2RSS_ACCESS_TOKEN'], 'production HTML2RSS_ACCESS_TOKEN')
-  assert_truthy_string!(environment['HEALTH_CHECK_TOKEN'], 'production HEALTH_CHECK_TOKEN')
+  assert_equal!(environment['HEALTH_CHECK_TOKEN'], '', 'production HEALTH_CHECK_TOKEN default')
 end
 
 def assert_production_hardening!(web)
@@ -171,6 +170,7 @@ def verify_production!
   web, bot = services_pair!(config, 'production')
   assert_production_env!(web_environment!(web, 'production'))
   assert_production_hardening!(web)
+  assert_equal!(web['image'], 'html2rss/web:1', 'production html2rss-web image')
   assert_web_lan_port!(web['ports'])
   assert_botasaurus_loopback_only!(bot['ports'])
   fail!('caddy must stay off without the https profile') if config['services'].key?('caddy')

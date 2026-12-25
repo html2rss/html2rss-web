@@ -50,15 +50,11 @@ module Html2rss
           <<~ERROR
             ❌ ERROR: HTML2RSS_SECRET_KEY environment variable is not set!
 
-            This application is designed to be used via Docker Compose only.
-            Please read the project's README.md for setup instructions.
+              1. Add a key to .env: echo "HTML2RSS_SECRET_KEY=$(openssl rand -hex 32)" >> .env
+              2. Start again: docker compose up -d
 
-            To generate a secure secret key and start the application:
-              1. Generate a secret key: openssl rand -hex 32
-              2. Edit docker-compose.yml and replace 'your-generated-secret-key-here' with your key
-              3. Start with: docker-compose up
-
-            For more information, see: https://github.com/html2rss/html2rss-web#configuration
+            Keep the key: it signs your feed links, and changing it breaks them.
+            Setup guide: https://html2rss.github.io/guides/deploy/
           ERROR
         end
 

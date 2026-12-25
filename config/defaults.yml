@@ -4,9 +4,11 @@ auth:
       token: "<%= Html2rss::Web::RuntimeEnv.admin_access_token %>"
       allowed_urls:
         - "*" # Full access
+    <%- if (health_check_token = Html2rss::Web::RuntimeEnv.health_check_token) -%>
     - username: "health-check"
-      token: "<%= Html2rss::Web::RuntimeEnv.health_check_token %>"
+      token: "<%= health_check_token %>"
       allowed_urls: [] # Health check doesn't need URL access
+    <%- end -%>
 
 headers:
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36"
