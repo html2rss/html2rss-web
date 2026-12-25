@@ -77,7 +77,7 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
       end
 
       expect(Kernel).to have_received(:warn).with('❌ ERROR: HTML2RSS_SECRET_KEY environment variable is not set!')
-      expect(Kernel).to have_received(:warn).with('  1. Generate a secret key: openssl rand -hex 32')
+      expect(Kernel).to have_received(:warn).with('  2. Start again: docker compose up -d')
     end
   end
 
@@ -281,7 +281,7 @@ RSpec.describe Html2rss::Web::EnvironmentValidator do
 
       expect(status).to eq(1)
       expect(Kernel).to have_received(:warn).with(/HTML2RSS_SECRET_KEY environment variable is not set/)
-      expect(Kernel).to have_received(:warn).with(/Generate a secret key: openssl rand -hex 32/)
+      expect(Kernel).to have_received(:warn).with(/Add a key to .env: .*openssl rand -hex 32/)
     end
   end
 
