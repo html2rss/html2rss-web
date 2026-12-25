@@ -255,6 +255,21 @@ RSpec.describe Html2rss::Web::LocalConfig do
     end
   end
 
+  describe 'the shipped default config' do
+    def shipped_usernames(token)
+      ClimateControl.modify('HEALTH_CHECK_TOKEN' => token) do
+        config = described_class.load_yaml(described_class::DEFAULT_CONFIG_FILE)
+        config.dig(:auth, :accounts).map { it[:username] }
+      end
+    end
+
+    it 'has a health-check account only when HEALTH_CHECK_TOKEN is set', :aggregate_failures do
+      expect(shipped_usernames('health-token-0123456789')).to eq(%w[admin health-check])
+      expect(shipped_usernames(nil)).to eq(%w[admin])
+      expect(shipped_usernames(' ')).to eq(%w[admin])
+    end
+  end
+
   def erb_backed_config
     <<~YAML
       auth:

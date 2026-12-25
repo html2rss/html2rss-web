@@ -28,13 +28,17 @@ export type GetApiMetadataResponses = {
                     url: string;
                 };
                 /**
-                 * Customize capability, present only for an authenticated caller.
+                 * Customize capability, present only for an authenticated caller or with a demo_token.
                  */
                 customize?: {
                     enabled: boolean;
                 };
                 feed_creation: {
                     access_token_required: boolean;
+                    /**
+                     * The public placeholder token, present only while a development instance accepts it.
+                     */
+                    demo_token?: string;
                     enabled: boolean;
                 };
             };

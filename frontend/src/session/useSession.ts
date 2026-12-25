@@ -1,10 +1,14 @@
 import { useMemo } from 'preact/hooks';
+import type { ApiMetadataRecord } from '../api/contracts';
 import type { CatalogEntry } from '../catalog';
 import { selectStarterFeeds, useCatalogEntries } from '../catalog';
 import { useApiMetadata } from '../hooks/useApiMetadata';
 import { useAccessToken } from './accessToken';
 
-const DEFAULT_FEED_CREATION = { enabled: true, access_token_required: true };
+const DEFAULT_FEED_CREATION: ApiMetadataRecord['instance']['feed_creation'] = {
+  enabled: true,
+  access_token_required: true,
+};
 
 /**
 Closed gate outcome for attempting feed creation with an optional token.
@@ -17,7 +21,7 @@ Does not own route transitions — App clears token and navigates on logout.
 */
 export function useSession() {
   const {
-    token,
+    token: savedToken,
     hasToken,
     saveToken,
     clearToken,
@@ -30,13 +34,15 @@ export function useSession() {
     isLoading: metadataLoading,
     error: metadataError,
   } = useApiMetadata({
-    token,
+    token: savedToken,
     enabled: !tokenLoading,
   });
 
   const isLoading = tokenLoading || metadataLoading;
   const feedCreation = metadata?.instance.feed_creation ?? DEFAULT_FEED_CREATION;
   const feedCreationEnabled = feedCreation.enabled;
+  // A quickstart publishes the token it accepts; it wins over a token saved for an earlier instance on this origin.
+  const token = feedCreation.demo_token ?? savedToken;
   const catalog = useCatalogEntries(metadata);
   const catalogEntries = catalog.entries;
   const featuredFeeds: CatalogEntry[] = useMemo(

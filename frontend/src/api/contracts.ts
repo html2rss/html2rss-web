@@ -76,6 +76,6 @@ export interface FeedCreationError {
 }
 
 /**
-`GET /api/v1` payload; `instance.customize` is present only for an authenticated caller.
+`GET /api/v1` payload; `instance.customize` is present only for an authenticated caller or with a demo token.
 */
 export type ApiMetadataRecord = GetApiMetadataResponses[200]['data'];

@@ -30,27 +30,18 @@ curl -O https://raw.githubusercontent.com/html2rss/html2rss-web/main/docker-comp
 docker compose -f docker-compose.quickstart.yml up -d
 ```
 
-Open [`http://localhost:4000/`](http://localhost:4000/), enter the access token `CHANGE_ME_ADMIN_TOKEN`, paste a listing, newsroom, or changelog URL, and create a feed.
+[Create your first feed](http://localhost:4000/?url=https%3A%2F%2Fgithub.com%2Fhtml2rss%2Fhtml2rss%2Freleases), then paste any listing, newsroom, or changelog URL at [`http://localhost:4000/`](http://localhost:4000/). If it asks for an access token, enter `CHANGE_ME_ADMIN_TOKEN`.
 
 The quickstart is for evaluation and sets `AUTO_SOURCE_ENABLED=true`. That flag turns on URL-to-feed; in production it defaults to `false`, so keep it `true` in your own setup. The shipped `docker-compose.yml` sets it `true` too.
 
-For permanent or public hosting, use the production setup:
-
-```bash
-curl -O https://raw.githubusercontent.com/html2rss/html2rss-web/main/docker-compose.yml
-curl -O https://raw.githubusercontent.com/html2rss/html2rss-web/main/.env.example
-cp .env.example .env   # set HTML2RSS_SECRET_KEY, HTML2RSS_ACCESS_TOKEN and HEALTH_CHECK_TOKEN (openssl rand -hex 32)
-docker compose up -d
-```
-
-TLS, reverse proxy, custom feeds, and upgrades: see the documentation below.
+To keep it running or open it to others, use the [production setup](https://html2rss.github.io/guides/deploy/): one command, with HTTPS, updates and backups covered.
 
 ## Documentation
 
 - [Getting started](https://html2rss.github.io/getting-started/)
-- [Deployment](https://html2rss.github.io/web-application/deployment/)
-- [Environment variables](https://html2rss.github.io/web-application/reference/env-variables/)
-- [Custom feeds](https://html2rss.github.io/creating-custom-feeds/)
+- [Deployment](https://html2rss.github.io/guides/deploy/)
+- [Environment variables](https://html2rss.github.io/reference/web/env-variables/)
+- [Custom feeds](https://html2rss.github.io/guides/add-a-custom-feed/)
 
 ## Contributing
 
