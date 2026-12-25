@@ -41,7 +41,8 @@ services:
       REQUEST_TIMEOUT_SECONDS: 55
       BOTASAURUS_SCRAPE_TIMEOUT_SECONDS: 45
       BOTASAURUS_SCRAPE_WORK_TIMEOUT_SECONDS: 30
-      BOTASAURUS_SCRAPER_URL: http://botasaurus:4010
+      # Blank turns browser rendering off; set BOTASAURUS_REPLICAS=0 with it.
+      BOTASAURUS_SCRAPER_URL: ${BOTASAURUS_SCRAPER_URL-http://botasaurus:4010}
     # Feeds added with `registry add` live in this volume and survive upgrades.
     # Settings (accounts, headers, stylesheets): uncomment to mount your own config.yml.
     volumes:
@@ -54,6 +55,9 @@ services:
   botasaurus:
     image: html2rss/botasaurus-scrape-api:latest
     restart: unless-stopped
+    # Not `scale`: Compose 2.20 starts the service even at 0.
+    deploy:
+      replicas: ${BOTASAURUS_REPLICAS:-1}
     environment:
       # Scraper Sentry (Project B): BOTASAURUS_SENTRY_DSN only — not web SENTRY_DSN
       SENTRY_DSN: ${BOTASAURUS_SENTRY_DSN:-}

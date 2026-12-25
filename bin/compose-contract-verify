@@ -6,6 +6,7 @@
 #   - Botasaurus stays unpublished (quickstart) or loopback-only when published (production)
 #   - Auto-source stays enabled by default
 #   - Caddy (public HTTPS) stays off by default; the `https` profile adds it on 80 and 443
+#   - The browser service runs by default; BOTASAURUS_REPLICAS=0 with a blank BOTASAURUS_SCRAPER_URL turns it off
 #   - Production web runs with a read-only root, no capabilities, no-new-privileges and a /tmp tmpfs
 #
 # Production pass writes HTML2RSS_SECRET_KEY / HTML2RSS_ACCESS_TOKEN / HEALTH_CHECK_TOKEN to an `.env` in a
@@ -188,6 +189,17 @@ def verify_https_profile!
   assert_equal!(web_hosts, [LOOPBACK], 'https html2rss-web HTML2RSS_PUBLISH host_ip')
 end
 
+def browser_settings(env)
+  web, bot = services_pair!(production_config(env), 'production')
+  [bot.dig('deploy', 'replicas'), web_environment!(web, 'production')['BOTASAURUS_SCRAPER_URL']]
+end
+
+def verify_browser_switch!
+  off = PRODUCTION_STUB_ENV.merge('BOTASAURUS_REPLICAS' => '0', 'BOTASAURUS_SCRAPER_URL' => '')
+  assert_equal!(browser_settings(PRODUCTION_STUB_ENV), [1, SCRAPER_URL], 'browser service default')
+  assert_equal!(browser_settings(off), [0, ''], 'browser service off')
+end
+
 def volume_target?(volumes, target)
   Array(volumes).any? do |volume|
     volume.is_a?(Hash) && volume['target'].to_s == target
@@ -237,5 +249,6 @@ end
 verify_quickstart!
 verify_production!
 verify_https_profile!
+verify_browser_switch!
 verify_dev!
 puts 'compose contract verify passed'
