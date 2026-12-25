@@ -5,6 +5,7 @@
 #   - Web publishes 4000 on all interfaces (LAN + localhost); protect with ACCESS_TOKEN
 #   - Botasaurus stays unpublished (quickstart) or loopback-only when published (production)
 #   - Auto-source stays enabled by default
+#   - Caddy (public HTTPS) stays off by default; the `https` profile adds it on 80 and 443
 #   - Production web runs with a read-only root, no capabilities, no-new-privileges and a /tmp tmpfs
 #
 # Production pass writes HTML2RSS_SECRET_KEY / HTML2RSS_ACCESS_TOKEN / HEALTH_CHECK_TOKEN to an `.env` in a
@@ -24,6 +25,11 @@ PRODUCTION_STUB_ENV = {
   'HTML2RSS_SECRET_KEY' => 'ci-compose-contract-secret-key-32b',
   'HTML2RSS_ACCESS_TOKEN' => 'ci-compose-contract-access',
   'HEALTH_CHECK_TOKEN' => 'ci-compose-contract-health-token'
+}.freeze
+HTTPS_ENV = {
+  'COMPOSE_PROFILES' => 'https',
+  'CADDY_HOST' => 'feeds.example.com',
+  'HTML2RSS_PUBLISH' => "#{LOOPBACK}:#{WEB_PORT}"
 }.freeze
 
 def fail!(message)
@@ -153,9 +159,9 @@ def verify_quickstart!
   assert_botasaurus_unpublished!(bot['ports'])
 end
 
-def production_config
+def production_config(env = PRODUCTION_STUB_ENV)
   Dir.mktmpdir do |directory|
-    File.write(File.join(directory, '.env'), PRODUCTION_STUB_ENV.map { |key, value| "#{key}=#{value}\n" }.join)
+    File.write(File.join(directory, '.env'), env.map { |key, value| "#{key}=#{value}\n" }.join)
     compose_config(File.join(REPO_ROOT, 'docker-compose.yml'), project_directory: directory)
   end
 end
@@ -167,6 +173,19 @@ def verify_production!
   assert_production_hardening!(web)
   assert_web_lan_port!(web['ports'])
   assert_botasaurus_loopback_only!(bot['ports'])
+  fail!('caddy must stay off without the https profile') if config['services'].key?('caddy')
+end
+
+def assert_caddy!(caddy)
+  assert_equal!(caddy['ports'].map { |port| port['published'].to_s }, %w[80 443], 'https caddy ports')
+  assert_equal!(caddy['command'].include?(HTTPS_ENV['CADDY_HOST']), true, 'https caddy serves CADDY_HOST')
+end
+
+def verify_https_profile!
+  services = production_config(PRODUCTION_STUB_ENV.merge(HTTPS_ENV)).fetch('services')
+  assert_caddy!(fetch_service!(services, 'caddy'))
+  web_hosts = fetch_service!(services, 'html2rss-web')['ports'].map { |port| host_ip(port) }
+  assert_equal!(web_hosts, [LOOPBACK], 'https html2rss-web HTML2RSS_PUBLISH host_ip')
 end
 
 def volume_target?(volumes, target)
@@ -217,5 +236,6 @@ end
 
 verify_quickstart!
 verify_production!
+verify_https_profile!
 verify_dev!
 puts 'compose contract verify passed'

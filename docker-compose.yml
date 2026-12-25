@@ -5,6 +5,8 @@
 #   2. openssl rand -hex 32  # Run three times to generate HTML2RSS_SECRET_KEY, HTML2RSS_ACCESS_TOKEN and HEALTH_CHECK_TOKEN
 #   3. docker compose up -d
 #   4. Open http://localhost:4000/ (or your LAN IP: http://<LAN_IP>:4000/)
+#
+# Public HTTPS (optional): set COMPOSE_PROFILES=https and CADDY_HOST in .env. See .env.example.
 
 services:
   html2rss-web:
@@ -19,7 +21,8 @@ services:
       # Nothing the app writes at run time lives outside /tmp and the feeds volume.
       - /tmp:size=16m
     ports:
-      - "4000:4000"
+      # HTML2RSS_PUBLISH=127.0.0.1:4000 keeps plain HTTP off the network when a TLS proxy is in front.
+      - "${HTML2RSS_PUBLISH:-4000}:4000"
     env_file: .env
     environment:
       RACK_ENV: production
@@ -61,5 +64,32 @@ services:
     ports:
       - "127.0.0.1:4010:4010"
 
+  # Off unless COMPOSE_PROFILES=https. Gets a certificate for CADDY_HOST, redirects HTTP to HTTPS and
+  # replaces X-Forwarded-* headers sent by clients.
+  caddy:
+    image: caddy:2-alpine
+    profiles:
+      - https
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /config
+    depends_on:
+      - html2rss-web
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # Certificates and the ACME account.
+      - caddy_data:/data
+    command: ["caddy", "reverse-proxy", "--from", "${CADDY_HOST:-localhost}", "--to", "html2rss-web:4000"]
+
 volumes:
   feeds:
+  caddy_data:
