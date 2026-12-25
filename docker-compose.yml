@@ -20,9 +20,7 @@ services:
       - /tmp:size=16m
     ports:
       - "4000:4000"
-    env_file:
-      - path: .env
-        required: false
+    env_file: .env
     environment:
       RACK_ENV: production
       PORT: 4000
