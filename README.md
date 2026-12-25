@@ -30,7 +30,7 @@ curl -O https://raw.githubusercontent.com/html2rss/html2rss-web/main/docker-comp
 docker compose -f docker-compose.quickstart.yml up -d
 ```
 
-Open [`http://localhost:4000/`](http://localhost:4000/), enter the access token `CHANGE_ME_ADMIN_TOKEN`, paste a listing, newsroom, or changelog URL, and create a feed.
+[Create your first feed](http://localhost:4000/?url=https%3A%2F%2Fgithub.com%2Fhtml2rss%2Fhtml2rss%2Freleases), then paste any listing, newsroom, or changelog URL at [`http://localhost:4000/`](http://localhost:4000/). If it asks for an access token, enter `CHANGE_ME_ADMIN_TOKEN`.
 
 The quickstart is for evaluation and sets `AUTO_SOURCE_ENABLED=true`. That flag turns on URL-to-feed; in production it defaults to `false`, so keep it `true` in your own setup. The shipped `docker-compose.yml` sets it `true` too.
 
