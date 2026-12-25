@@ -53,6 +53,33 @@ RSpec.describe Html2rss::Web::Api::V1::RootMetadata do
       expect(metadata(auto_source: true, catalog: true).keys).to eq(%i[api instance])
     end
 
+    describe 'demo token' do
+      let(:placeholder) { 'CHANGE_ME_ADMIN_TOKEN' }
+
+      def demo_instance(development: true, demo_account: account)
+        allow(Html2rss::Web::RuntimeEnv).to receive(:development?).and_return(development)
+        allow(Html2rss::Web::AccountManager).to receive(:get_account).with(placeholder).and_return(demo_account)
+        metadata(auto_source: true, catalog: true, token: nil)[:instance]
+      end
+
+      it 'is published with Customize to every caller of a development instance that accepts it' do
+        expect(demo_instance).to include(
+          feed_creation: { enabled: true, access_token_required: true, demo_token: placeholder },
+          customize: { enabled: true }
+        )
+      end
+
+      it 'is never published in production, even when an account still uses it' do
+        expect(demo_instance(development: false)[:feed_creation]).not_to have_key(:demo_token)
+      end
+
+      it 'is not published when the instance has its own token', :aggregate_failures do
+        instance = demo_instance(demo_account: nil)
+        expect(instance[:feed_creation]).not_to have_key(:demo_token)
+        expect(instance).not_to have_key(:customize)
+      end
+    end
+
     describe 'customize capability' do
       it 'is reported to the authenticated caller of this request', :aggregate_failures do
         expect(metadata(auto_source: true, catalog: true)[:instance][:customize]).to eq(enabled: true)

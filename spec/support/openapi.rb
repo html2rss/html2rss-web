@@ -352,13 +352,18 @@ if ENV['OPENAPI']
           if normalized_paths[normalized][verb]['parameters'] == []
             normalized_paths[normalized][verb].delete('parameters')
           end
-          # Guests never see customize, so the recorded guest examples drop it; it is optional, never required.
-          normalized_paths[normalized][verb]
-            .dig('responses', '200', 'content', 'application/json', 'schema', 'properties', 'data', 'properties',
-                 'instance', 'properties')
-            &.store('customize', object.call({ 'enabled' => { 'type' => 'boolean' } }).merge(
-                                   'description' => 'Customize capability, present only for an authenticated caller.'
-                                 ))
+          # Merging the recorded examples drops the fields only some of them have; both are optional.
+          instance = normalized_paths[normalized][verb]
+                     .dig('responses', '200', 'content', 'application/json', 'schema', 'properties', 'data',
+                          'properties', 'instance', 'properties')
+          instance&.store('customize', object.call({ 'enabled' => { 'type' => 'boolean' } }).merge(
+                                         'description' => 'Customize capability, present only for an authenticated ' \
+                                                          'caller or with a demo_token.'
+                                       ))
+          instance&.dig('feed_creation', 'properties')&.store(
+            'demo_token', string.merge('description' => 'The public placeholder token, present only while a ' \
+                                                        'development instance accepts it.')
+          )
         end
 
         # Recorded examples overfit these to one sample (null failure kinds, single-key selectors).

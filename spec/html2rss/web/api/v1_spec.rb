@@ -194,6 +194,12 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       )
     end
 
+    it 'publishes the demo token of a development quickstart' do
+      ClimateControl.modify(RACK_ENV: 'development') { get '/api/v1' }
+
+      expect(JSON.parse(last_response.body).dig('data', 'instance', 'feed_creation', 'demo_token')).to eq(admin_token)
+    end
+
     it 'hides the customize capability from guests' do
       get '/api/v1'
 

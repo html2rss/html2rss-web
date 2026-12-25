@@ -98,7 +98,7 @@ export function App() {
   };
 
   // Customize needs an access token and an instance that enables it; guests never see selector controls.
-  const customizeAvailable = hasToken && metadata?.instance.customize?.enabled === true;
+  const canCustomize = Boolean(token) && metadata?.instance.customize?.enabled === true;
   const submitDisabled = flowSubmitDisabled || viewModel.kind === 'token_prompt';
   const onTokenDraftChange = (value: string) => {
     setTokenDraft(value);
@@ -138,7 +138,7 @@ export function App() {
     );
   } else if (viewModel.kind === 'public_feed') {
     bodyContent = <PublicFeedPage key={viewModel.path} path={viewModel.path} />;
-  } else if (!customizeAvailable && viewModel.kind === 'result') {
+  } else if (!canCustomize && viewModel.kind === 'result') {
     bodyContent = <FeedWorkspace feed={viewModel.feed} onCreateAnother={onCreateAnother} />;
   } else if (viewModel.kind === 'customize' || viewModel.kind === 'result') {
     // One instance across Update and the first save of a page without a feed, so the controls keep their draft.
@@ -176,9 +176,7 @@ export function App() {
         onSaveToken={onSaveToken}
         onCancelTokenPrompt={onCancelTokenPrompt}
         onRetryCreate={onRetryCreate}
-        onCustomize={
-          customizeAvailable && feedFormData.url ? () => onOpenCustomize(feedFormData.url) : undefined
-        }
+        onCustomize={canCustomize && feedFormData.url ? () => onOpenCustomize(feedFormData.url) : undefined}
       />
     );
   }

@@ -226,6 +226,26 @@ describe('useSession', () => {
     expect(result.current.mayCreate()).toBe('proceed');
   });
 
+  it('uses the published demo token over a stale saved one, without saving it', async () => {
+    localStorage.setItem(ACCESS_TOKEN_KEY, 'stale-token');
+    mockFetchFor({
+      ...mockMetadata,
+      instance: {
+        ...mockMetadata.instance,
+        feed_creation: { enabled: true, access_token_required: true, demo_token: 'demo-token' },
+      },
+    });
+
+    const { result } = renderHook(() => useSession());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.token).toBe('demo-token');
+    expect(result.current.mayCreate()).toBe('proceed');
+    act(() => result.current.clearToken());
+    expect(result.current.hasToken).toBe(false);
+    expect(result.current.mayCreate()).toBe('proceed');
+  });
+
   it('defaults gate to token-required when metadata feed_creation is absent', async () => {
     mockFetchFor({
       api: mockMetadata.api,
