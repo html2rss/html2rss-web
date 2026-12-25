@@ -7,10 +7,12 @@
 #   - Auto-source stays enabled by default
 #   - Production web runs with a read-only root, no capabilities, no-new-privileges and a /tmp tmpfs
 #
-# Production pass stubs HTML2RSS_SECRET_KEY / HTML2RSS_ACCESS_TOKEN / HEALTH_CHECK_TOKEN so `:?` interpolates.
+# Production pass writes HTML2RSS_SECRET_KEY / HTML2RSS_ACCESS_TOKEN / HEALTH_CHECK_TOKEN to an `.env` in a
+# temporary project directory, so `env_file` and `:?` resolve as in a real deployment.
 
 require 'json'
 require 'open3'
+require 'tmpdir'
 
 REPO_ROOT = File.expand_path('..', __dir__)
 WEB_PORT = 4000
@@ -28,10 +30,10 @@ def fail!(message)
   abort("compose contract verify failed: #{message}")
 end
 
-def compose_config(compose_file, env: {})
-  cmd = ['docker', 'compose', '--project-directory', REPO_ROOT, '-f', compose_file,
+def compose_config(compose_file, project_directory: REPO_ROOT)
+  cmd = ['docker', 'compose', '--project-directory', project_directory, '-f', compose_file,
          'config', '--format', 'json']
-  output, status = Open3.capture2e(env, *cmd)
+  output, status = Open3.capture2e(*cmd)
   fail!("docker compose config (#{compose_file}) exited #{status.exitstatus}\n#{output}") unless status.success?
 
   JSON.parse(output)
@@ -151,8 +153,15 @@ def verify_quickstart!
   assert_botasaurus_unpublished!(bot['ports'])
 end
 
+def production_config
+  Dir.mktmpdir do |directory|
+    File.write(File.join(directory, '.env'), PRODUCTION_STUB_ENV.map { |key, value| "#{key}=#{value}\n" }.join)
+    compose_config(File.join(REPO_ROOT, 'docker-compose.yml'), project_directory: directory)
+  end
+end
+
 def verify_production!
-  config = compose_config(File.join(REPO_ROOT, 'docker-compose.yml'), env: PRODUCTION_STUB_ENV)
+  config = production_config
   web, bot = services_pair!(config, 'production')
   assert_production_env!(web_environment!(web, 'production'))
   assert_production_hardening!(web)
