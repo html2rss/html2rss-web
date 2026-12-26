@@ -7,6 +7,7 @@
 #   - Auto-source stays enabled by default
 #   - Caddy (public HTTPS) stays off by default; the `https` profile adds it on 80 and 443
 #   - The browser service runs by default; BOTASAURUS_REPLICAS=0 with a blank BOTASAURUS_SCRAPER_URL turns it off
+#   - Production leaves BUILD_TAG, GIT_SHA and SENTRY_RELEASE to the images, so an instance reports its real version
 #   - Production web runs with a read-only root, no capabilities, no-new-privileges and a /tmp tmpfs
 #
 # Production pass writes HTML2RSS_SECRET_KEY / HTML2RSS_ACCESS_TOKEN to an `.env` in a
@@ -135,6 +136,11 @@ def assert_production_env!(environment)
   assert_equal!(environment['HEALTH_CHECK_TOKEN'], '', 'production HEALTH_CHECK_TOKEN default')
 end
 
+def assert_image_versions!(*services)
+  overridden = services.flat_map { |service| service['environment'].keys & %w[BUILD_TAG GIT_SHA SENTRY_RELEASE] }
+  assert_equal!(overridden, [], 'production version variables (the images set them)')
+end
+
 def assert_production_hardening!(web)
   assert_equal!(web['read_only'], true, 'production html2rss-web read_only')
   assert_equal!(web['cap_drop'], ['ALL'], 'production html2rss-web cap_drop')
@@ -174,6 +180,7 @@ def verify_production!
   assert_equal!(web['image'], 'html2rss/web:1', 'production html2rss-web image')
   assert_web_lan_port!(web['ports'])
   assert_botasaurus_loopback_only!(bot['ports'])
+  assert_image_versions!(web, bot)
   fail!('caddy must stay off without the https profile') if config['services'].key?('caddy')
 end
 
