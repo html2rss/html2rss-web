@@ -111,8 +111,8 @@ FROM ruby AS runtime
 
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 
-ARG BUILD_TAG
-ARG GIT_SHA
+ARG BUILD_TAG=local
+ARG GIT_SHA=local
 
 ENV PORT=4000 \
   RACK_ENV=production \

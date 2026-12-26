@@ -24,8 +24,6 @@ services:
       PORT: 4000
       # The read-only root has no home for Bundler's cache; keep it in the tmpfs.
       BUNDLE_USER_HOME: /tmp/bundler
-      BUILD_TAG: ${BUILD_TAG:-local}
-      GIT_SHA: ${GIT_SHA:-local}
       HTML2RSS_SECRET_KEY: ${HTML2RSS_SECRET_KEY:?set HTML2RSS_SECRET_KEY in .env (generate with `openssl rand -hex 32`)}
       HTML2RSS_ACCESS_TOKEN: ${HTML2RSS_ACCESS_TOKEN:?set HTML2RSS_ACCESS_TOKEN in .env (generate with `openssl rand -hex 32`)}
       AUTO_SOURCE_ENABLED: ${AUTO_SOURCE_ENABLED:-true}
@@ -57,7 +55,6 @@ services:
       # Scraper Sentry (Project B): BOTASAURUS_SENTRY_DSN only — not web SENTRY_DSN
       SENTRY_DSN: ${BOTASAURUS_SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${ENVIRONMENT:-production}
-      SENTRY_RELEASE: ${GIT_SHA:-unknown}
       SCRAPE_TIMEOUT_SECONDS: 45
       SCRAPE_WORK_TIMEOUT_SECONDS: 30
     ports:
