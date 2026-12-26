@@ -2,7 +2,7 @@
 
 module Html2rss
   module Web
-    VERSION = '1.22.2'
+    VERSION = '1.23.0'
     public_constant :VERSION
   end
 end
