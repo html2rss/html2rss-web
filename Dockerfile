@@ -1,5 +1,5 @@
 # Stage 1: Build
-FROM ruby:4.0.2-alpine3.23 AS builder
+FROM ruby:4.0.10-alpine3.23 AS builder
 
 LABEL maintainer="Gil Desmarais <html2rss-web-docker@desmarais.de>"
 
@@ -23,7 +23,7 @@ RUN apk add --no-cache \
   && bundle binstubs bundler html2rss
 
 # Stage 2: Runtime
-FROM ruby:4.0.2-alpine3.23
+FROM ruby:4.0.10-alpine3.23
 
 LABEL maintainer="Gil Desmarais <html2rss-web-docker@desmarais.de>"
 
@@ -36,7 +36,7 @@ ENV PORT=3000 \
 EXPOSE $PORT
 
 HEALTHCHECK --interval=30m --timeout=60s --start-period=5s \
-  CMD curl -f http://${HEALTH_CHECK_USERNAME}:${HEALTH_CHECK_PASSWORD}@localhost:${PORT}/health_check.txt || exit 1
+  CMD ["sh", "-c", "curl -f http://${HEALTH_CHECK_USERNAME}:${HEALTH_CHECK_PASSWORD}@localhost:${PORT}/health_check.txt || exit 1"]
 
 ARG USER=html2rss
 ARG UID=991
@@ -63,7 +63,7 @@ RUN apk add --no-cache \
 
 WORKDIR /app
 
-USER html2rss
+USER ${UID}:${GID}
 
 COPY --from=builder /usr/local/bundle /usr/local/bundle
 COPY --chown=$USER:$USER . /app
