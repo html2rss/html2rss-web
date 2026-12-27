@@ -8,12 +8,17 @@ GIT_COMMON_DIR := $(shell git rev-parse --path-format=absolute --git-common-dir 
 GIT_MOUNT = $(if $(filter-out $(CURDIR)/.git,$(GIT_COMMON_DIR)),-v $(GIT_COMMON_DIR):$(GIT_COMMON_DIR))
 DEV_RUN = docker compose -f docker-compose.dev.yml run --rm $(GIT_MOUNT) $(if $(CI),-T) $(if $(filter dev%,$(MAKECMDGOALS)),--service-ports) $(if $(filter mutant%,$(MAKECMDGOALS)),-e SUBJECT -e MUTANT_JOBS) dev
 
+# Compose reuses an existing image, so stop when its Ruby differs from the Dockerfile's.
 %:
 	@docker info >/dev/null 2>&1 || { echo "Docker is not running. Start Docker Desktop, OrbStack, Colima or Podman." >&2; exit 1; }
+	@tag=$$(sed -n 's/^FROM ruby:\([^@ ]*\).*/\1/p' Dockerfile); \
+	have=$$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' html2rss/web:dev 2>/dev/null | sed -n 's/^RUBY_VERSION=//p'); \
+	[ -z "$$have" ] || case "$$tag" in "$$have"|"$$have"-*) ;; *) \
+		echo "The dev image has Ruby $$have, but the Dockerfile uses ruby:$$tag. Run 'make reset', then 'make $@' again." >&2; exit 1;; esac
 	@$(DEV_RUN) make $@
 
-reset: ## Drop the dev containers and volumes (bundle cache); the image rebuilds on next use
-	docker compose -f docker-compose.dev.yml down -v
+reset: ## Drop the dev containers, volumes (bundle cache) and image; the next make call builds the image again
+	docker compose -f docker-compose.dev.yml down -v --rmi all
 else
 .PHONY: help test lint lint-js lint-ruby lintfix lintfix-js lintfix-ruby setup dev clean frontend-setup check-frontend quick-check ready ci-ready yard-verify-public-docs openapi openapi-verify openapi-client openapi-client-verify openapi-lint openapi-lint-redocly openapi-lint-spectral openai-lint-spectral test-frontend-e2e lint-css-primitives frontend-audit mutant-test mutant
 
