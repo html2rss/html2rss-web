@@ -1,7 +1,7 @@
 # Single source of truth for toolchain versions: Dependabot bumps these two digest-pinned bases.
 FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS node
 
-FROM ruby:4.0.10-alpine3.24@sha256:9d3416708d4f434a62bf265a865deab75d376cc1d260c71651c9fb8708dbb2e7 AS ruby
+FROM ruby:4.1.0-alpine3.25@sha256:77cd96d2fdde67726434e43297bd2d368deee885c1f5237db20aed7da109251d AS ruby
 
 LABEL maintainer="Gil Desmarais <html2rss-web-docker@desmarais.de>"
 
