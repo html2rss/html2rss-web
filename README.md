@@ -45,6 +45,8 @@ To keep it running or open it to others, use the [production setup](https://html
 
 ## Contributing
 
+New here? Start at [Development setup](https://html2rss.github.io/get-involved/development-setup/): clone the workspace, run `make bootstrap` and `make doctor`.
+
 See the [contributing guide](https://html2rss.github.io/get-involved/contributing) and [docs/README.md](docs/README.md). Everything runs in Docker (any compatible engine):
 
 ```bash
