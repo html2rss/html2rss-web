@@ -23,7 +23,7 @@ RSpec.describe Html2rss::Web::Feeds::ConditionalGet do
     end
 
     it 'turns a matching If-None-Match into a bodiless 304 that keeps the ETag', :aggregate_failures do
-      ["\"a\", #{etag}", " #{etag} ", "W/#{etag}", '*', etag].each do |if_none_match|
+      ["\"a\", #{etag}", "\"a\",#{etag}", " #{etag} ", "W/#{etag}", '*', etag].each do |if_none_match|
         response.status = 200
 
         expect(call_with(if_none_match)).to eq(''), if_none_match
