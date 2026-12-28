@@ -232,7 +232,7 @@ Stdout is one JSON object per line. Operators join app lines to proxy access log
 | `details.error_code` | Closed classifier code when present |
 | `details.error_message` | Sanitized free-form failure text (URLs redacted, capped) |
 | `details.strategy` | Requested scrape strategy when set |
-| `details.cache` | `hit` or `miss` on `feed.render` |
+| `details.cache` | `hit`, `miss`, or `stale` on `feed.render` |
 | `duration_ms` | Whole-millisecond request age at emit time |
 | `request_id` | Correlation id; same value as `X-Request-Id` |
 | `route_group` | `health`, `catalog`, `feed_create`, `customize`, `feed_render`, or `static` |
@@ -240,6 +240,12 @@ Stdout is one JSON object per line. Operators join app lines to proxy access log
 Level rule: a failure with a status below 500 (a client mistake) logs at `warn`; 500 and above logs at `error`. Only 500 and above, other than the app's own HTTP errors, also write to `rack.errors`.
 
 Length limit: a logged `path`, `feed_name`, `strategy`, `user_agent`, `reason` and `request_id` is cut at 300 characters and ends with `...[truncated]`. Free-form gem `message` text is capped at 1,000 characters and `details.error_message` at 200. Feed tokens are redacted in the path, and so is anything after them. Invalid UTF-8 bytes appear as `?`. A client-supplied `X-Request-Id` is cut the same way, and the shortened value is the one returned in the response header.
+
+### Stale feeds and conditional GET
+
+When a cached feed has expired and its refetch fails with a server error (status 500 and above), a feed refresh serves the last good copy for at most one more feed TTL. Feed creation never does. The response is a 200 with `X-Html2rss-Stale: true` and `Cache-Control: max-age=0,must-revalidate`. The cache logs `cache.lifecycle` at `warn` with `details.event=stale_served` and the failed refetch's `details.error_code`, and `feed.render` logs `details.cache=stale`. Client errors (below 500) are never answered with a stale copy. After the window, the error is returned as before.
+
+Every 200 feed response carries a strong `ETag` of its bytes. A matching `If-None-Match` gets a 304 with no body, the same `ETag` and the same `Cache-Control`. Empty and error responses carry no `ETag`.
 
 ### Sentry DSN separation
 

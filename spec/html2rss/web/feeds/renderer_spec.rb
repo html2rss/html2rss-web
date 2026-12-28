@@ -246,6 +246,67 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
     end
   end
 
+  describe '.render (validators and stale copies)' do
+    let(:etag) { %("#{Digest::SHA256.hexdigest('<rss-serialized/>')}") }
+
+    def conditional_render(result, if_none_match: nil)
+      request = rack_request(path: '/api/v1/feeds/token.xml')
+      request.set_header('HTTP_IF_NONE_MATCH', if_none_match) if if_none_match
+      response = Rack::Response.new
+      [described_class.render(result, response:, request:), response]
+    end
+
+    it 'tags a feed body with a strong ETag of its bytes', :aggregate_failures do
+      body, response = conditional_render(ok_result)
+
+      expect(body).to eq('<rss-serialized/>')
+      expect(response.status).to eq(200)
+      expect(response['ETag']).to eq(etag)
+    end
+
+    it 'answers a matching If-None-Match with a bodiless 304 that keeps the 200 headers', :aggregate_failures do
+      _, fresh = conditional_render(ok_result)
+      ["W/\"other\", #{etag}", "W/#{etag}", '*'].each do |if_none_match|
+        body, response = conditional_render(ok_result, if_none_match:)
+
+        expect([body, response.status]).to eq(['', 304]), if_none_match
+        expect(response['ETag']).to eq(etag)
+        expect(response['Cache-Control']).to eq(fresh['Cache-Control'])
+      end
+    end
+
+    it 'serves the full body when If-None-Match does not match', :aggregate_failures do
+      body, response = conditional_render(ok_result, if_none_match: '"other"')
+
+      expect([body, response.status]).to eq(['<rss-serialized/>', 200])
+    end
+
+    it 'gives error and empty responses no ETag, even for If-None-Match *', :aggregate_failures do
+      [empty_result, error_result].each do |result|
+        body, response = conditional_render(result, if_none_match: '*')
+
+        expect(response['ETag']).to be_nil
+        expect(response.status).to eq(result.http_status)
+        expect(body).not_to be_empty
+      end
+    end
+
+    it 'marks a stale copy and tells caches to revalidate it', :aggregate_failures do
+      _, response = conditional_render(ok_result.with(cache_status: :stale))
+
+      expect(response['X-Html2rss-Stale']).to eq('true')
+      expect(response['Cache-Control']).to eq('max-age=0,must-revalidate')
+      expect(response['Expires']).to eq('0')
+      expect(response['ETag']).to eq(etag)
+    end
+
+    it 'does not mark fresh copies as stale' do
+      _, response = conditional_render(ok_result.with(cache_status: :hit))
+
+      expect(response['X-Html2rss-Stale']).to be_nil
+    end
+  end
+
   describe '.render_error' do
     let(:response) { Rack::Response.new }
 

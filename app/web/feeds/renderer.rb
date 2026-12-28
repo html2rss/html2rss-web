@@ -10,14 +10,19 @@ module Html2rss
       # Builds feed HTTP envelopes: status, headers, and serialized bodies.
       module Renderer # rubocop:disable Metrics/ModuleLength
         PLAIN_RESPONSE_STATUSES = Set[:empty, :error].freeze
+        # A stale copy is already past its freshness: caches may keep it but must revalidate before reuse.
+        STALE_HEADERS = {
+          'X-Html2rss-Stale' => 'true', 'Expires' => '0', 'Cache-Control' => 'max-age=0,must-revalidate'
+        }.freeze
 
         class << self
           # Renders a RenderResult and configures the HTTP response headers and status.
+          # Every body goes through {ConditionalGet}, which tags a 200 and may answer it with a 304.
           #
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @param response [Rack::Response]
           # @param request [Rack::Request]
-          # @return [String] serialized feed representation
+          # @return [String] serialized feed representation, or an empty body for a 304
           def render(result, response:, request:)
             format = FormatNegotiation.format_for_request(request)
             response.status = result.http_status
@@ -25,7 +30,7 @@ module Html2rss
             apply_cache_headers(response, result)
             apply_vary_and_links(response, result, request)
             apply_diagnostic_headers(response, result)
-            render_body(result, format, request)
+            ConditionalGet.call(render_body(result, format, request), response:, request:)
           end
 
           # Renders an error body and configures the HTTP response headers and status.
@@ -139,6 +144,7 @@ module Html2rss
           # @return [void]
           def apply_cache_headers(response, result)
             return expires_now(response) unless result.cacheable?
+            return STALE_HEADERS.each { |name, value| response[name] = value } if result.cache_status == :stale
 
             expires(response, result.ttl_seconds, cache_control: 'public')
           end

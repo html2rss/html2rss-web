@@ -7,13 +7,17 @@ module Html2rss
       # Shared synchronous feed service around the html2rss gem.
       module Service
         class << self
+          # Refreshes accept the last good copy when the refetch fails with a server error; creation never does,
+          # because its preview must describe the scrape that just ran.
+          #
           # @param resolved_source [Html2rss::Web::Feeds::Contracts::ResolvedSource]
           # @param extract [Proc, nil] block that runs the scrape itself and replaces core's +feed_result+
           # @yieldparam config [Hash{Symbol=>Object}] the generator input
           # @yieldreturn [Html2rss::FeedResult] the scrape, or it raises as {Html2rss.feed_result} would
           # @return [Html2rss::Web::Feeds::Contracts::RenderResult]
           def call(resolved_source, &extract)
-            Cache.fetch(resolved_source.cache_key, ttl_seconds: resolved_source.ttl_seconds) do
+            Cache.fetch(resolved_source.cache_key, ttl_seconds: resolved_source.ttl_seconds,
+                                                   stale_if_error: resolved_source.purpose == 'refresh') do
               result = scrape_result(resolved_source, extract)
               record_directory_last_result(resolved_source, result)
               result

@@ -52,6 +52,18 @@ RSpec.describe Html2rss::Web::Feeds::Service do
       expect(result.status).to eq(:ok)
     end
 
+    it 'serves the last good copy to refreshes, not to creation, when the refetch fails with a server error',
+       :aggregate_failures do
+      now = Time.now
+      described_class.call(resolved_source)
+      allow(Time).to receive(:now).and_return(now + 901)
+      allow(Html2rss).to receive(:feed_result).and_raise(Html2rss::FetchError.new('connection refused'))
+      create = Html2rss::Web::Feeds::Contracts::ResolvedSource.new(**resolved_source.to_h, purpose: 'create')
+
+      expect(described_class.call(resolved_source).cache_status).to eq(:stale)
+      expect(described_class.call(create).status).to eq(:error)
+    end
+
     it "runs the caller's scrape with the config in place of core's, and caches its result", :aggregate_failures do
       own = instance_double(Html2rss::FeedResult, empty?: false, channel_title: nil)
       configs = []

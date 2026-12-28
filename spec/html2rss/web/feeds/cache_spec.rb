@@ -209,6 +209,86 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
     end
   end
 
+  describe '.fetch (stale if error)' do
+    let(:now) { Time.utc(2026, 8, 29, 12) }
+    let(:server_error) do
+      result.with(status: :error, decision: Html2rss::Web::ErrorClassifier::Decisions::UPSTREAM_UNREACHABLE)
+    end
+    let(:client_error) do
+      result.with(status: :empty, decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY_UNCACHEABLE)
+    end
+
+    before do
+      allow(Time).to receive(:now).and_return(now)
+      described_class.fetch('k', ttl_seconds: 60) { result }
+    end
+
+    def refetch_at(time, refetch)
+      allow(Time).to receive(:now).and_return(time)
+      described_class.fetch('k', ttl_seconds: 60, stale_if_error: true) { refetch }
+    end
+
+    it 'serves the last good copy as stale until one ttl after expiry', :aggregate_failures do
+      expect(refetch_at(now + 60, server_error)).to eq(result.with(cache_status: :stale))
+      expect(refetch_at(now + 119, server_error).cache_status).to eq(:stale)
+      expect(refetch_at(now + 120, server_error)).to eq(server_error)
+    end
+
+    it 'keeps the entry untouched, so the window does not slide' do
+      refetch_at(now + 60, server_error)
+
+      expect(described_class.const_get(:ENTRIES)['k'].stale_until).to eq(now + 120)
+    end
+
+    it 'returns the error to callers that do not allow stale' do
+      allow(Time).to receive(:now).and_return(now + 60)
+
+      expect(described_class.fetch('k', ttl_seconds: 60) { server_error }).to eq(server_error)
+    end
+
+    it 'does not stand in for client errors' do
+      expect(refetch_at(now + 60, client_error)).to eq(client_error)
+    end
+
+    it 'never serves a cached non-ok entry as stale' do
+      described_class.clear!
+      empty = client_error.with(decision: Html2rss::Web::ErrorClassifier::Decisions::EXTRACTION_EMPTY)
+      described_class.fetch('k', ttl_seconds: 60) { empty }
+
+      expect(refetch_at(now + 60, server_error)).to eq(server_error)
+    end
+
+    it 'emits a warn event naming the failed refetch', :aggregate_failures do
+      allow(Html2rss::Web::Observability).to receive(:emit)
+      refetch_at(now + 60, server_error)
+
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(
+        event_name: 'cache.lifecycle', outcome: 'success', level: :warn,
+        details: { component: 'feeds_cache', event: 'stale_served', key_hash: Digest::SHA256.hexdigest('k')[0..11],
+                   error_code: 'UPSTREAM_UNREACHABLE' }
+      )
+    end
+
+    # rubocop:disable-next RSpec/ExampleLength
+    it 'lets each coalesced caller apply its own stale_if_error', :aggregate_failures do
+      allow(Time).to receive(:now).and_return(now + 60)
+      served = {}
+      Async do |task|
+        [true, false].map do |stale_if_error|
+          task.async do
+            served[stale_if_error] = described_class.fetch('k', ttl_seconds: 60, stale_if_error:) do
+              sleep 0.05
+              server_error
+            end
+          end
+        end.each(&:wait)
+      end
+
+      expect(served[true].cache_status).to eq(:stale)
+      expect(served[false]).to eq(server_error)
+    end
+  end
+
   describe '.clear!' do
     it 'empties entries and in-flight jobs, emits a reload event and returns nil', :aggregate_failures do
       allow(Html2rss::Web::Observability).to receive(:emit)
@@ -321,8 +401,8 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
       allow(Html2rss::Web::Flags).to receive(:feeds_cache_max_size).and_return(10)
     end
 
-    def put(key, expires_at)
-      entries[key] = described_class::Entry.new(result:, expires_at:)
+    def put(key, expires_at, stale_until: expires_at)
+      entries[key] = described_class::Entry.new(result:, expires_at:, stale_until:)
     end
 
     def put_fresh(count)
@@ -343,14 +423,15 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
     end
 
     describe '.prune_expired' do
-      it 'deletes entries expiring at or before now and keeps later ones in place', :aggregate_failures do
+      it 'deletes entries whose stale window ended at or before now and keeps later ones', :aggregate_failures do
         put('past', now - 1)
         put('exact', now)
         put('future', now + 1)
+        put('stale', now - 10, stale_until: now + 1)
 
         described_class.send(:prune_expired)
 
-        expect(entries.keys).to eq(%w[future])
+        expect(entries.keys).to eq(%w[future stale])
       end
     end
 

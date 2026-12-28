@@ -11,7 +11,7 @@ if ENV['OPENAPI']
   RSpec::OpenAPI.enable_example = false
   RSpec::OpenAPI.enable_example_summary = false
   RSpec::OpenAPI.example_types = [:request]
-  RSpec::OpenAPI.request_headers = ['Authorization']
+  RSpec::OpenAPI.request_headers = %w[Authorization If-None-Match]
   RSpec::OpenAPI.servers = [
     { url: 'https://api.html2rss.dev/api/v1', description: 'Production server' },
     { url: 'http://127.0.0.1:4000/api/v1', description: 'Development server' }
@@ -52,6 +52,18 @@ if ENV['OPENAPI']
   RSpec::OpenAPI.post_process_hook = lambda do |_path, _records, spec|
     token_feed_error_statuses = %w[401 403 429 500 503 504].freeze
     token_feed_empty_statuses = %w[422].freeze
+    feed_headers = {
+      'ETag' => {
+        'description' => 'Strong validator of the feed bytes; send it back in If-None-Match to get a 304.',
+        'schema' => { 'type' => 'string' }
+      },
+      'X-Html2rss-Stale' => {
+        'description' => 'Present (true) when the refetch failed with a server error and this is the last ' \
+                         'good copy, served for at most one feed TTL after it expired.',
+        'schema' => { 'type' => 'string', 'enum' => ['true'] }
+      }
+    }.freeze
+    feed_header_statuses = %w[200 304].freeze
 
     stringify = lambda do |value|
       case value
@@ -403,6 +415,18 @@ if ENV['OPENAPI']
         end
 
         next unless normalized == '/feeds/{token}'
+
+        # Only the conditional GET example sends it, so rspec-openapi wrongly records it as required.
+        normalized_paths[normalized][verb]['parameters'].each do |parameter|
+          parameter['required'] = false if parameter['name'] == 'If-None-Match'
+        end
+
+        feed_header_statuses.each do |status|
+          response = normalized_paths[normalized][verb].dig('responses', status)
+          next unless response
+
+          response['headers'] = (response['headers'] || {}).merge(feed_headers)
+        end
 
         token_feed_error_statuses.each do |status|
           response = normalized_paths[normalized][verb].dig('responses', status)
