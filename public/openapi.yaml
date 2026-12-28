@@ -2021,6 +2021,11 @@ paths:
         required: true
         schema:
           type: string
+      - in: header
+        name: If-None-Match
+        required: false
+        schema:
+          type: string
       responses:
         '200':
           content:
@@ -2031,6 +2036,37 @@ paths:
               schema:
                 type: string
           description: renders feed for a valid token
+          headers:
+            ETag:
+              description: Strong validator of the feed bytes; send it back in If-None-Match
+                to get a 304.
+              schema:
+                type: string
+            X-Html2rss-Stale:
+              description: Present (true) when the refetch failed with a server error
+                and this is the last good copy, served for at most one feed TTL after
+                it expired.
+              schema:
+                enum:
+                - 'true'
+                type: string
+        '304':
+          description: returns 304 without a body when If-None-Match matches the feed
+            ETag
+          headers:
+            ETag:
+              description: Strong validator of the feed bytes; send it back in If-None-Match
+                to get a 304.
+              schema:
+                type: string
+            X-Html2rss-Stale:
+              description: Present (true) when the refetch failed with a server error
+                and this is the last good copy, served for at most one feed TTL after
+                it expired.
+              schema:
+                enum:
+                - 'true'
+                type: string
         '400':
           content:
             text/plain:

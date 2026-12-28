@@ -15,7 +15,13 @@ module Html2rss
         IN_FLIGHT = {} # rubocop:disable Style/MutableConstant
         private_constant :ENTRIES, :IN_FLIGHT
 
-        Entry = Data.define(:result, :expires_at)
+        # +stale_until+ ends the one-TTL window in which an +:ok+ entry may stand in for a server-error refetch.
+        Entry = Data.define(:result, :expires_at, :stale_until)
+
+        # A finished fetch: its +result+, plus the last good copy each caller may take instead when it allows stale.
+        Outcome = Data.define(:result, :stale)
+        private_constant :Outcome
+
         DEFAULT_TTL_SECONDS = 3600
 
         ##
@@ -64,18 +70,23 @@ module Html2rss
             minutes * 60
           end
 
+          # Callers that pass +stale_if_error+ get the last good copy (+cache_status: :stale+) when the refetch of an
+          # expired entry returns a server error within one TTL after expiry. Each caller decides for itself, so a
+          # coalesced waiter that does not allow stale still gets the error.
+          #
           # @param key [String]
           # @param ttl_seconds [Integer]
+          # @param stale_if_error [Boolean] whether this caller accepts the last good copy on a server error
           # @yieldreturn [Contracts::RenderResult] stored only when it is +cacheable?+
           # @return [Contracts::RenderResult]
-          def fetch(key, ttl_seconds:, &)
+          # :reek:BooleanParameter
+          def fetch(key, ttl_seconds:, stale_if_error: false, &)
             entry = ENTRIES[key]
             return entry.result if fresh?(entry)
 
             job = IN_FLIGHT[key]
-            return job.wait if job
-
-            execute_fetch(key, ttl_seconds, &)
+            outcome = job ? job.wait : execute_fetch(key, ttl_seconds, entry, &)
+            serve(key, outcome, stale_if_error)
           end
 
           # @param reason [String]
@@ -97,10 +108,10 @@ module Html2rss
 
           def write_entry(key, ttl_seconds, result)
             prune_if_needed
-            ENTRIES[key] = Entry.new(
-              result: result.with(cache_status: :hit),
-              expires_at: Time.now + normalize_ttl(ttl_seconds)
-            )
+            ttl = normalize_ttl(ttl_seconds)
+            expires_at = Time.now + ttl
+            ENTRIES[key] =
+              Entry.new(result: result.with(cache_status: :hit), expires_at:, stale_until: expires_at + ttl)
             Observability.success('cache.lifecycle', component: 'feeds_cache', event: 'write', key_hash: key_hash(key))
           end
 
@@ -117,22 +128,49 @@ module Html2rss
 
           def prune_expired
             now = Time.now
-            ENTRIES.delete_if { |_k, v| now >= v.expires_at }
+            ENTRIES.delete_if { |_k, v| now >= v.stale_until }
           end
 
-          def execute_fetch(key, ttl_seconds) # rubocop:disable Metrics/MethodLength
+          def execute_fetch(key, ttl_seconds, entry) # rubocop:disable Metrics/MethodLength
             job = IN_FLIGHT[key] = InFlight.new
             begin
               result = yield
               write_entry(key, ttl_seconds, result) if result.cacheable?
-              job.success!(result)
-              result
+              outcome = Outcome.new(result:, stale: stale_copy(entry, result))
+              job.success!(outcome)
+              outcome
             rescue Exception => error # rubocop:disable Lint/RescueException -- Async::Stop inherits from Exception
               job.failure!(error)
               raise
             ensure
               IN_FLIGHT.delete(key)
             end
+          end
+
+          # @param entry [Entry, nil] the entry the refetch replaces
+          # @param result [Contracts::RenderResult] the refetch
+          # @return [Contracts::RenderResult, nil] the last good copy, when the refetch is a server error in the window
+          def stale_copy(entry, result)
+            return unless entry && result.server_error?
+
+            good = entry.result
+            good.with(cache_status: :stale) if good.status == :ok && Time.now < entry.stale_until
+          end
+
+          # @param key [String]
+          # @param outcome [Outcome]
+          # @param stale_if_error [Boolean]
+          # @return [Contracts::RenderResult]
+          def serve(key, outcome, stale_if_error)
+            stale = outcome.stale
+            return outcome.result unless stale_if_error && stale
+
+            Observability.emit(
+              event_name: 'cache.lifecycle', outcome: 'success', level: :warn,
+              details: { component: 'feeds_cache', event: 'stale_served', key_hash: key_hash(key),
+                         error_code: outcome.result.decision.code }
+            )
+            stale
           end
 
           def prune_excess(max)

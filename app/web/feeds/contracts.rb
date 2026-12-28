@@ -86,7 +86,7 @@ module Html2rss
           # @param error_class [String, nil]
           # @param empty_reason [String, nil]
           # @param diagnostics [ErrorClassifier::Diagnostics]
-          # @param cache_status [Symbol] +:miss+ (default) or +:hit+
+          # @param cache_status [Symbol] +:miss+ (default), +:hit+, or +:stale+ (last good copy after a failed refetch)
           # @raise [ArgumentError] when a non-ok result has no decision
           def initialize(payload: nil, decision: nil, error_message: nil, error_class: nil, empty_reason: nil, # rubocop:disable Metrics/ParameterLists
                          diagnostics: ErrorClassifier::Diagnostics.empty, cache_status: :miss, **)
@@ -102,6 +102,9 @@ module Html2rss
 
           # @return [Boolean]
           def cacheable? = decision.nil? || decision.cacheable
+
+          # @return [Boolean] whether the decision is a 5xx, the only failure a stale copy may stand in for
+          def server_error? = !decision.nil? && decision.server_error?
 
           # Gem scrape status of the rendered feed, when a feed is present.
           #

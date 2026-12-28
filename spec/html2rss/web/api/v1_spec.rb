@@ -567,6 +567,20 @@ RSpec.describe 'api/v1', openapi: { example_mode: :none }, type: :request do
       expect(last_response.content_type).to include('application/xml')
     end
 
+    it 'returns 304 without a body when If-None-Match matches the feed ETag', :aggregate_failures do
+      token = Html2rss::Web::FeedToken.generate('admin', feed_url, strategy: 'default')
+      allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(feed_result)
+      stub_feed_renderer
+      get "/api/v1/feeds/#{token}.xml"
+      etag = last_response.headers['ETag']
+
+      get "/api/v1/feeds/#{token}.xml", {}, { 'HTTP_IF_NONE_MATCH' => etag }
+
+      expect(last_response.status).to eq(304)
+      expect(last_response.body).to be_empty
+      expect(last_response.headers['ETag']).to eq(etag)
+    end
+
     it 'returns alternate Link headers for successful feeds', :aggregate_failures do
       token = Html2rss::Web::FeedToken.generate('admin', "#{feed_url}/link-headers", strategy: 'default')
       allow(Html2rss::Web::Feeds::Service).to receive(:call).and_return(ok_feed_result_with_payload)

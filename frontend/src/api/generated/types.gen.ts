@@ -936,6 +936,9 @@ export type ValidateFeedSelectorsResponse = ValidateFeedSelectorsResponses[keyof
 
 export type RenderFeedByTokenData = {
     body?: never;
+    headers?: {
+        'If-None-Match'?: string;
+    };
     path: {
         token: string;
     };
