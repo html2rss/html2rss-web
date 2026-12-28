@@ -66,15 +66,13 @@ module Html2rss
             set_header_if_present(response, 'X-Html2rss-Request-Id', own_scraper_id(result, diagnostics.request_id))
           end
 
-          # Core sends the scraper +<web request ID>.<8 hex>+. A cached or stale result, or one a coalesced wait shares,
-          # carries a scrape another request ran, so its ID stays out of this response.
+          # Only a +:miss+ is a fetch this request ran; a hit, coalesced or stale result carries another request's
+          # scraper ID, which stays out of this response.
           #
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @param id [String, nil] the scraper request ID from the scrape's diagnostics
-          # @return [String, nil] the ID when this request's scrape sent it
-          def own_scraper_id(result, id)
-            id if result.cache_status == :miss && id.to_s.rpartition('.').first == RequestContext.request_id
-          end
+          # @return [String, nil] the ID when this request's own fetch sent it
+          def own_scraper_id(result, id) = (id if result.cache_status == :miss)
 
           def apply_strategy_header(response, status_obj)
             set_header_if_present(response, 'X-Html2rss-Strategy', status_obj&.selected_strategy)

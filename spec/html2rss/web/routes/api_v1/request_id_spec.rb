@@ -81,6 +81,34 @@ RSpec.describe 'request ID correlation', type: :request do
     end
   end
 
+  describe 'coalesced feed render' do
+    # Two concurrent renders of one feed: the first runs the scrape, the second waits on it.
+    def concurrent_fetches(leader_id, waiter_id)
+      allow(Html2rss).to receive(:feed_result) do
+        sleep 0.05
+        feed_scraped_for(leader_id)
+      end
+      mock = Rack::MockRequest.new(app)
+      Async do |task|
+        [leader_id, waiter_id].map do |id|
+          task.async { mock.get("/api/v1/feeds/#{token}.xml", 'HTTP_X_REQUEST_ID' => id) }
+        end.map(&:wait)
+      end.wait
+    end
+
+    it 'gives a waiter no scraper ID, whether it repeats the leader ID or not', :aggregate_failures do
+      [%w[lead lead], %w[lead other]].each do |leader_id, waiter_id|
+        Html2rss::Web::Feeds::Cache.clear!(reason: 'spec')
+        leader, waiter = concurrent_fetches(leader_id, waiter_id)
+
+        expect(leader['X-Html2rss-Request-Id']).to eq('lead.0a1b2c3d')
+        expect(waiter.status).to eq(200)
+        expect(waiter['X-Html2rss-Request-Id']).to be_nil
+      end
+      expect(Html2rss).to have_received(:feed_result).twice
+    end
+  end
+
   describe 'feed creation and Customize preview' do
     before { allow(Html2rss).to receive(:test).and_raise(Html2rss::FetchError.new('connection refused')) }
 

@@ -41,7 +41,7 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
   it 'coalesces concurrent in-flight reads for the same key to a single computation' do
     results, calls = run_concurrent_fetches('feed_result:concurrent_test', 5)
 
-    expect(results).to all(eq(result))
+    expect(results).to contain_exactly(result, *([result.with(cache_status: :coalesced)] * 4))
     expect(calls).to eq(1)
   end
 
@@ -191,11 +191,11 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
       expect(errors).to eq(%w[boom boom])
     end
 
-    it 'returns the same result object to coalesced waiters', :aggregate_failures do
+    it 'marks the leader result as coalesced for each waiter, which did not run the fetch', :aggregate_failures do
       results, calls = run_concurrent_fetches('k', 3)
 
       expect(calls).to eq(1)
-      expect(results.uniq.size).to eq(1)
+      expect(results.map(&:cache_status).tally).to eq(miss: 1, coalesced: 2)
     end
 
     it 'lets a waiter that arrives after completion read the finished job', :aggregate_failures do
@@ -285,7 +285,7 @@ RSpec.describe Html2rss::Web::Feeds::Cache do
       end
 
       expect(served[true].cache_status).to eq(:stale)
-      expect(served[false]).to eq(server_error)
+      expect(served[false]).to eq(server_error.with(cache_status: :coalesced))
     end
   end
 

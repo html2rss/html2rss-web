@@ -86,7 +86,8 @@ module Html2rss
           # @param error_class [String, nil]
           # @param empty_reason [String, nil]
           # @param diagnostics [ErrorClassifier::Diagnostics]
-          # @param cache_status [Symbol] +:miss+ (default), +:hit+, or +:stale+ (last good copy after a failed refetch)
+          # @param cache_status [Symbol] +:miss+ (default; this request fetched it), +:hit+, +:coalesced+ (another
+          #   request's in-flight fetch), or +:stale+ (last good copy after a failed refetch)
           # @raise [ArgumentError] when a non-ok result has no decision
           def initialize(payload: nil, decision: nil, error_message: nil, error_class: nil, empty_reason: nil, # rubocop:disable Metrics/ParameterLists
                          diagnostics: ErrorClassifier::Diagnostics.empty, cache_status: :miss, **)

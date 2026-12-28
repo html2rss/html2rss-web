@@ -85,7 +85,7 @@ module Html2rss
             return entry.result if fresh?(entry)
 
             job = IN_FLIGHT[key]
-            outcome = job ? job.wait : execute_fetch(key, ttl_seconds, entry, &)
+            outcome = job ? coalesced(job.wait) : execute_fetch(key, ttl_seconds, entry, &)
             serve(key, outcome, stale_if_error)
           end
 
@@ -146,6 +146,12 @@ module Html2rss
               IN_FLIGHT.delete(key)
             end
           end
+
+          # A waiter shares the leader's fetch but did not run it, so its copy reads +:coalesced+.
+          #
+          # @param outcome [Outcome]
+          # @return [Outcome]
+          def coalesced(outcome) = outcome.with(result: outcome.result.with(cache_status: :coalesced))
 
           # @param entry [Entry, nil] the entry the refetch replaces
           # @param result [Contracts::RenderResult] the refetch

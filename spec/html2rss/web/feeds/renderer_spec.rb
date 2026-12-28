@@ -176,7 +176,6 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
         ]
       )
       allow(mock_feed_result).to receive(:status).and_return(status_double)
-      allow(Html2rss::Web::RequestContext).to receive(:request_id).and_return('req-abc')
       resp = Rack::Response.new
       described_class.render(ok_result, response: resp, request: request)
 
@@ -238,7 +237,6 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
 
     it 'falls back to result diagnostics when the feed has no status', :aggregate_failures do
       allow(mock_feed_result).to receive(:status).and_return(nil)
-      allow(Html2rss::Web::RequestContext).to receive(:request_id).and_return('rid-1')
       diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.new(render_ms: 0, request_id: 'rid-1.0a1b2c3d')
       response = Rack::Response.new
       described_class.render(ok_result.with(diagnostics:), response:, request:)
@@ -248,28 +246,12 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
       expect(response['X-Html2rss-Strategy']).to be_nil
     end
 
-    it 'omits a scraper request ID that another request\'s scrape sent', :aggregate_failures do
+    it 'omits the scraper request ID from a result this request did not fetch', :aggregate_failures do
       allow(mock_feed_result).to receive(:status).and_return(nil)
       diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.new(request_id: 'rid-1.0a1b2c3d')
-      [nil, 'rid', 'rid-1.0a1b2c3d', 'rid-1.0', 'other'].each do |own|
-        allow(Html2rss::Web::RequestContext).to receive(:request_id).and_return(own)
+      %i[hit coalesced stale].each do |cache_status|
         response = Rack::Response.new
-        described_class.render(ok_result.with(diagnostics:), response:, request:)
-
-        expect(response['X-Html2rss-Request-Id']).to be_nil
-      end
-    end
-
-    it 'omits the scraper request ID for a dotted ID that only shares the prefix or a cached result',
-       :aggregate_failures do
-      allow(mock_feed_result).to receive(:status).and_return(nil)
-      allow(Html2rss::Web::RequestContext).to receive(:request_id).and_return('rid-1')
-      dotted = Html2rss::Web::ErrorClassifier::Diagnostics.new(request_id: 'rid-1.x.0a1b2c3d')
-      own = Html2rss::Web::ErrorClassifier::Diagnostics.new(request_id: 'rid-1.0a1b2c3d')
-      [ok_result.with(diagnostics: dotted), ok_result.with(diagnostics: own, cache_status: :hit),
-       ok_result.with(diagnostics: own, cache_status: :stale)].each do |result|
-        response = Rack::Response.new
-        described_class.render(result, response:, request:)
+        described_class.render(ok_result.with(diagnostics:, cache_status:), response:, request:)
 
         expect(response['X-Html2rss-Request-Id']).to be_nil
       end

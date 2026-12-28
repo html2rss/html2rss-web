@@ -232,7 +232,7 @@ Stdout is one JSON object per line. Operators join app lines to proxy access log
 | `details.error_code` | Closed classifier code when present |
 | `details.error_message` | Sanitized free-form failure text (URLs redacted, capped) |
 | `details.strategy` | Requested scrape strategy when set |
-| `details.cache` | `hit`, `miss`, or `stale` on `feed.render` |
+| `details.cache` | `miss` (this request fetched), `hit`, `coalesced` (shared another request's in-flight fetch), or `stale` on `feed.render` |
 | `duration_ms` | Whole-millisecond request age at emit time |
 | `request_id` | Correlation id; same value as `X-Request-Id` |
 | `route_group` | `health`, `catalog`, `feed_create`, `customize`, `feed_render`, or `static` |
@@ -280,7 +280,7 @@ When triaging `GATEWAY_TIMEOUT`, capacity-shaped `SERVICE_UNAVAILABLE` (queue/bo
 Start from the newest `feed.create`, `feed.render`, and `request.error` lines. Filter on `request_id`, `route_group`, `details.error_code`, and `outcome`.
 
 1. **Confirm project** — `SENTRY_DSN` (web exceptions) vs `BOTASAURUS_SENTRY_DSN` (scraper). Scraper faults in the web project usually mean DSN mix-up.
-2. **Correlate** — copy `request_id` / `X-Request-Id` across web logs and proxy access logs. Web passes `request_id` to core for feed render, feed creation and Customize preview; each scraper call carries `<request_id>.<8 hex>`, so search scraper logs for the `request_id` prefix. `X-Html2rss-Request-Id` returns that scraper ID only to the request whose scrape sent it, never for a cached result.
+2. **Correlate** — copy `request_id` / `X-Request-Id` across web logs and proxy access logs. Web passes `request_id` to core for feed render, feed creation and Customize preview; each scraper call carries `<request_id>.<8 hex>`, so search scraper logs for the `request_id` prefix. `X-Html2rss-Request-Id` returns that scraper ID only on a `details.cache=miss` response, the request that ran the fetch; never on a cached, coalesced or stale one.
 3. **Decision tree**
    - `SCRAPER_UNAVAILABLE` → scraper down or unreachable
    - `SCRAPER_UNCONFIGURED` → this instance lacks a fetch dependency (for example `BOTASAURUS_SCRAPER_URL`)
