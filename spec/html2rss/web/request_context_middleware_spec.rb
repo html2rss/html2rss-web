@@ -66,7 +66,8 @@ RSpec.describe Html2rss::Web::RequestContextMiddleware do
     it 'replaces an inbound id outside core\'s request id rule with a minted one', :aggregate_failures do
       mock = Rack::MockRequest.new(described_class.new(app))
 
-      ['r' * 120, "ab\r\ncd", 'a..b', 'abc.', "caf\u00e9", ' abc-123 ', 'a/b'].each do |inbound|
+      ['r' * 120, "ab\r\ncd", 'a..b', 'abc.', "caf\u00e9", "ab\xFF".dup.force_encoding('UTF-8'), ' abc-123 ',
+       'a/b'].each do |inbound|
         response = mock.get('/', 'HTTP_X_REQUEST_ID' => inbound)
         expect(context.request_id).to match(/\A\h{16}\z/).and match(Html2rss::RequestService::Context::REQUEST_ID_FORMAT)
         expect(response['X-Request-Id']).to eq(context.request_id)

@@ -40,7 +40,7 @@ module Html2rss
       # @return [String] an ID matching core's request ID rule
       def request_id_for(request)
         incoming = request.get_header('HTTP_X_REQUEST_ID')
-        return incoming if incoming.is_a?(String) && incoming.ascii_only? && REQUEST_ID_FORMAT.match?(incoming)
+        return incoming if incoming&.ascii_only? && REQUEST_ID_FORMAT.match?(incoming)
 
         SecureRandom.hex(8)
       end
