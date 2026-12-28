@@ -67,6 +67,25 @@ RSpec.describe 'FeedResult pipeline integration' do
     expect(json['feed_url']).to eq('http://feeds.other.test/api/v1/feeds/integration-token.json')
   end
 
+  # rubocop:disable-next RSpec/ExampleLength -- renders both representations at two clock times
+  it 'renders one cached FeedResult to the same ETag later on, per representation', :aggregate_failures do
+    expect(service_result.status).to eq(:ok)
+    cached = Html2rss::Web::Feeds::Service.call(resolved_source)
+    expect(cached.cache_status).to eq(:hit)
+    %w[xml json].each do |extension|
+      etags = [Time.now, Time.now + 3600].map do |time|
+        allow(Time).to receive(:now).and_return(time)
+        response = Rack::Response.new
+        request = feed_request(path: "/api/v1/feeds/integration-token.#{extension}", host: 'example.test')
+        Html2rss::Web::Feeds::Renderer.render(cached, response:, request:)
+        response['ETag']
+      end
+
+      expect(etags.uniq.size).to eq(1), extension
+      expect(etags.first).to match(/\A"\h{64}"\z/)
+    end
+  end
+
   # rubocop:disable-next RSpec/ExampleLength -- asserts empty status, channel title, plain body, and Vary together
   it 'prefers channel_title for empty scrape plain-text bodies', :aggregate_failures do
     empty_feed = instance_double(
