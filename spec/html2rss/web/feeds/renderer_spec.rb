@@ -251,10 +251,25 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
     it 'omits a scraper request ID that another request\'s scrape sent', :aggregate_failures do
       allow(mock_feed_result).to receive(:status).and_return(nil)
       diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.new(request_id: 'rid-1.0a1b2c3d')
-      [nil, 'rid', 'rid-1.0a1b2c3d', 'other'].each do |own|
+      [nil, 'rid', 'rid-1.0a1b2c3d', 'rid-1.0', 'other'].each do |own|
         allow(Html2rss::Web::RequestContext).to receive(:request_id).and_return(own)
         response = Rack::Response.new
         described_class.render(ok_result.with(diagnostics:), response:, request:)
+
+        expect(response['X-Html2rss-Request-Id']).to be_nil
+      end
+    end
+
+    it 'omits the scraper request ID for a dotted ID that only shares the prefix or a cached result',
+       :aggregate_failures do
+      allow(mock_feed_result).to receive(:status).and_return(nil)
+      allow(Html2rss::Web::RequestContext).to receive(:request_id).and_return('rid-1')
+      dotted = Html2rss::Web::ErrorClassifier::Diagnostics.new(request_id: 'rid-1.x.0a1b2c3d')
+      own = Html2rss::Web::ErrorClassifier::Diagnostics.new(request_id: 'rid-1.0a1b2c3d')
+      [ok_result.with(diagnostics: dotted), ok_result.with(diagnostics: own, cache_status: :hit),
+       ok_result.with(diagnostics: own, cache_status: :stale)].each do |result|
+        response = Rack::Response.new
+        described_class.render(result, response:, request:)
 
         expect(response['X-Html2rss-Request-Id']).to be_nil
       end

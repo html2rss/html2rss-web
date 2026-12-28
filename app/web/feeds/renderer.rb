@@ -63,19 +63,21 @@ module Html2rss
 
             diagnostics = diagnostics_for(result, status_obj)
             set_header_if_present(response, 'X-Html2rss-Render-Ms', diagnostics.render_ms)
-            set_header_if_present(response, 'X-Html2rss-Request-Id', own_scraper_request_id(diagnostics.request_id))
+            set_header_if_present(response, 'X-Html2rss-Request-Id', own_scraper_id(result, diagnostics.request_id))
           end
 
-          # Core sends the scraper +<web request ID>.<8 hex>+, so a scrape another request ran (a cache hit, a stale
-          # copy, a coalesced wait) carries another prefix and stays out of this response.
+          # Core sends the scraper +<web request ID>.<8 hex>+. A cached or stale result, or one a coalesced wait shares,
+          # carries a scrape another request ran, so its ID stays out of this response.
           #
+          # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
           # @param id [String, nil] the scraper request ID from the scrape's diagnostics
           # @return [String, nil] the ID when this request's scrape sent it
-          def own_scraper_request_id(id) = (id if id.to_s.start_with?("#{RequestContext.request_id}."))
+          def own_scraper_id(result, id)
+            id if result.cache_status == :miss && id.to_s.rpartition('.').first == RequestContext.request_id
+          end
 
           def apply_strategy_header(response, status_obj)
-            strategy = status_obj&.selected_strategy
-            response['X-Html2rss-Strategy'] = strategy.to_s if strategy
+            set_header_if_present(response, 'X-Html2rss-Strategy', status_obj&.selected_strategy)
           end
 
           # Prefers gem feed status attempts on success; otherwise RenderResult diagnostics.

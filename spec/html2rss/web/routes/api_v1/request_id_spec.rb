@@ -72,6 +72,13 @@ RSpec.describe 'request ID correlation', type: :request do
       expect(cached['X-Html2rss-Request-Id']).to be_nil
       expect(Html2rss).to have_received(:feed_result).once
     end
+
+    it 'keeps the scraper ID off a cache hit that repeats the inbound ID', :aggregate_failures do
+      allow(Html2rss).to receive(:feed_result).and_return(feed_scraped_for('same'))
+
+      expect(fetch_feed('same')['X-Html2rss-Request-Id']).to eq('same.0a1b2c3d')
+      expect(fetch_feed('same')['X-Html2rss-Request-Id']).to be_nil
+    end
   end
 
   describe 'feed creation and Customize preview' do
