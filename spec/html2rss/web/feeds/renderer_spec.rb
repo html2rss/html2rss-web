@@ -171,16 +171,18 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
         Html2rss::Status,
         selected_strategy: :default,
         strategy_attempts: [
-          { strategy: :default, items_count: 5, transport_meta: { 'render_ms' => 120, 'request_id' => 'req-abc' } }
+          { strategy: :default, items_count: 5,
+            transport_meta: { 'render_ms' => 120, 'request_id' => 'req-abc.0a1b2c3d' } }
         ]
       )
       allow(mock_feed_result).to receive(:status).and_return(status_double)
+      allow(Html2rss::Web::RequestContext).to receive(:request_id).and_return('req-abc')
       resp = Rack::Response.new
       described_class.render(ok_result, response: resp, request: request)
 
       expect(resp['X-Html2rss-Strategy']).to eq('default')
       expect(resp['X-Html2rss-Render-Ms']).to eq('120')
-      expect(resp['X-Html2rss-Request-Id']).to eq('req-abc')
+      expect(resp['X-Html2rss-Request-Id']).to eq('req-abc.0a1b2c3d')
     end
 
     it 'returns json feed when rss is refused by Accept' do
@@ -236,13 +238,26 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
 
     it 'falls back to result diagnostics when the feed has no status', :aggregate_failures do
       allow(mock_feed_result).to receive(:status).and_return(nil)
-      diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.new(render_ms: 0, request_id: 'rid-1')
+      allow(Html2rss::Web::RequestContext).to receive(:request_id).and_return('rid-1')
+      diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.new(render_ms: 0, request_id: 'rid-1.0a1b2c3d')
       response = Rack::Response.new
       described_class.render(ok_result.with(diagnostics:), response:, request:)
 
       expect(response['X-Html2rss-Render-Ms']).to eq('0')
-      expect(response['X-Html2rss-Request-Id']).to eq('rid-1')
+      expect(response['X-Html2rss-Request-Id']).to eq('rid-1.0a1b2c3d')
       expect(response['X-Html2rss-Strategy']).to be_nil
+    end
+
+    it 'omits a scraper request ID that another request\'s scrape sent', :aggregate_failures do
+      allow(mock_feed_result).to receive(:status).and_return(nil)
+      diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.new(request_id: 'rid-1.0a1b2c3d')
+      [nil, 'rid', 'rid-1.0a1b2c3d', 'other'].each do |own|
+        allow(Html2rss::Web::RequestContext).to receive(:request_id).and_return(own)
+        response = Rack::Response.new
+        described_class.render(ok_result.with(diagnostics:), response:, request:)
+
+        expect(response['X-Html2rss-Request-Id']).to be_nil
+      end
     end
   end
 

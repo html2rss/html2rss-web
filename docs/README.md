@@ -223,7 +223,7 @@ Critical-path event families: auth, feed create, feed render, request errors.
 
 ### Log contract
 
-Stdout is one JSON object per line. Operators join app lines to proxy access logs with `request_id` (equal to the `X-Request-Id` response header).
+Stdout is one JSON object per line. Operators join app lines to proxy access logs and Botasaurus scraper logs with `request_id` (equal to the `X-Request-Id` response header). Web keeps an inbound `X-Request-Id` only when it meets core's rule (at most 119 characters of `A-Z a-z 0-9 . _ -`, no `..`, no trailing `.`), so a proxy's ID joins; otherwise it mints a 16-hex ID.
 
 | Field | Role |
 | --- | --- |
@@ -239,7 +239,7 @@ Stdout is one JSON object per line. Operators join app lines to proxy access log
 
 Level rule: a failure with a status below 500 (a client mistake) logs at `warn`; 500 and above logs at `error`. Only 500 and above, other than the app's own HTTP errors, also write to `rack.errors`.
 
-Length limit: a logged `path`, `feed_name`, `strategy`, `user_agent`, `reason` and `request_id` is cut at 300 characters and ends with `...[truncated]`. Free-form gem `message` text is capped at 1,000 characters and `details.error_message` at 200. Feed tokens are redacted in the path, and so is anything after them. Invalid UTF-8 bytes appear as `?`. A client-supplied `X-Request-Id` is cut the same way, and the shortened value is the one returned in the response header.
+Length limit: a logged `path`, `feed_name`, `strategy`, `user_agent`, `reason` and `request_id` is cut at 300 characters and ends with `...[truncated]`. Free-form gem `message` text is capped at 1,000 characters and `details.error_message` at 200. Feed tokens are redacted in the path, and so is anything after them. Invalid UTF-8 bytes appear as `?`.
 
 ### Stale feeds and conditional GET
 
@@ -280,7 +280,7 @@ When triaging `GATEWAY_TIMEOUT`, capacity-shaped `SERVICE_UNAVAILABLE` (queue/bo
 Start from the newest `feed.create`, `feed.render`, and `request.error` lines. Filter on `request_id`, `route_group`, `details.error_code`, and `outcome`.
 
 1. **Confirm project** — `SENTRY_DSN` (web exceptions) vs `BOTASAURUS_SENTRY_DSN` (scraper). Scraper faults in the web project usually mean DSN mix-up.
-2. **Correlate** — copy `request_id` / `X-Request-Id` across web logs and proxy access logs. The scraper uses its own id (core sends it a new one); web returns it as the `X-Html2rss-Request-Id` response header and in error diagnostics.
+2. **Correlate** — copy `request_id` / `X-Request-Id` across web logs and proxy access logs. Web passes `request_id` to core for feed render, feed creation and Customize preview; each scraper call carries `<request_id>.<8 hex>`, so search scraper logs for the `request_id` prefix. `X-Html2rss-Request-Id` returns that scraper ID only to the request whose scrape sent it, never for a cached result.
 3. **Decision tree**
    - `SCRAPER_UNAVAILABLE` → scraper down or unreachable
    - `SCRAPER_UNCONFIGURED` → this instance lacks a fetch dependency (for example `BOTASAURUS_SCRAPER_URL`)

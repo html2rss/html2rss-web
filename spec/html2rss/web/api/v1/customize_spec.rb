@@ -87,7 +87,8 @@ RSpec.describe 'api/v1 customize', openapi: { example_mode: :none }, type: :requ
 
       expect(last_response.status).to eq(200)
       expect(Html2rss).to have_received(:test)
-        .with(hash_including(channel: { url: page_url }, selectors:), min_items: 1, sample_limit: 100)
+        .with(hash_including(channel: { url: page_url },
+                             selectors:), min_items: 1, sample_limit: 100, request_id: kind_of(String))
       expect(data).to include('item_count' => 2, 'failure_kind' => nil)
       expect(data['sample_items']).to eq([{ 'title' => 'A', 'url' => 'https://example.com/a',
                                             'published_at' => '2024-01-05T10:00:00+00:00' }])
@@ -123,7 +124,8 @@ RSpec.describe 'api/v1 customize', openapi: { example_mode: :none }, type: :requ
     it 'previews automatic extraction without selectors', :aggregate_failures, openapi: false do
       customize_post('preview', { url: page_url })
 
-      expect(Html2rss).to have_received(:test).with(hash_including(auto_source: {}), min_items: 1, sample_limit: 100)
+      expect(Html2rss).to have_received(:test).with(hash_including(auto_source: {}), min_items: 1, sample_limit: 100,
+                                                                                     request_id: kind_of(String))
     end
 
     it 'previews the auto-source options a minted token would serve', :aggregate_failures, openapi: false do
@@ -134,7 +136,7 @@ RSpec.describe 'api/v1 customize', openapi: { example_mode: :none }, type: :requ
       expect(Html2rss).to have_received(:test).with(
         hash_including(auto_source: { cleanup: { keep_sponsored: true } },
                        channel: { language: 'de', time_zone: 'Europe/Berlin', url: page_url }),
-        min_items: 1, sample_limit: 100
+        min_items: 1, sample_limit: 100, request_id: kind_of(String)
       )
     end
 

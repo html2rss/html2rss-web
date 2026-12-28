@@ -77,7 +77,8 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
   it 'asks core for up to SAMPLE_LIMIT items' do
     described_class.call(customize_request({ url:, selectors: }))
 
-    expect(Html2rss).to have_received(:test).with(anything, min_items: 1, sample_limit: described_class::SAMPLE_LIMIT)
+    expect(Html2rss).to have_received(:test).with(anything, min_items: 1, sample_limit: described_class::SAMPLE_LIMIT,
+                                                            request_id: nil)
   end
 
   it 'selects result fields without the RSS document', :aggregate_failures do
@@ -103,21 +104,23 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
   it 'expands config through GeneratorInput with the signed-selectors shape', :aggregate_failures do
     described_class.call(customize_request({ url:, selectors: }))
 
-    expect(Html2rss).to have_received(:test).with(hash_including(channel: { url: }, selectors:), min_items: 1,
-                                                                                                 sample_limit: 100)
+    expect(Html2rss).to have_received(:test).with(hash_including(channel: { url: }, selectors:),
+                                                  min_items: 1, sample_limit: 100, request_id: nil)
   end
 
   it 'labels the Botasaurus caller as create', :aggregate_failures do
     described_class.call(customize_request({ url: }))
 
     expect(Html2rss).to have_received(:test)
-      .with(hash_including(request: { botasaurus: { caller: 'create' } }), min_items: 1, sample_limit: 100)
+      .with(hash_including(request: { botasaurus: { caller: 'create' } }),
+            min_items: 1, sample_limit: 100, request_id: nil)
   end
 
   it 'keeps auto_source when no selectors are sent' do
     described_class.call(customize_request({ url: }))
 
-    expect(Html2rss).to have_received(:test).with(hash_including(auto_source: {}), min_items: 1, sample_limit: 100)
+    expect(Html2rss).to have_received(:test).with(hash_including(auto_source: {}), min_items: 1, sample_limit: 100,
+                                                                                   request_id: nil)
   end
 
   it 'rejects schema-invalid selectors before fetching', :aggregate_failures do
@@ -131,8 +134,8 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
     described_class.call(customize_request({ url:, selectors:, filters: { exclude: }, channel: { language: 'de' } }))
 
     expect(Html2rss).to have_received(:test)
-      .with(hash_including(selectors:, filters: { exclude: }, channel: { language: 'de', url: }), min_items: 1,
-                                                                                                  sample_limit: 100)
+      .with(hash_including(selectors:, filters: { exclude: }, channel: { language: 'de', url: }),
+            min_items: 1, sample_limit: 100, request_id: nil)
   end
 
   it 'rejects auto_source options beside selectors before fetching', :aggregate_failures do
@@ -170,7 +173,8 @@ RSpec.describe Html2rss::Web::Api::V1::Customize::Preview do
       expect(described_class.extract({ channel: { url: } })).to be(result)
       expect(Html2rss::Web::Api::V1::Customize::PageCache).to have_received(:within)
       expect(Html2rss).to have_received(:test)
-        .with({ channel: { url: } }, min_items: 0, probe_native_feed: false, sample_limit: 0).once
+        .with({ channel: { url: } }, min_items: 0, probe_native_feed: false, sample_limit: 0,
+                                     request_id: nil).once
     end
   end
 

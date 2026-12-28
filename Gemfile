@@ -4,7 +4,8 @@ source 'https://rubygems.org'
 
 git_source(:github) { |repo_name| "https://github.com/#{repo_name}" }
 
-gem 'html2rss', '~> 0.41'
+# Core master for `request_id:` (html2rss#883); revert to the released gem (`'~> 0.41'` only) at v0.41.4.
+gem 'html2rss', '~> 0.41', github: 'html2rss/html2rss', branch: 'master'
 gem 'html2rss-configs', github: 'html2rss/html2rss-configs'
 
 # Use these instead of the two above (uncomment them) when developing locally:

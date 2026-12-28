@@ -30,7 +30,9 @@ module Html2rss
                 body = JsonBody.object(request)
                 config = config_for(body, PageUrl.required(body['url'], account))
 
-                result = PageCache.within { Html2rss.test(config, min_items: 1, sample_limit: SAMPLE_LIMIT) }
+                result = PageCache.within do
+                  Html2rss.test(config, min_items: 1, sample_limit: SAMPLE_LIMIT, request_id: RequestContext.request_id)
+                end
                 raise result.error if fetch_failure?(result)
 
                 Response.success(response: request.response, data: fields(result))
@@ -45,7 +47,10 @@ module Html2rss
               # @param config [Hash{Symbol=>Object}] the generator input serving would run
               # @return [Html2rss::Curation::Test::Result]
               def extract(config)
-                PageCache.within { Html2rss.test(config, min_items: 0, probe_native_feed: false, sample_limit: 0) }
+                PageCache.within do
+                  Html2rss.test(config, min_items: 0, probe_native_feed: false, sample_limit: 0,
+                                        request_id: RequestContext.request_id)
+                end
               end
 
               # What the result page shows for a feed create just made, in the shape {.call} answers, so it needs

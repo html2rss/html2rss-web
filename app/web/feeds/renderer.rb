@@ -63,8 +63,15 @@ module Html2rss
 
             diagnostics = diagnostics_for(result, status_obj)
             set_header_if_present(response, 'X-Html2rss-Render-Ms', diagnostics.render_ms)
-            set_header_if_present(response, 'X-Html2rss-Request-Id', diagnostics.request_id)
+            set_header_if_present(response, 'X-Html2rss-Request-Id', own_scraper_request_id(diagnostics.request_id))
           end
+
+          # Core sends the scraper +<web request ID>.<8 hex>+, so a scrape another request ran (a cache hit, a stale
+          # copy, a coalesced wait) carries another prefix and stays out of this response.
+          #
+          # @param id [String, nil] the scraper request ID from the scrape's diagnostics
+          # @return [String, nil] the ID when this request's scrape sent it
+          def own_scraper_request_id(id) = (id if id.to_s.start_with?("#{RequestContext.request_id}."))
 
           def apply_strategy_header(response, status_obj)
             strategy = status_obj&.selected_strategy
@@ -82,9 +89,7 @@ module Html2rss
             ErrorClassifier::Diagnostics.from_attempts(status_obj.strategy_attempts)
           end
 
-          def set_header_if_present(response, header_name, value)
-            response[header_name] = value.to_s if value
-          end
+          def set_header_if_present(response, header_name, value) = (response[header_name] = value.to_s if value)
 
           # @param response [Rack::Response]
           # @param result [Html2rss::Web::Feeds::Contracts::RenderResult]
