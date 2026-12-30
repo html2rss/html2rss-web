@@ -23,8 +23,8 @@ module Html2rss
           response.status = decision.status
           apply_retry_after(response, decision.status)
           # Roda resets the response before the error handler, so feed errors re-state the navigation Vary.
-          Feeds::Renderer.vary_on_navigation(response) if request.env[RequestTarget::ENV_KEY] == RequestTarget::FEED
-          ErrorReporter.report(request:, error:, decision:)
+          Feeds::Renderer.vary_on_navigation(response) if feed_request?(request)
+          ErrorReporter.report(request:, error:, decision:) unless unrouted_page?(request, decision)
 
           return render_api_error(response, decision) if api_request?(request)
           return render_page_not_found(request, response, decision) if page_not_found?(request, decision)
@@ -41,17 +41,37 @@ module Html2rss
         # @return [Boolean]
         def page_not_found?(request, decision) = decision.status == 404 && !RequestTarget.api_path?(request.path)
 
+        # A page 404 for a path no route serves, such as scanner probes for +/.env+; it is no error to report.
+        # A missing static feed is a feed request and stays reported.
+        #
+        # @param request [Rack::Request]
+        # @param decision [ErrorClassifier::Decision]
+        # @return [Boolean]
+        def unrouted_page?(request, decision) = page_not_found?(request, decision) && !feed_request?(request)
+
+        # @param request [Rack::Request]
+        # @return [Boolean]
+        def feed_request?(request) = request.env[RequestTarget::ENV_KEY] == RequestTarget::FEED
+
         # @param request [Rack::Request]
         # @param response [Rack::Response]
         # @param decision [ErrorClassifier::Decision]
         # @return [String]
         def render_page_not_found(request, response, decision)
           Feeds::Renderer.vary(response, 'Accept')
+          Feeds::Renderer.expires_now(response)
           case Feeds::FormatNegotiation.preferred_media_type(request, NOT_FOUND_MEDIA_TYPES)
           in Routes::AgentDiscovery::MARKDOWN_MEDIA_TYPE then Routes::AgentDiscovery.render_not_found(request, response)
           in JSON_MEDIA_TYPE then render_api_error(response, decision)
-          else render_plain_error(response, decision)
+          else feed_request?(request) ? render_plain_error(response, decision) : render_plain_not_found(response)
           end
+        end
+
+        # @param response [Rack::Response]
+        # @return [String]
+        def render_plain_not_found(response)
+          response['Content-Type'] = Feeds::FormatNegotiation::TEXT_PLAIN_CONTENT_TYPE
+          'Not found'
         end
 
         # @param response [Rack::Response]

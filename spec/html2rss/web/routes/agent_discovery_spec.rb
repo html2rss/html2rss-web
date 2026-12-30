@@ -38,6 +38,13 @@ RSpec.describe Html2rss::Web::Routes::AgentDiscovery do
       expect(statuses.values).to all(eq(200)), statuses.inspect
     end
 
+    it 'asks caches to revalidate and varies on nothing', :aggregate_failures do
+      get '/llms.txt', {}, https
+
+      expect(last_response.headers['Cache-Control']).to eq('no-cache')
+      expect(last_response.headers['Vary']).to be_nil
+    end
+
     it 'omits the catalog link while the catalog is disabled' do
       ClimateControl.modify('CONFIG_CATALOG_ENABLED' => 'false') { get '/llms.txt' }
 
@@ -58,6 +65,15 @@ RSpec.describe Html2rss::Web::Routes::AgentDiscovery do
         '<https://html2rss.github.io/reference/web/api/>; rel="service-doc"',
         '</llms.txt>; rel="alternate"; type="text/plain"'
       )
+    end
+
+    it 'asks caches to revalidate both variants and varies on Accept only', :aggregate_failures do
+      ['text/html', 'text/markdown'].each do |accept|
+        get '/', {}, https.merge('HTTP_ACCEPT' => accept)
+
+        expect(last_response.headers['Cache-Control']).to eq('no-cache')
+        expect(last_response.headers['Vary']).to eq('Accept')
+      end
     end
 
     it 'keeps HTML for wildcard and missing Accept headers', :aggregate_failures do
@@ -105,6 +121,47 @@ RSpec.describe Html2rss::Web::Routes::AgentDiscovery do
       expect(last_response.headers['Content-Type']).to eq('text/plain; charset=utf-8')
       expect(last_response.headers['Vary']).to include('Accept', 'Sec-Fetch-Dest')
       expect(last_response.body).to eq('Failed to generate feed: Not Found')
+    end
+
+    it 'answers a neutral plain-text 404 for a dotted path with plain Accept', :aggregate_failures do
+      get '/.env', {}, { 'HTTP_ACCEPT' => 'text/plain' }
+
+      expect(last_response.status).to eq(404)
+      expect(last_response.headers['Content-Type']).to eq('text/plain; charset=utf-8')
+      expect(last_response.body).to eq('Not found')
+    end
+
+    it 'answers the API error object for a missing static feed with Accept: application/json', :aggregate_failures do
+      get '/missing-feed', {}, { 'HTTP_ACCEPT' => 'application/json' }
+
+      expect(last_response.status).to eq(404)
+      expect(last_response.headers['Content-Type']).to eq('application/json')
+      expect(JSON.parse(last_response.body)).to include('success' => false, 'error' => hash_including('kind'))
+    end
+
+    it 'never lets a cache store a negotiated 404' do
+      cache_controls = ['text/markdown', 'application/json', 'text/plain'].to_h do |accept|
+        get '/no-such-page.html', {}, https.merge('HTTP_ACCEPT' => accept)
+        [accept, last_response.headers['Cache-Control']]
+      end
+
+      expect(cache_controls.values).to all(include('no-store')), cache_controls.inspect
+    end
+
+    it 'does not vary the markdown 404 on Host' do
+      get '/no-such-page.html', {}, https.merge('HTTP_ACCEPT' => 'text/markdown')
+
+      expect(last_response.headers['Vary']).to eq('Accept')
+    end
+
+    it 'reports scanner paths as no error but keeps reporting missing feeds', :aggregate_failures do
+      allow(Html2rss::Web::Observability).to receive(:emit)
+
+      ['/.env', '/wp-login.php', '/x.html'].each { |path| get path }
+      expect(Html2rss::Web::Observability).not_to have_received(:emit).with(hash_including(event_name: 'request.error'))
+
+      get '/missing-feed'
+      expect(Html2rss::Web::Observability).to have_received(:emit).with(hash_including(event_name: 'request.error'))
     end
 
     it 'keeps the JSON 404 under /api/v1' do

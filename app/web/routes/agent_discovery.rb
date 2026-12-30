@@ -16,6 +16,7 @@ module Html2rss
         HTML_MEDIA_TYPE = 'text/html'
         MARKDOWN_MEDIA_TYPE = 'text/markdown'
         MARKDOWN_CONTENT_TYPE = "#{MARKDOWN_MEDIA_TYPE}; charset=utf-8".freeze
+        REVALIDATE = 'no-cache'
 
         # RFC 8288 targets stay path-absolute, so a proxy's Host never lands in the header.
         LINK_HEADER = [
@@ -32,7 +33,7 @@ module Html2rss
           # @return [void]
           def call(router, index_renderer:)
             router.root { render_root(router, index_renderer) }
-            router.get('llms.txt') { render_llms_txt(router, 'text/plain; charset=utf-8') }
+            router.get('llms.txt') { render_llms_txt(router, Feeds::FormatNegotiation::TEXT_PLAIN_CONTENT_TYPE) }
           end
 
           # Renders the markdown 404 body that points agents at +/llms.txt+.
@@ -42,7 +43,6 @@ module Html2rss
           # @return [String]
           def render_not_found(request, response)
             response['Content-Type'] = MARKDOWN_CONTENT_TYPE
-            Feeds::Renderer.vary(response, 'Host')
             <<~MARKDOWN
               # Not found
 
@@ -59,6 +59,7 @@ module Html2rss
           def render_root(router, index_renderer)
             response = router.response
             response['Link'] = LINK_HEADER
+            response['Cache-Control'] = REVALIDATE
             Feeds::Renderer.vary(response, 'Accept')
             preferred = Feeds::FormatNegotiation.preferred_media_type(router, [HTML_MEDIA_TYPE, MARKDOWN_MEDIA_TYPE])
             return index_renderer.call(router) if preferred == HTML_MEDIA_TYPE
@@ -71,7 +72,8 @@ module Html2rss
           # @return [String]
           def render_llms_txt(router, content_type)
             router.response['Content-Type'] = content_type
-            Feeds::Renderer.vary(router.response, 'Host')
+            # Bodies carry the request's base URL, so caches revalidate instead of serving another Host's copy.
+            router.response['Cache-Control'] = REVALIDATE
             llms_txt(router.base_url)
           end
 
