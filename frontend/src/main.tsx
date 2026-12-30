@@ -14,4 +14,5 @@ if (!root) {
   throw new Error('Missing #app mount node');
 }
 
+document.querySelector('.static-shell')?.remove();
 render(<Root />, root);

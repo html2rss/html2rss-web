@@ -7,6 +7,10 @@ module Html2rss
     #
     # Translates classified error decisions into formatted HTTP responses.
     module ErrorResponder
+      JSON_MEDIA_TYPE = 'application/json'
+      # Plain text stays the default; markdown and JSON need an explicit Accept preference.
+      NOT_FOUND_MEDIA_TYPES = ['text/plain', Routes::AgentDiscovery::MARKDOWN_MEDIA_TYPE, JSON_MEDIA_TYPE].freeze
+
       class << self
         # Formats and renders an HTTP error response.
         #
@@ -22,10 +26,33 @@ module Html2rss
           Feeds::Renderer.vary_on_navigation(response) if request.env[RequestTarget::ENV_KEY] == RequestTarget::FEED
           ErrorReporter.report(request:, error:, decision:)
 
-          api_request?(request) ? render_api_error(response, decision) : render_plain_error(response, decision)
+          return render_api_error(response, decision) if api_request?(request)
+          return render_page_not_found(request, response, decision) if page_not_found?(request, decision)
+
+          render_plain_error(response, decision)
         end
 
         private
+
+        # A 404 outside +/api/v1+; token feeds under +/api/v1/feeds+ keep their plain feed errors.
+        #
+        # @param request [Rack::Request]
+        # @param decision [ErrorClassifier::Decision]
+        # @return [Boolean]
+        def page_not_found?(request, decision) = decision.status == 404 && !RequestTarget.api_path?(request.path)
+
+        # @param request [Rack::Request]
+        # @param response [Rack::Response]
+        # @param decision [ErrorClassifier::Decision]
+        # @return [String]
+        def render_page_not_found(request, response, decision)
+          Feeds::Renderer.vary(response, 'Accept')
+          case Feeds::FormatNegotiation.preferred_media_type(request, NOT_FOUND_MEDIA_TYPES)
+          in Routes::AgentDiscovery::MARKDOWN_MEDIA_TYPE then Routes::AgentDiscovery.render_not_found(request, response)
+          in JSON_MEDIA_TYPE then render_api_error(response, decision)
+          else render_plain_error(response, decision)
+          end
+        end
 
         # @param response [Rack::Response]
         # @param status [Integer]
@@ -57,7 +84,7 @@ module Html2rss
         # @param decision [ErrorClassifier::Decision]
         # @return [String]
         def render_api_error(response, decision)
-          response['Content-Type'] = 'application/json'
+          response['Content-Type'] = JSON_MEDIA_TYPE
           payload = decision.to_h.slice(:code, :message, :kind, :retryable, :next_action, :retry_action)
           payload[:issues] = decision.issues if decision.issues
           JSON.generate({ success: false, error: payload })

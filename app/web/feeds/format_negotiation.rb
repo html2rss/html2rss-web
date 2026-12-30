@@ -30,6 +30,9 @@ module Html2rss
           'text/xml'
         ].freeze
 
+        # Ranks below every score {best_score} returns.
+        UNMATCHED_SCORE = [0.0, -1, -Float::INFINITY].freeze
+
         class << self
           # Negotiates RSS vs JSON Feed for a request (path extension, then Accept).
           #
@@ -61,6 +64,19 @@ module Html2rss
           # @return [String]
           def request_path(request)
             request.path_info
+          end
+
+          # Picks the offer the Accept header ranks highest. The first offer is the default: it wins ties,
+          # wildcards and a missing header, so only an explicit preference selects another offer.
+          #
+          # @param request [Rack::Request]
+          # @param offers [Array<String>] media types, default first
+          # @return [String]
+          def preferred_media_type(request, offers)
+            media_ranges = parse_accept(accept_header(request))
+            offers.each_with_index.max_by do |offer, index|
+              [best_score(media_ranges, [offer]) || UNMATCHED_SCORE, -index]
+            end.first
           end
 
           private

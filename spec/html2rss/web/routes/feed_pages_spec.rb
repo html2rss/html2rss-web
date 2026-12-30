@@ -88,20 +88,12 @@ RSpec.describe Html2rss::Web::Routes::FeedPages, type: :request do
   describe '.call' do
     let(:responder) { Html2rss::Web::Feeds::Responder }
     let(:app) do
-      renderer = ->(router) { "index:#{router.path_info}" }
       Class.new(Roda) do
-        route { |r| Html2rss::Web::Routes::FeedPages.call(r, index_renderer: renderer) }
+        route { |r| Html2rss::Web::Routes::FeedPages.call(r) }
       end.app
     end
 
     before { allow(responder).to receive(:call).and_return('static-feed') }
-
-    it 'renders the index through the injected renderer for GET /', :aggregate_failures do
-      get '/'
-
-      expect(last_response.body).to eq('index:/')
-      expect(responder).not_to have_received(:call)
-    end
 
     it 'serves feed paths for GET requests with the routed request', :aggregate_failures do
       get '/news.xml'
@@ -111,10 +103,8 @@ RSpec.describe Html2rss::Web::Routes::FeedPages, type: :request do
         .with(request: kind_of(Roda::RodaRequest), target_kind: :static, identifier: 'news.xml').once
     end
 
-    it 'leaves non-feed GET paths unanswered', :aggregate_failures do
-      get '/robots.txt'
-
-      expect(last_response.status).to eq(404)
+    it 'raises not found for non-feed GET paths', :aggregate_failures do
+      expect { get '/robots.txt' }.to raise_error(Html2rss::Web::NotFoundError)
       expect(responder).not_to have_received(:call)
     end
 

@@ -1,0 +1,146 @@
+# frozen_string_literal: true
+
+require 'spec_helper'
+require 'climate_control'
+
+RSpec.describe Html2rss::Web::Routes::AgentDiscovery do
+  include Rack::Test::Methods
+
+  def app = Html2rss::Web::App.freeze.app
+
+  let(:https) { { 'HTTP_X_FORWARDED_PROTO' => 'https' } }
+  let(:browser_accept) { 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' }
+
+  def same_origin_links(body) = body.scan(%r{\]\((https://example\.org[^)]*)\)}).flatten
+
+  describe 'GET /llms.txt' do
+    it 'serves the llmstxt.org shape with absolute https links', :aggregate_failures do
+      get '/llms.txt', {}, https
+
+      expect(last_response.status).to eq(200)
+      expect(last_response.headers['Content-Type']).to eq('text/plain; charset=utf-8')
+      expect(last_response.body).to start_with("# html2rss-web\n\n> ")
+      expect(last_response.body).to include('## When to use', '## API', '## Docs')
+      expect(last_response.body).to include('](https://html2rss.github.io/)')
+      expect(same_origin_links(last_response.body)).to include(
+        'https://example.org/openapi.yaml', 'https://example.org/api/v1/', 'https://example.org/llms.txt'
+      )
+      expect(last_response.body).not_to include('](http://')
+    end
+
+    it 'links only same-origin surfaces that resolve' do
+      get '/llms.txt', {}, https
+
+      statuses = same_origin_links(last_response.body).to_h do |url|
+        get URI(url).path, {}, https
+        [url, last_response.status]
+      end
+      expect(statuses.values).to all(eq(200)), statuses.inspect
+    end
+
+    it 'omits the catalog link while the catalog is disabled' do
+      ClimateControl.modify('CONFIG_CATALOG_ENABLED' => 'false') { get '/llms.txt' }
+
+      expect(last_response.body).not_to include('/api/v1/configs')
+    end
+  end
+
+  describe 'GET /' do
+    it 'serves HTML with discovery links and Vary: Accept by default', :aggregate_failures do
+      get '/', {}, { 'HTTP_ACCEPT' => browser_accept }
+
+      expect(last_response.status).to eq(200)
+      expect(last_response.headers['Content-Type']).to eq('text/html')
+      expect(last_response.headers['Vary']).to include('Accept')
+      expect(last_response.headers['Link']).to match(/rel="?(service-desc|describedby|api-catalog|service-doc)"?/)
+      expect(last_response.headers['Link']).to include(
+        '</openapi.yaml>; rel="service-desc"; type="application/yaml"',
+        '<https://html2rss.github.io/reference/web/api/>; rel="service-doc"',
+        '</llms.txt>; rel="alternate"; type="text/plain"'
+      )
+    end
+
+    it 'keeps HTML for wildcard and missing Accept headers', :aggregate_failures do
+      get '/', {}, { 'HTTP_ACCEPT' => '*/*' }
+      expect(last_response.headers['Content-Type']).to eq('text/html')
+
+      get '/'
+      expect(last_response.headers['Content-Type']).to eq('text/html')
+    end
+
+    it 'serves the llms.txt body as markdown for Accept: text/markdown', :aggregate_failures do
+      get '/', {}, https.merge('HTTP_ACCEPT' => 'text/markdown')
+
+      expect(last_response.status).to eq(200)
+      expect(last_response.headers['Content-Type']).to eq('text/markdown; charset=utf-8')
+      expect(last_response.headers['Vary']).to include('Accept')
+      expect(last_response.body).to start_with('# html2rss-web')
+      expect(last_response.body).to include('https://example.org/openapi.yaml')
+    end
+  end
+
+  describe 'unknown non-API paths' do
+    it 'answers markdown that links llms.txt for Accept: text/markdown', :aggregate_failures do
+      get '/no-such-page', {}, https.merge('HTTP_ACCEPT' => 'text/markdown')
+
+      expect(last_response.status).to eq(404)
+      expect(last_response.headers['Content-Type']).to eq('text/markdown; charset=utf-8')
+      expect(last_response.headers['Vary']).to include('Accept')
+      expect(last_response.body).to include('(https://example.org/llms.txt)')
+    end
+
+    it 'answers the API error object for Accept: application/json', :aggregate_failures do
+      get '/no-such-page.html', {}, { 'HTTP_ACCEPT' => 'application/json' }
+
+      expect(last_response.status).to eq(404)
+      expect(last_response.headers['Content-Type']).to eq('application/json')
+      expect(last_response.headers['Vary']).to include('Accept')
+      expect(JSON.parse(last_response.body)).to include('success' => false, 'error' => hash_including('kind'))
+    end
+
+    it 'keeps the plain-text 404 for browsers', :aggregate_failures do
+      get '/no-such-page', {}, { 'HTTP_ACCEPT' => browser_accept }
+
+      expect(last_response.status).to eq(404)
+      expect(last_response.headers['Content-Type']).to eq('text/plain; charset=utf-8')
+      expect(last_response.headers['Vary']).to include('Accept', 'Sec-Fetch-Dest')
+      expect(last_response.body).to eq('Failed to generate feed: Not Found')
+    end
+
+    it 'keeps the JSON 404 under /api/v1' do
+      get '/api/v1/no-such-endpoint', {}, { 'HTTP_ACCEPT' => 'text/markdown' }
+
+      expect(last_response.headers['Content-Type']).to eq('application/json')
+    end
+  end
+
+  describe 'robots.txt' do
+    it 'opens the agent surfaces and signals content use', :aggregate_failures do
+      get '/robots.txt'
+
+      expect(last_response.body).to include(
+        'Content-Signal: search=yes, ai-input=yes, ai-train=no',
+        'Allow: /llms.txt', 'Allow: /openapi.yaml', 'Allow: /.well-known/', 'Disallow: /'
+      )
+    end
+  end
+
+  describe 'frontend/index.html' do
+    let(:html) { File.read('frontend/index.html') }
+
+    it 'declares the discovery links in its head', :aggregate_failures do
+      expect(html).to include(
+        '<link rel="service-desc" type="application/yaml" href="/openapi.yaml" />',
+        '<link rel="service-doc" href="https://html2rss.github.io/reference/web/api/" />',
+        '<link rel="alternate" type="text/plain" href="/llms.txt" />'
+      )
+    end
+
+    it 'carries an h1 and at least 200 visible characters without JavaScript', :aggregate_failures do
+      body = html[%r{<body>(.*)</body>}m, 1].gsub(%r{<script.*?</script>}m, '')
+
+      expect(body).to match(%r{<h1>[^<]+</h1>})
+      expect(body.gsub(/<[^>]+>/, ' ').squeeze(' ').strip.length).to be >= 200
+    end
+  end
+end
