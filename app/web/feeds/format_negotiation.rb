@@ -75,7 +75,7 @@ module Html2rss
           def preferred_media_type(request, offers)
             media_ranges = parse_accept(accept_header(request))
             offers.each_with_index.max_by do |offer, index|
-              [best_score(media_ranges, [offer]) || UNMATCHED_SCORE, -index]
+              [offer_score(media_ranges, offer) || UNMATCHED_SCORE, -index]
             end.first
           end
 
@@ -145,6 +145,17 @@ module Html2rss
             Float(raw_value).clamp(0.0, 1.0)
           rescue ArgumentError
             1.0
+          end
+
+          # The most specific range that matches the offer sets its quality (RFC 9110 §12.5.1), so
+          # +text/html;q=0, */*+ refuses HTML.
+          #
+          # @param media_ranges [Array<Html2rss::Web::Feeds::FormatNegotiation::MediaRange>]
+          # @param offer [String]
+          # @return [Array(Float, Integer, Integer), nil] nil when no range accepts the offer
+          def offer_score(media_ranges, offer)
+            range = media_ranges.select { it.matches?(offer) }.max_by(&:specificity)
+            [range.quality, range.specificity, -range.position] if range&.quality&.positive?
           end
 
           # @param media_ranges [Array<Html2rss::Web::Feeds::FormatNegotiation::MediaRange>]

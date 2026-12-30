@@ -105,6 +105,38 @@ RSpec.describe Html2rss::Web::Feeds::FormatNegotiation do
     end
   end
 
+  describe '.preferred_media_type' do
+    let(:offers) { %w[text/html text/markdown] }
+
+    browser = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8'
+
+    {
+      browser => 'text/html',
+      '*/*' => 'text/html',
+      nil => 'text/html',
+      '' => 'text/html',
+      'text/markdown' => 'text/markdown',
+      'TEXT/MARKDOWN' => 'text/markdown',
+      'text/markdown, text/html' => 'text/markdown',
+      'text/html, text/markdown' => 'text/html',
+      'text/markdown;q=0.9, text/html' => 'text/html',
+      'text/markdown, text/html;q=0.9' => 'text/markdown',
+      'text/*, text/markdown' => 'text/markdown',
+      'text/html;q=0, */*' => 'text/markdown',
+      '*/*, text/html;q=0' => 'text/markdown',
+      'text/html;q=0.1, */*;q=0.9' => 'text/markdown',
+      'text/markdown;q=0, */*' => 'text/html',
+      'text/*;q=0, text/markdown' => 'text/markdown',
+      'text/html;q=0' => 'text/html',
+      'text/markdown;q=0' => 'text/html',
+      'application/json' => 'text/html'
+    }.each do |accept, expected|
+      it "picks #{expected} for Accept #{accept.inspect}" do
+        expect(described_class.preferred_media_type(rack_request(path: '/', accept:), offers)).to eq(expected)
+      end
+    end
+  end
+
   describe '.request_path' do
     it 'returns PATH_INFO as a string', :aggregate_failures do
       expect(described_class.request_path(rack_request(path: '/a/b.json'))).to eq('/a/b.json')
