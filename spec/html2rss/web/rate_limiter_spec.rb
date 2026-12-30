@@ -142,6 +142,58 @@ RSpec.describe Html2rss::Web::RateLimiter do
     end
   end
 
+  describe 'RateLimit headers' do
+    let(:now) { Time.now.to_i }
+    let(:quota) { ->(response) { %w[Limit Remaining Reset].map { response["RateLimit-#{it}"] } } }
+
+    before { allow(Time).to receive(:now).and_return(Time.at(now)) }
+
+    it 'advertises the decrementing quota on governed responses', :aggregate_failures do
+      expect(quota.call(request_builder.get('/api/v1/feeds'))).to eq(%w[3 2 10])
+      allow(Time).to receive(:now).and_return(Time.at(now + 4))
+      expect(quota.call(request_builder.get('/api/v1/feeds'))).to eq(%w[3 1 6])
+    end
+
+    it 'counts a live fetch at its cost and never reports a negative remainder', :aggregate_failures do
+      allow(Html2rss::Web::Routes::ApiV1::FeedRoutes).to receive(:live_fetch_path?).and_return(true)
+
+      expect(quota.call(request_builder.post('/api/v1/feeds'))).to eq(%w[3 0 10])
+    end
+
+    it 'sends the quota with Retry-After equal to the reset on a 429', :aggregate_failures do
+      3.times { request_builder.get('/api/v1/feeds') }
+      allow(Time).to receive(:now).and_return(Time.at(now + 3))
+      response = request_builder.get('/api/v1/feeds')
+
+      expect(response.status).to eq(429)
+      expect(quota.call(response)).to eq(%w[3 0 7])
+      expect(response['Retry-After']).to eq('7')
+    end
+
+    it 'advertises the quota on unknown paths the app answers with 404', :aggregate_failures do
+      limiter = described_class.new(->(_env) { [404, { 'content-type' => 'application/json' }, ['{}']] })
+      response = Rack::MockRequest.new(limiter).get('/anc-web-audit-no-such-api')
+
+      expect(response.status).to eq(404)
+      expect(quota.call(response)).to eq(%w[3 2 10])
+      expect(response['Content-Type']).to eq('application/json')
+    end
+
+    it 'keeps the app headers' do
+      expect(request_builder.get('/api/v1/feeds')['Content-Type']).to eq('text/plain')
+    end
+
+    it 'sends no quota on exempt paths' do
+      expect(quota.call(request_builder.get('/api/v1/health'))).to eq([nil, nil, nil])
+    end
+
+    it 'sends no quota when rate limiting is disabled' do
+      allow(Html2rss::Web::Flags).to receive(:rate_limit_enabled?).and_return(false)
+
+      expect(quota.call(request_builder.get('/api/v1/feeds'))).to eq([nil, nil, nil])
+    end
+  end
+
   describe described_class::RequestTrack do
     subject(:track) { described_class.new }
 
