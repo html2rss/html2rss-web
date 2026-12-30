@@ -155,9 +155,8 @@ RSpec.describe Html2rss::Web::RateLimiter do
     end
 
     it 'counts a live fetch at its cost and never reports a negative remainder', :aggregate_failures do
-      allow(Html2rss::Web::Routes::ApiV1::FeedRoutes).to receive(:live_fetch_path?).and_return(true)
-
-      expect(quota.call(request_builder.post('/api/v1/feeds'))).to eq(%w[3 0 10])
+      expect(quota.call(request_builder.post('/api/v1/feeds/validate'))).to eq(%w[3 2 10])
+      expect(quota.call(request_builder.post('/api/v1/feeds', 'REMOTE_ADDR' => '10.0.0.5'))).to eq(%w[3 0 10])
     end
 
     it 'sends the quota with Retry-After equal to the reset on a 429', :aggregate_failures do
