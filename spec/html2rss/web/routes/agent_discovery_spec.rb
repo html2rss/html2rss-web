@@ -232,10 +232,11 @@ RSpec.describe Html2rss::Web::Routes::AgentDiscovery do
     end
 
     it 'carries an h1 and at least 200 visible characters without JavaScript', :aggregate_failures do
-      body = html[%r{<body>(.*)</body>}m, 1].gsub(%r{<script.*?</script>}m, '')
+      page = Nokogiri::HTML5(html)
+      page.css('body script, body style').each(&:remove)
 
-      expect(body).to match(%r{<h1>[^<]+</h1>})
-      expect(body.gsub(/<[^>]+>/, ' ').squeeze(' ').strip.length).to be >= 200
+      expect(page.at_css('body h1')&.text.to_s.strip).not_to be_empty
+      expect(page.at_css('body').text.squeeze(' ').strip.length).to be >= 200
     end
   end
 end
