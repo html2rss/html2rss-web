@@ -62,6 +62,11 @@ if ENV['OPENAPI']
       }
     }.freeze
     feed_header_statuses = %w[200 304].freeze
+    rate_limit_headers = {
+      'RateLimit-Limit' => 'Requests a client may make per window, when rate limiting is enabled.',
+      'RateLimit-Remaining' => 'Requests left in the current window; a live fetch costs more than one.',
+      'RateLimit-Reset' => 'Seconds until the window frees capacity again.'
+    }.transform_values { |description| { 'description' => description, 'schema' => { 'type' => 'integer' } } }.freeze
 
     stringify = lambda do |value|
       case value
@@ -410,6 +415,13 @@ if ENV['OPENAPI']
             'description' => 'The number of seconds to wait before retrying the request.',
             'schema' => { 'type' => 'integer' }
           }
+        end
+
+        # The limiter governs every path but its exemptions, on every status it answers.
+        unless Html2rss::Web::RequestTarget::RATE_LIMIT_EXEMPT.match?(original_path)
+          normalized_paths[normalized][verb]['responses']&.each_value do |response|
+            response['headers'] = (response['headers'] || {}).merge(rate_limit_headers)
+          end
         end
 
         next unless normalized == '/feeds/{token}'
