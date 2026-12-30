@@ -11,10 +11,8 @@ info:
     name: MIT
     url: https://opensource.org/licenses/MIT
 servers:
-- url: https://api.html2rss.dev/api/v1
-  description: Production server
-- url: http://127.0.0.1:4000/api/v1
-  description: Development server
+- url: "/api/v1"
+  description: This instance
 paths:
   "/":
     get:

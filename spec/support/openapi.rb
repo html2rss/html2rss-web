@@ -12,10 +12,8 @@ if ENV['OPENAPI']
   RSpec::OpenAPI.enable_example_summary = false
   RSpec::OpenAPI.example_types = [:request]
   RSpec::OpenAPI.request_headers = %w[Authorization If-None-Match]
-  RSpec::OpenAPI.servers = [
-    { url: 'https://api.html2rss.dev/api/v1', description: 'Production server' },
-    { url: 'http://127.0.0.1:4000/api/v1', description: 'Development server' }
-  ]
+  # Relative to the document (OpenAPI 3.1), so each instance's /openapi.yaml points at its own API.
+  RSpec::OpenAPI.servers = [{ url: '/api/v1', description: 'This instance' }]
   RSpec::OpenAPI.info = {
     description: 'RESTful API for converting websites to RSS feeds.',
     contact: {
