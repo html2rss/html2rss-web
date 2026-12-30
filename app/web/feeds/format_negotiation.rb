@@ -74,9 +74,7 @@ module Html2rss
           # @return [String]
           def preferred_media_type(request, offers)
             media_ranges = parse_accept(accept_header(request))
-            offers.each_with_index.max_by do |offer, index|
-              [offer_score(media_ranges, offer) || UNMATCHED_SCORE, -index]
-            end.first
+            offers.max_by { |offer| offer_score(media_ranges, offer) || UNMATCHED_SCORE }
           end
 
           private
