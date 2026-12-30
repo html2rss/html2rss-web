@@ -14,6 +14,29 @@ RSpec.describe Html2rss::Web::Routes::AgentDiscovery do
   def same_origin_links(body) = body.scan(%r{\]\((https://example\.org[^)]*)\)}).flatten
 
   describe 'GET /llms.txt' do
+    let(:api_lines) do
+      api = 'https://example.org/api/v1'
+      ['- [OpenAPI description](https://example.org/openapi.yaml): the contract for every `/api/v1` endpoint.',
+       "- [API metadata](#{api}/): instance capabilities, such as whether feed creation is enabled.",
+       "- [Extraction strategies](#{api}/strategies): the fetch strategies this instance offers.",
+       "- [Feed catalog](#{api}/configs): curated feeds this instance serves.",
+       "- [Liveness probe](#{api}/health/live): returns 200 while the instance runs."]
+    end
+    let(:tail) do
+      <<~MARKDOWN
+
+        ## Docs
+
+        - [html2rss documentation](https://html2rss.github.io/): what html2rss does, self-hosting, and feed configs.
+        - [Web API reference](https://html2rss.github.io/reference/web/api/): authentication, feed creation, and error codes.
+
+        ## Optional
+
+        - [Feed builder](https://example.org/): the interactive web app; needs JavaScript.
+        - [llms.txt](https://example.org/llms.txt): this file.
+      MARKDOWN
+    end
+
     it 'serves the llmstxt.org shape with absolute https links', :aggregate_failures do
       get '/llms.txt', {}, https
 
@@ -45,6 +68,14 @@ RSpec.describe Html2rss::Web::Routes::AgentDiscovery do
       expect(last_response.headers['Vary']).to be_nil
     end
 
+    it 'lists every link section exactly', :aggregate_failures do
+      get '/llms.txt', {}, https
+      expect(last_response.body).to end_with("## API\n\n#{api_lines.join("\n")}\n#{tail}")
+
+      ClimateControl.modify('CONFIG_CATALOG_ENABLED' => 'false') { get '/llms.txt', {}, https }
+      expect(last_response.body).to end_with("## API\n\n#{(api_lines - [api_lines[3]]).join("\n")}\n#{tail}")
+    end
+
     it 'omits the catalog link while the catalog is disabled' do
       ClimateControl.modify('CONFIG_CATALOG_ENABLED' => 'false') { get '/llms.txt' }
 
@@ -74,6 +105,13 @@ RSpec.describe Html2rss::Web::Routes::AgentDiscovery do
         expect(last_response.headers['Cache-Control']).to eq('no-cache')
         expect(last_response.headers['Vary']).to eq('Accept')
       end
+    end
+
+    it 'passes the router to the index renderer' do
+      renderer = ->(router) { "index:#{router.path_info}" }
+      routed = Class.new(Roda) { route { |r| Html2rss::Web::Routes::AgentDiscovery.call(r, index_renderer: renderer) } }
+
+      expect(Rack::MockRequest.new(routed.app).get('/').body).to eq('index:/')
     end
 
     it 'keeps HTML for wildcard and missing Accept headers', :aggregate_failures do
