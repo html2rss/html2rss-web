@@ -2,6 +2,13 @@
   min-height: 100dvh;
 }
 
+/* Static index.html content for clients that run no JavaScript; main.tsx removes it before the app mounts. */
+@media (scripting: enabled) {
+  .static-shell {
+    display: none;
+  }
+}
+
 /* One frame for every state: an in-flow top bar, a main on the page grid, an in-flow footer pinned to the bottom
    of short pages. Nothing is fixed over content. The workbench fills the viewport on wide screens, so only its
    panes scroll. */

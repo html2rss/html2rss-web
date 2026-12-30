@@ -13,7 +13,8 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       path: path,
       path_info: path,
       env: env,
-      get_header: env['HTTP_ACCEPT']
+      get_header: env['HTTP_ACCEPT'],
+      base_url: 'https://example.org'
     )
   end
 
@@ -174,6 +175,66 @@ RSpec.describe Html2rss::Web::ErrorResponder do
       )
       expect(response.status).to eq(504)
       expect(response['Retry-After']).to eq('10')
+    end
+
+    describe 'page not found' do
+      let(:not_found) { Html2rss::Web::NotFoundError.new }
+      let(:feed) { Html2rss::Web::RequestTarget::FEED }
+
+      it 'answers a neutral plain body outside a feed and the feed error for a missing feed', :aggregate_failures do
+        page, page_body = respond_with(error: not_found, path: '/.env', accept: 'text/plain')
+        missing, missing_body = respond_with(error: not_found, path: '/missing', accept: 'text/plain', target: feed)
+
+        expect([page.status, page['Content-Type'], page_body]).to eq([404, 'text/plain; charset=utf-8', 'Not found'])
+        expect([missing.status, missing['Content-Type'], missing_body])
+          .to eq([404, 'text/plain; charset=utf-8', 'Failed to generate feed: Not Found'])
+      end
+
+      it 'negotiates markdown and the API error object', :aggregate_failures do
+        markdown, markdown_body = respond_with(error: not_found, path: '/x.html', accept: 'text/markdown')
+        json, json_body = respond_with(error: not_found, path: '/x.html', accept: 'application/json', target: feed)
+
+        expect(markdown['Content-Type']).to eq('text/markdown; charset=utf-8')
+        expect(markdown_body).to include('(https://example.org/llms.txt)')
+        expect(json['Content-Type']).to eq('application/json')
+        expect(JSON.parse(json_body).dig('error', 'code')).to eq(Html2rss::Web::NotFoundError::CODE)
+      end
+
+      it 'never lets a cache store any variant and varies on Accept', :aggregate_failures do
+        [[nil, nil], ['text/markdown', nil], ['application/json', nil], ['text/plain', feed]].each do |accept, target|
+          response, = respond_with(error: not_found, path: '/x.html', accept:, target:)
+
+          expect(response['Cache-Control']).to eq('private,max-age=0,no-cache,no-store,must-revalidate')
+          expect(response['Expires']).to eq('0')
+          expect(response['Vary'].split(', ')).to include('Accept')
+        end
+      end
+
+      it 'adds no navigation Vary for the API target' do
+        response, = respond_with(error: not_found, path: '/api/v1/feeds', target: Html2rss::Web::RequestTarget::API)
+
+        expect(response['Vary']).to be_nil
+      end
+
+      it 'varies on navigation only for a missing feed', :aggregate_failures do
+        page, = respond_with(error: not_found, path: '/x.html')
+        missing, = respond_with(error: not_found, path: '/missing', target: feed)
+
+        expect(page['Vary']).to eq('Accept')
+        expect(missing['Vary']).to eq('Sec-Fetch-Dest, Sec-Fetch-Mode, Accept')
+      end
+
+      it 'reports a missing feed and a 404 under /api/v1, but not an unrouted page', :aggregate_failures do
+        allow(Html2rss::Web::Observability).to receive(:emit)
+
+        respond_with(error: not_found, path: '/.env')
+        expect(Html2rss::Web::Observability).not_to have_received(:emit)
+
+        respond_with(error: not_found, path: '/missing', target: feed)
+        respond_with(error: not_found, path: '/api/v1/nope')
+        expect(Html2rss::Web::Observability).to have_received(:emit)
+          .with(hash_including(event_name: 'request.error', details: hash_including(status: 404))).twice
+      end
     end
   end
 

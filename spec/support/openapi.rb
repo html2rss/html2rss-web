@@ -12,10 +12,8 @@ if ENV['OPENAPI']
   RSpec::OpenAPI.enable_example_summary = false
   RSpec::OpenAPI.example_types = [:request]
   RSpec::OpenAPI.request_headers = %w[Authorization If-None-Match]
-  RSpec::OpenAPI.servers = [
-    { url: 'https://api.html2rss.dev/api/v1', description: 'Production server' },
-    { url: 'http://127.0.0.1:4000/api/v1', description: 'Development server' }
-  ]
+  # Relative to the document (OpenAPI 3.1), so each instance's /openapi.yaml points at its own API.
+  RSpec::OpenAPI.servers = [{ url: '/api/v1', description: 'This instance' }]
   RSpec::OpenAPI.info = {
     description: 'RESTful API for converting websites to RSS feeds.',
     contact: {
@@ -64,6 +62,16 @@ if ENV['OPENAPI']
       }
     }.freeze
     feed_header_statuses = %w[200 304].freeze
+    rate_limit_scope = 'Sent when rate limiting is enabled, except on responses a shared cache may store; ' \
+                       'counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).'
+    rate_limit_headers = {
+      'RateLimit-Limit' => 'Requests a client may make per window.',
+      'RateLimit-Remaining' => 'Requests left in the current window; a live fetch costs more than one.',
+      'RateLimit-Reset' => 'Seconds until the next request is admitted, or until the oldest request ' \
+                           'leaves the window while requests remain.'
+    }.transform_values do |description|
+      { 'description' => "#{description} #{rate_limit_scope}", 'schema' => { 'type' => 'integer' } }
+    end.freeze
 
     stringify = lambda do |value|
       case value
@@ -412,6 +420,13 @@ if ENV['OPENAPI']
             'description' => 'The number of seconds to wait before retrying the request.',
             'schema' => { 'type' => 'integer' }
           }
+        end
+
+        # The limiter governs every path but its exemptions, on every status it answers.
+        unless Html2rss::Web::RequestTarget::RATE_LIMIT_EXEMPT.match?(original_path)
+          normalized_paths[normalized][verb]['responses']&.each_value do |response|
+            response['headers'] = (response['headers'] || {}).merge(rate_limit_headers)
+          end
         end
 
         next unless normalized == '/feeds/{token}'

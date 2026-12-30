@@ -111,8 +111,9 @@ module Html2rss
 
         r.public
 
-        Routes::ApiV1.call(r) ||
-          Routes::FeedPages.call(r, index_renderer: ->(_router) { render_index_page })
+        Routes::ApiV1.call(r)
+        Routes::AgentDiscovery.call(r, index_renderer: ->(_router) { render_index_page })
+        Routes::FeedPages.call(r)
       end
 
       private

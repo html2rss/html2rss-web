@@ -11,10 +11,8 @@ info:
     name: MIT
     url: https://opensource.org/licenses/MIT
 servers:
-- url: https://api.html2rss.dev/api/v1
-  description: Production server
-- url: http://127.0.0.1:4000/api/v1
-  description: Development server
+- url: "/api/v1"
+  description: This instance
 paths:
   "/":
     get:
@@ -91,6 +89,26 @@ paths:
                 - data
                 type: object
           description: returns catalog pointer metadata
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
       security:
       - {}
       - BearerAuth: []
@@ -214,6 +232,26 @@ paths:
                 - meta
                 type: object
           description: returns the merged catalog with CORS headers
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '404':
           content:
             application/json:
@@ -225,6 +263,26 @@ paths:
                 - error
                 type: object
           description: returns 404 when the catalog is disabled
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
       security:
       - {}
       summary: Config catalog
@@ -242,6 +300,26 @@ paths:
       responses:
         '204':
           description: responds to preflight requests with CORS headers
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
       security:
       - {}
       summary: Config catalog preflight
@@ -557,6 +635,26 @@ paths:
                 - meta
                 type: object
           description: normalizes hostname-only input to https before feed creation
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '400':
           content:
             application/json:
@@ -606,6 +704,26 @@ paths:
                 type: object
           description: rejects an invalid body; `issues` names each config key core
             rejected
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '401':
           content:
             application/json:
@@ -640,6 +758,26 @@ paths:
                 - error
                 type: object
           description: returns 401 with UNAUTHORIZED error payload
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '403':
           content:
             application/json:
@@ -675,6 +813,26 @@ paths:
                 type: object
           description: returns forbidden for authenticated requests when auto source
             is disabled
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '422':
           content:
             application/json:
@@ -709,6 +867,26 @@ paths:
                 - error
                 type: object
           description: answers 422 FETCH_LIMIT_EXCEEDED when core raises ResponseTooLarge
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '429':
           content:
             application/json:
@@ -744,6 +922,25 @@ paths:
                 type: object
           description: returns 429 when rate limit is exceeded
           headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             Retry-After:
               description: The number of seconds to wait before retrying the request.
               schema:
@@ -782,6 +979,26 @@ paths:
                 - error
                 type: object
           description: answers 502 UPSTREAM_ERROR when core raises UnsupportedResponseContentType
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
       security:
       - BearerAuth: []
       summary: Create a feed
@@ -1047,6 +1264,26 @@ paths:
                 type: object
           description: previews with the expansion serving uses, without leaking the
             RSS
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '400':
           content:
             application/json:
@@ -1095,6 +1332,26 @@ paths:
                 - error
                 type: object
           description: rejects a malformed body
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '401':
           content:
             application/json:
@@ -1129,6 +1386,26 @@ paths:
                 - error
                 type: object
           description: requires authentication
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '403':
           content:
             application/json:
@@ -1163,6 +1440,26 @@ paths:
                 - error
                 type: object
           description: is forbidden while the customize is disabled
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '422':
           content:
             application/json:
@@ -1198,6 +1495,26 @@ paths:
                 type: object
           description: answers a BlockedSurfaceDetected fetch failure like create
             does
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '429':
           content:
             application/json:
@@ -1233,6 +1550,25 @@ paths:
                 type: object
           description: is rate limited
           headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             Retry-After:
               description: The number of seconds to wait before retrying the request.
               schema:
@@ -1271,6 +1607,26 @@ paths:
                 - error
                 type: object
           description: answers a ConnectionFailed fetch failure like create does
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '503':
           content:
             application/json:
@@ -1307,6 +1663,25 @@ paths:
           description: answers a BotasaurusConnectionFailed fetch failure like create
             does
           headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             Retry-After:
               description: The number of seconds to wait before retrying the request.
               schema:
@@ -1346,6 +1721,25 @@ paths:
                 type: object
           description: answers a RequestTimedOut fetch failure like create does
           headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             Retry-After:
               description: The number of seconds to wait before retrying the request.
               schema:
@@ -1490,6 +1884,26 @@ paths:
                 - data
                 type: object
           description: returns ranked buckets, empty when the gem found none
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '400':
           content:
             application/json:
@@ -1524,6 +1938,26 @@ paths:
                 - error
                 type: object
           description: rejects a malformed body
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '401':
           content:
             application/json:
@@ -1558,6 +1992,26 @@ paths:
                 - error
                 type: object
           description: requires authentication
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '403':
           content:
             application/json:
@@ -1592,6 +2046,26 @@ paths:
                 - error
                 type: object
           description: is forbidden while the customize is disabled
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '422':
           content:
             application/json:
@@ -1626,6 +2100,26 @@ paths:
                 - error
                 type: object
           description: answers a RequestBudgetExceeded capture failure
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '429':
           content:
             application/json:
@@ -1661,6 +2155,25 @@ paths:
                 type: object
           description: is rate limited
           headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             Retry-After:
               description: The number of seconds to wait before retrying the request.
               schema:
@@ -1699,6 +2212,26 @@ paths:
                 - error
                 type: object
           description: answers a ConnectionFailed capture failure
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '503':
           content:
             application/json:
@@ -1734,6 +2267,25 @@ paths:
                 type: object
           description: answers a BotasaurusConnectionFailed capture failure
           headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             Retry-After:
               description: The number of seconds to wait before retrying the request.
               schema:
@@ -1773,6 +2325,25 @@ paths:
                 type: object
           description: answers 504 when the page fetch times out
           headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             Retry-After:
               description: The number of seconds to wait before retrying the request.
               schema:
@@ -1865,6 +2436,26 @@ paths:
                 - data
                 type: object
           description: returns a successful report and exportable YAML
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '400':
           content:
             application/json:
@@ -1899,6 +2490,26 @@ paths:
                 - error
                 type: object
           description: rejects a malformed body
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '401':
           content:
             application/json:
@@ -1933,6 +2544,26 @@ paths:
                 - error
                 type: object
           description: requires authentication
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '403':
           content:
             application/json:
@@ -1967,6 +2598,26 @@ paths:
                 - error
                 type: object
           description: is forbidden while the customize is disabled
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '429':
           content:
             application/json:
@@ -2002,6 +2653,25 @@ paths:
                 type: object
           description: is rate limited
           headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             Retry-After:
               description: The number of seconds to wait before retrying the request.
               schema:
@@ -2042,6 +2712,25 @@ paths:
                 to get a 304.
               schema:
                 type: string
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             X-Html2rss-Stale:
               description: Present (true) when the refetch failed with a server error
                 and this is the last good copy, served for at most one feed TTL after
@@ -2059,6 +2748,25 @@ paths:
                 to get a 304.
               schema:
                 type: string
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             X-Html2rss-Stale:
               description: Present (true) when the refetch failed with a server error
                 and this is the last good copy, served for at most one feed TTL after
@@ -2073,6 +2781,26 @@ paths:
               schema:
                 type: string
           description: returns bad request when the request cannot be parsed
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '401':
           content:
             text/plain:
@@ -2080,6 +2808,26 @@ paths:
               schema:
                 type: string
           description: returns unauthorized for invalid tokens
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '403':
           content:
             text/plain:
@@ -2087,6 +2835,26 @@ paths:
               schema:
                 type: string
           description: returns forbidden when auto source is disabled
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '422':
           content:
             text/plain:
@@ -2096,6 +2864,26 @@ paths:
                 type: string
           description: returns 422 for empty extraction, or FEED_RECREATE_REQUIRED
             when the token predates the current parser and must be recreated
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '429':
           content:
             text/plain:
@@ -2104,6 +2892,25 @@ paths:
                 type: string
           description: returns 429 when rate limit is exceeded
           headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             Retry-After:
               description: The number of seconds to wait before retrying the request.
               schema:
@@ -2115,12 +2922,52 @@ paths:
               schema:
                 type: string
           description: returns non-cacheable feed errors when service generation fails
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '502':
           content:
             text/plain:
               schema:
                 type: string
           description: answers 502 when core raises MalformedResponse
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
         '503':
           content:
             text/plain:
@@ -2129,6 +2976,25 @@ paths:
                 type: string
           description: returns 503 when the scraper queue times out
           headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             Retry-After:
               description: The number of seconds to wait before retrying the request.
               schema:
@@ -2141,6 +3007,25 @@ paths:
                 type: string
           description: returns 504 when the gateway times out
           headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
             Retry-After:
               description: The number of seconds to wait before retrying the request.
               schema:
@@ -2402,6 +3287,26 @@ paths:
                 - meta
                 type: object
           description: returns available strategies
+          headers:
+            RateLimit-Limit:
+              description: Requests a client may make per window. Sent when rate limiting
+                is enabled, except on responses a shared cache may store; counted
+                per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests left in the current window; a live fetch costs
+                more than one. Sent when rate limiting is enabled, except on responses
+                a shared cache may store; counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the next request is admitted, or until the
+                oldest request leaves the window while requests remain. Sent when
+                rate limiting is enabled, except on responses a shared cache may store;
+                counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).
+              schema:
+                type: integer
       security:
       - {}
       summary: List extraction strategies

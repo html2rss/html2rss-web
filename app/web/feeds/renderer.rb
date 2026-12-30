@@ -52,6 +52,25 @@ module Html2rss
           # @return [void]
           def vary_on_navigation(response) = vary(response, 'Sec-Fetch-Dest', 'Sec-Fetch-Mode')
 
+          # Adds fields to the Vary header, keeping those already set.
+          #
+          # @param response [Rack::Response]
+          # @param fields [Array<String>]
+          # @return [void]
+          def vary(response, *fields)
+            existing = response['Vary'].to_s.split(',').map(&:strip).reject(&:empty?)
+            response['Vary'] = (existing + fields).to_set.join(', ')
+          end
+
+          # Forbids any cache from storing the response.
+          #
+          # @param response [Rack::Response]
+          # @return [void]
+          def expires_now(response)
+            response['Expires'] = '0'
+            response['Cache-Control'] = 'private,max-age=0,no-cache,no-store,must-revalidate'
+          end
+
           private
 
           # @param response [Rack::Response]
@@ -160,21 +179,6 @@ module Html2rss
             cache_value = "max-age=#{seconds}"
             cache_value += ",#{cache_control}" if cache_control
             response['Cache-Control'] = cache_value
-          end
-
-          # @param response [Rack::Response]
-          # @return [void]
-          def expires_now(response)
-            response['Expires'] = '0'
-            response['Cache-Control'] = 'private,max-age=0,no-cache,no-store,must-revalidate'
-          end
-
-          # @param response [Rack::Response]
-          # @param fields [Array<String>]
-          # @return [void]
-          def vary(response, *fields)
-            existing = response['Vary'].to_s.split(',').map(&:strip).reject(&:empty?)
-            response['Vary'] = (existing + fields).to_set.join(', ')
           end
 
           # @param response [Rack::Response]

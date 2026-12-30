@@ -8,7 +8,9 @@ module Html2rss
   module Web
     ##
     # Rack middleware providing IP-based rate limiting with fiber-native tracking,
-    # automated pruning, and standardized 429 error formatting.
+    # automated pruning, and standardized 429 error formatting. Every governed response a shared
+    # cache may not store advertises the client's quota in the RateLimit-Limit, -Remaining and -Reset
+    # fields (draft-ietf-httpapi-ratelimit-headers-06). A slot taken at second t frees at t + window.
     class RateLimiter
       # Slots a POST that fetches a live page consumes; a static read costs one.
       LIVE_FETCH_COST = 5
@@ -36,7 +38,18 @@ module Html2rss
           expire(now - window_seconds)
           return admit(now, cost) if @timestamps.size < max_requests
 
-          [true, [1, @timestamps.first + window_seconds - now].max]
+          [true, reset_after(now, window_seconds, max_requests)]
+        end
+
+        # Reports the quota left after the last recorded request.
+        #
+        # @param now [Integer]
+        # @param window_seconds [Integer]
+        # @param max_requests [Integer]
+        # @return [Array<(Integer, Integer)>] remaining slots and seconds until the next request is admitted,
+        #   or until the oldest slot frees while slots remain.
+        def quota(now, window_seconds, max_requests)
+          [[max_requests - @timestamps.size, 0].max, reset_after(now, window_seconds, max_requests)]
         end
 
         # Prunes expired timestamps and deletes the key from history if empty.
@@ -55,7 +68,7 @@ module Html2rss
         # @param window_start [Integer]
         # @return [void]
         def expire(window_start)
-          @timestamps.reject! { it < window_start }
+          @timestamps.reject! { it <= window_start }
         end
 
         # @param now [Integer]
@@ -64,6 +77,18 @@ module Html2rss
         def admit(now, cost)
           @timestamps.concat([now] * cost)
           [false, 0]
+        end
+
+        # Seconds until enough slots free for one more request: a costed request can overrun the
+        # budget, so the slot at index size - max is the last that must expire. At least one second,
+        # since the quota of a slow request is reported after the window may have passed.
+        #
+        # @param now [Integer]
+        # @param window_seconds [Integer]
+        # @param max_requests [Integer]
+        # @return [Integer]
+        def reset_after(now, window_seconds, max_requests)
+          [1, @timestamps.fetch([@timestamps.size - max_requests, 0].max) + window_seconds - now].max
         end
       end
 
@@ -81,11 +106,11 @@ module Html2rss
 
         request = Rack::Request.new(env)
         path = Rack::Utils.clean_path_info(request.path_info)
-        unless RequestTarget::RATE_LIMIT_EXEMPT.match?(path)
-          retry_after = retry_after_for(request.ip, live_fetch_cost(request, path))
-        end
+        return @app.call(env) if RequestTarget::RATE_LIMIT_EXEMPT.match?(path)
 
-        retry_after ? reject(env, request, path, retry_after) : @app.call(env)
+        track, retry_after = record(request.ip, live_fetch_cost(request, path))
+        status, headers, body = retry_after ? reject(env, request, path, retry_after) : @app.call(env)
+        [status, headers.merge(quota_headers(track, headers)), body]
       end
 
       private
@@ -94,14 +119,38 @@ module Html2rss
       #
       # @param client_key [String]
       # @param cost [Integer] slots this request consumes
-      # @return [Integer, nil] seconds to wait when the limit is exceeded.
-      def retry_after_for(client_key, cost)
+      # @return [Array<(RequestTrack, Integer, nil)>] the client's track, and seconds to wait when the
+      #   limit is exceeded.
+      def record(client_key, cost)
         prune_history_if_needed
         track = (@history[client_key] ||= RequestTrack.new)
         limited, retry_after = track.record_and_check_limit(
           Time.now.to_i, Flags.rate_limit_window_seconds, Flags.rate_limit_max_requests, cost:
         )
-        retry_after if limited
+        [track, (retry_after if limited)]
+      end
+
+      # Builds the RateLimit fields once the response is ready, so a slow request reports a current reset.
+      # None for a response a shared cache may store, which would replay one client's quota to others.
+      #
+      # @param track [RequestTrack]
+      # @param headers [Hash{String => String}] the response headers
+      # @return [Hash{String => String}]
+      def quota_headers(track, headers)
+        return {} if shared_cacheable?(headers)
+
+        max_requests = Flags.rate_limit_max_requests
+        remaining, reset = track.quota(Time.now.to_i, Flags.rate_limit_window_seconds, max_requests)
+        { 'ratelimit-limit' => max_requests.to_s, 'ratelimit-remaining' => remaining.to_s,
+          'ratelimit-reset' => reset.to_s }
+      end
+
+      # @param headers [Hash{String => String}]
+      # @return [Boolean]
+      def shared_cacheable?(headers)
+        headers.any? do |name, value|
+          name.casecmp?('cache-control') && value.split(',').any? { it.strip.casecmp?('public') }
+        end
       end
 
       # @param request [Rack::Request]

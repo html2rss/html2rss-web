@@ -4,7 +4,7 @@ module Html2rss
   module Web
     module Routes
       ##
-      # Mounts the root page and legacy feed paths.
+      # Mounts legacy static feed paths; any other GET is a 404.
       module FeedPages
         class << self
           # True for GET paths that the legacy static feed router serves.
@@ -14,10 +14,8 @@ module Html2rss
           def feed_path?(path) = feed_name_ok?(path.to_s.delete_prefix('/'))
 
           # @param router [Roda::RodaRequest]
-          # @param index_renderer [#call]
           # @return [void]
-          def call(router, index_renderer:)
-            router.root { index_renderer.call(router) }
+          def call(router)
             router.get { serve_static_feed(router) }
           end
 
@@ -30,9 +28,10 @@ module Html2rss
           end
 
           # @param router [Roda::RodaRequest]
-          # @return [String, nil]
+          # @return [String]
+          # @raise [NotFoundError] when the path names no feed, so the 404 is negotiated like any other.
           def serve_static_feed(router)
-            return unless feed_path?(router.path_info)
+            raise NotFoundError unless feed_path?(router.path_info)
 
             router.env[RequestTarget::ENV_KEY] = RequestTarget::FEED
             Feeds::Responder.call(

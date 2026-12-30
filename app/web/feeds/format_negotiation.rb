@@ -30,6 +30,9 @@ module Html2rss
           'text/xml'
         ].freeze
 
+        # Ranks below every score {best_score} returns.
+        UNMATCHED_SCORE = [0.0, -1, -Float::INFINITY].freeze
+
         class << self
           # Negotiates RSS vs JSON Feed for a request (path extension, then Accept).
           #
@@ -61,6 +64,17 @@ module Html2rss
           # @return [String]
           def request_path(request)
             request.path_info
+          end
+
+          # Picks the offer the Accept header ranks highest. The first offer is the default: it wins ties,
+          # wildcards and a missing header, so only an explicit preference selects another offer.
+          #
+          # @param request [Rack::Request]
+          # @param offers [Array<String>] media types, default first
+          # @return [String]
+          def preferred_media_type(request, offers)
+            media_ranges = parse_accept(accept_header(request))
+            offers.max_by { |offer| offer_score(media_ranges, offer) || UNMATCHED_SCORE }
           end
 
           private
@@ -129,6 +143,17 @@ module Html2rss
             Float(raw_value).clamp(0.0, 1.0)
           rescue ArgumentError
             1.0
+          end
+
+          # The most specific range that matches the offer sets its quality (RFC 9110 §12.5.1), so
+          # +text/html;q=0, */*+ refuses HTML.
+          #
+          # @param media_ranges [Array<Html2rss::Web::Feeds::FormatNegotiation::MediaRange>]
+          # @param offer [String]
+          # @return [Array(Float, Integer, Integer), nil] nil when no range accepts the offer
+          def offer_score(media_ranges, offer)
+            range = media_ranges.select { it.matches?(offer) }.max_by(&:specificity)
+            [range.quality, range.specificity, -range.position] if range&.quality&.positive?
           end
 
           # @param media_ranges [Array<Html2rss::Web::Feeds::FormatNegotiation::MediaRange>]
