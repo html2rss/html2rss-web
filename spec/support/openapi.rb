@@ -62,11 +62,16 @@ if ENV['OPENAPI']
       }
     }.freeze
     feed_header_statuses = %w[200 304].freeze
+    rate_limit_scope = 'Sent when rate limiting is enabled, except on responses a shared cache may store; ' \
+                       'counted per worker process (draft-ietf-httpapi-ratelimit-headers-06).'
     rate_limit_headers = {
-      'RateLimit-Limit' => 'Requests a client may make per window, when rate limiting is enabled.',
+      'RateLimit-Limit' => 'Requests a client may make per window.',
       'RateLimit-Remaining' => 'Requests left in the current window; a live fetch costs more than one.',
-      'RateLimit-Reset' => 'Seconds until the window frees capacity again.'
-    }.transform_values { |description| { 'description' => description, 'schema' => { 'type' => 'integer' } } }.freeze
+      'RateLimit-Reset' => 'Seconds until the next request is admitted, or until the oldest request ' \
+                           'leaves the window while requests remain.'
+    }.transform_values do |description|
+      { 'description' => "#{description} #{rate_limit_scope}", 'schema' => { 'type' => 'integer' } }
+    end.freeze
 
     stringify = lambda do |value|
       case value

@@ -169,6 +169,59 @@ RSpec.describe Html2rss::Web::RateLimiter do
       expect(response['Retry-After']).to eq('7')
     end
 
+    it 'admits a client that waits exactly the reset', :aggregate_failures do
+      3.times { request_builder.get('/api/v1/feeds') }
+      allow(Time).to receive(:now).and_return(Time.at(now + 3))
+      reset = request_builder.get('/api/v1/feeds')['RateLimit-Reset'].to_i
+
+      allow(Time).to receive(:now).and_return(Time.at(now + 3 + reset - 1))
+      expect(request_builder.get('/api/v1/feeds').status).to eq(429)
+      allow(Time).to receive(:now).and_return(Time.at(now + 3 + reset))
+      expect(request_builder.get('/api/v1/feeds').status).to eq(200)
+    end
+
+    it 'waits past the oldest slot when a live fetch overran the budget', :aggregate_failures do
+      request_builder.get('/api/v1/feeds')
+      allow(Time).to receive(:now).and_return(Time.at(now + 1))
+      request_builder.post('/api/v1/feeds')
+      allow(Time).to receive(:now).and_return(Time.at(now + 2))
+      response = request_builder.get('/api/v1/feeds')
+
+      expect([response.status, response['Retry-After'], response['RateLimit-Reset']]).to eq([429, '9', '9'])
+      allow(Time).to receive(:now).and_return(Time.at(now + 10))
+      expect(request_builder.get('/api/v1/feeds').status).to eq(429)
+      allow(Time).to receive(:now).and_return(Time.at(now + 11))
+      expect(request_builder.get('/api/v1/feeds').status).to eq(200)
+    end
+
+    it 'reports the reset as of when the app answered', :aggregate_failures do
+      slow = lambda do |seconds|
+        lambda do |_env|
+          allow(Time).to receive(:now).and_return(Time.at(now + seconds))
+          [200, {}, ['ok']]
+        end
+      end
+
+      expect(quota.call(Rack::MockRequest.new(described_class.new(slow.call(4))).get('/x'))).to eq(%w[3 2 6])
+      expect(quota.call(Rack::MockRequest.new(described_class.new(slow.call(15))).get('/x'))).to eq(%w[3 2 1])
+    end
+
+    it 'omits the quota on responses a shared cache may store', :aggregate_failures do
+      respond = lambda do |cache_control, name: 'cache-control'|
+        limiter = described_class.new(->(_env) { [200, { name => cache_control }, ['ok']] })
+        response = Rack::MockRequest.new(limiter).get('/api/v1/feeds/abc')
+        [response.status, response.body, *quota.call(response)]
+      end
+
+      expect(respond.call('max-age=60,public')).to eq([200, 'ok', nil, nil, nil])
+      expect(respond.call('max-age=60, public')).to eq([200, 'ok', nil, nil, nil])
+      expect(respond.call('public ,max-age=60')).to eq([200, 'ok', nil, nil, nil])
+      expect(respond.call('public', name: 'x-visibility')).to eq([200, 'ok', '3', '2', '10'])
+      expect(respond.call('Public')).to eq([200, 'ok', nil, nil, nil])
+      expect(respond.call('private,max-age=0,no-cache')).to eq([200, 'ok', '3', '2', '10'])
+      expect(respond.call('max-age=60, publicity')).to eq([200, 'ok', '3', '2', '10'])
+    end
+
     it 'advertises the quota on unknown paths the app answers with 404', :aggregate_failures do
       limiter = described_class.new(->(_env) { [404, { 'content-type' => 'application/json' }, ['{}']] })
       response = Rack::MockRequest.new(limiter).get('/anc-web-audit-no-such-api')
@@ -212,23 +265,33 @@ RSpec.describe Html2rss::Web::RateLimiter do
       expect(track.record_and_check_limit(101, 10, 3)).to eq([true, 9])
     end
 
-    it 'keeps timestamps exactly at the window start and drops older ones', :aggregate_failures do
+    it 'frees a slot exactly window_seconds after it was taken', :aggregate_failures do
       track.record_and_check_limit(100, 10, 1)
 
-      expect(track.record_and_check_limit(110, 10, 1)).to eq([true, 1])
-      expect(track.record_and_check_limit(111, 10, 1)).to eq([false, 0])
+      expect(track.record_and_check_limit(109, 10, 1)).to eq([true, 1])
+      expect(track.record_and_check_limit(110, 10, 1)).to eq([false, 0])
     end
 
     it 'limits when the stored timestamps already exceed a lowered maximum' do
       3.times { |i| track.record_and_check_limit(100 + i, 10, 5) }
 
-      expect(track.record_and_check_limit(103, 10, 2)).to eq([true, 7])
+      expect(track.record_and_check_limit(103, 10, 2)).to eq([true, 8])
     end
 
-    it 'reports at least one second of retry_after' do
+    it 'reports at least one second of reset when asked after the window passed' do
       track.record_and_check_limit(100, 10, 1)
 
-      expect(track.record_and_check_limit(110, 10, 1).last).to eq(1)
+      expect(track.quota(115, 10, 1)).to eq([0, 1])
+    end
+
+    it 'reports the reset of the slot that admits the next request after an overrun', :aggregate_failures do
+      track.record_and_check_limit(100, 10, 3)
+      track.record_and_check_limit(101, 10, 3, cost: 5)
+
+      expect(track.record_and_check_limit(102, 10, 3)).to eq([true, 9])
+      expect(track.quota(102, 10, 3)).to eq([0, 9])
+      expect(track.record_and_check_limit(110, 10, 3)).to eq([true, 1])
+      expect(track.record_and_check_limit(111, 10, 3)).to eq([false, 0])
     end
 
     it 'does not record rejected requests', :aggregate_failures do
