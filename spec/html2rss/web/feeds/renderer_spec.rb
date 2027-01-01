@@ -171,7 +171,8 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
         Html2rss::Status,
         selected_strategy: :default,
         strategy_attempts: [
-          { strategy: :default, items_count: 5, transport_meta: { 'render_ms' => 120, 'request_id' => 'req-abc' } }
+          { strategy: :default, items_count: 5,
+            transport_meta: { 'render_ms' => 120, 'request_id' => 'req-abc.0a1b2c3d' } }
         ]
       )
       allow(mock_feed_result).to receive(:status).and_return(status_double)
@@ -180,7 +181,7 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
 
       expect(resp['X-Html2rss-Strategy']).to eq('default')
       expect(resp['X-Html2rss-Render-Ms']).to eq('120')
-      expect(resp['X-Html2rss-Request-Id']).to eq('req-abc')
+      expect(resp['X-Html2rss-Request-Id']).to eq('req-abc.0a1b2c3d')
     end
 
     it 'returns json feed when rss is refused by Accept' do
@@ -236,13 +237,24 @@ RSpec.describe Html2rss::Web::Feeds::Renderer do
 
     it 'falls back to result diagnostics when the feed has no status', :aggregate_failures do
       allow(mock_feed_result).to receive(:status).and_return(nil)
-      diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.new(render_ms: 0, request_id: 'rid-1')
+      diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.new(render_ms: 0, request_id: 'rid-1.0a1b2c3d')
       response = Rack::Response.new
       described_class.render(ok_result.with(diagnostics:), response:, request:)
 
       expect(response['X-Html2rss-Render-Ms']).to eq('0')
-      expect(response['X-Html2rss-Request-Id']).to eq('rid-1')
+      expect(response['X-Html2rss-Request-Id']).to eq('rid-1.0a1b2c3d')
       expect(response['X-Html2rss-Strategy']).to be_nil
+    end
+
+    it 'omits the scraper request ID from a result this request did not fetch', :aggregate_failures do
+      allow(mock_feed_result).to receive(:status).and_return(nil)
+      diagnostics = Html2rss::Web::ErrorClassifier::Diagnostics.new(request_id: 'rid-1.0a1b2c3d')
+      %i[hit coalesced stale].each do |cache_status|
+        response = Rack::Response.new
+        described_class.render(ok_result.with(diagnostics:, cache_status:), response:, request:)
+
+        expect(response['X-Html2rss-Request-Id']).to be_nil
+      end
     end
   end
 

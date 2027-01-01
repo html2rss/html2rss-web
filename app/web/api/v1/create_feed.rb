@@ -82,7 +82,7 @@ module Html2rss
               raise run.error if run.error
 
               # A schema failure carries no error object; core raises its own error before any fetch.
-              Html2rss.feed_result(config)
+              Html2rss.feed_result(config, request_id: RequestContext.request_id)
             end
 
             # Signs the validated Customize claims (strategy, selectors, options) beside the URL.

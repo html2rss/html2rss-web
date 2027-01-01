@@ -63,23 +63,21 @@ RSpec.describe Html2rss::Web::RequestContextMiddleware do
       expect(context.strategy).to be_nil
     end
 
-    it 'bounds the request id and returns the same value that is logged', :aggregate_failures do
-      response = Rack::MockRequest.new(described_class.new(app)).get('/', 'HTTP_X_REQUEST_ID' => 'r' * 5_000)
-
-      expect(context.request_id).to end_with('...[truncated]')
-      expect(response['X-Request-Id']).to eq(context.request_id)
-    end
-
-    it 'keeps printable characters only in the request id', :aggregate_failures do
+    it 'replaces an inbound id outside core\'s request id rule with a minted one', :aggregate_failures do
       mock = Rack::MockRequest.new(described_class.new(app))
 
-      response = mock.get('/', 'HTTP_X_REQUEST_ID' => "ab\r\ncd\te\x00f")
-      expect(context.request_id).to eq('abcdef')
-      expect(response['X-Request-Id']).to eq('abcdef')
+      ['r' * 120, "ab\r\ncd", 'a..b', 'abc.', "caf\u00e9", "ab\xFF".dup.force_encoding('UTF-8'), ' abc-123 ',
+       'a/b'].each do |inbound|
+        response = mock.get('/', 'HTTP_X_REQUEST_ID' => inbound)
+        expect(context.request_id).to match(/\A\h{16}\z/).and match(Html2rss::RequestService::Context::REQUEST_ID_FORMAT)
+        expect(response['X-Request-Id']).to eq(context.request_id)
+      end
+    end
 
-      response = mock.get('/', 'HTTP_X_REQUEST_ID' => "\r\n\t")
-      expect(context.request_id).to match(/\A\h{16}\z/)
-      expect(response['X-Request-Id']).to eq(context.request_id)
+    it 'keeps an inbound id that core forwards to the scraper' do
+      Rack::MockRequest.new(described_class.new(app)).get('/', 'HTTP_X_REQUEST_ID' => 'r' * 119)
+
+      expect(context.request_id).to eq('r' * 119)
     end
 
     it 'survives a path with invalid bytes', :aggregate_failures do
@@ -169,13 +167,6 @@ RSpec.describe Html2rss::Web::RequestContextMiddleware do
 
     it 'echoes an incoming id into the context and the response header', :aggregate_failures do
       response = get('HTTP_X_REQUEST_ID' => 'abc-123')
-
-      expect(response.body).to eq('abc-123')
-      expect(response['X-Request-Id']).to eq('abc-123')
-    end
-
-    it 'strips whitespace around an incoming id', :aggregate_failures do
-      response = get('HTTP_X_REQUEST_ID' => "  abc-123 \t")
 
       expect(response.body).to eq('abc-123')
       expect(response['X-Request-Id']).to eq('abc-123')

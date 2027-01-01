@@ -12,6 +12,7 @@ module Html2rss
       API_ROOT = RequestTarget::API_ROOT_PATH
       HEALTH_PATHS = Set["#{API_ROOT}/health", "#{API_ROOT}/health/live", "#{API_ROOT}/health/ready"].freeze
       FEED_RENDER_PATH = %r{\A#{Regexp.escape(RequestTarget::FEEDS_PATH)}/[^/]+\z}
+      REQUEST_ID_FORMAT = Html2rss::RequestService::Context::REQUEST_ID_FORMAT
 
       # @param app [#call]
       def initialize(app)
@@ -32,18 +33,17 @@ module Html2rss
 
       private
 
+      # Keeps an inbound +X-Request-Id+ that core forwards to the scraper (so a proxy's ID joins web, core and
+      # scraper logs) and mints one otherwise; never passes any other client value on.
+      #
       # @param request [Rack::Request]
-      # @return [String]
+      # @return [String] an ID matching core's request ID rule
       def request_id_for(request)
-        incoming = LogSanitizer.truncate(printable(request.get_header('HTTP_X_REQUEST_ID')))
-        return incoming unless incoming.empty?
+        incoming = request.get_header('HTTP_X_REQUEST_ID')
+        return incoming if incoming&.ascii_only? && REQUEST_ID_FORMAT.match?(incoming)
 
         SecureRandom.hex(8)
       end
-
-      # @param value [Object]
-      # @return [String] +value+ without control or other non-printable characters
-      def printable(value) = LogSanitizer.scrub(value).gsub(/[^[:print:]]/, '').strip
 
       # Reads the query only: parsing the body here would fail on uploads the client cut short.
       #

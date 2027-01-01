@@ -23,6 +23,15 @@ RSpec.describe Html2rss::Web::RequestContext do
     end
   end
 
+  describe '.request_id' do
+    it 'returns the current request id, nil without a context', :aggregate_failures do
+      expect(described_class.request_id).to be_nil
+
+      described_class.set!(context)
+      expect(described_class.request_id).to eq('req-1')
+    end
+  end
+
   describe '.clear!' do
     it 'removes the context and returns nil', :aggregate_failures do
       described_class.set!(context)

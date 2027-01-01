@@ -25,6 +25,11 @@ module Html2rss
         # @return [Context, nil]
         def current = Fiber[:request_context]
 
+        # The ID web passes to core, which forwards it to the scraper; nil outside a request.
+        #
+        # @return [String, nil]
+        def request_id = current&.request_id
+
         # @return [Hash{Symbol=>Object}]
         def current_h = current&.then { context_hash(it).compact } || {}
 

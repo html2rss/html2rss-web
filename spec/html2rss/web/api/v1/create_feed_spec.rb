@@ -194,7 +194,7 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
 
       it 'lets core raise its own error for a schema failure' do
         allow(run).to receive_messages(feed_result: nil, error: nil)
-        allow(Html2rss).to receive(:feed_result).with(config).and_raise(Html2rss::ConfigError, 'bad')
+        allow(Html2rss).to receive(:feed_result).with(config, request_id: nil).and_raise(Html2rss::ConfigError, 'bad')
 
         expect { described_class.call(request) }.to raise_error(Html2rss::ConfigError, 'bad')
       end
@@ -233,7 +233,7 @@ RSpec.describe Html2rss::Web::Api::V1::CreateFeed do
 
       it 'lets core raise its own error for a schema failure', :aggregate_failures do
         allow(run).to receive_messages(feed_result: nil, error: nil)
-        allow(Html2rss).to receive(:feed_result).with(config).and_raise(Html2rss::ConfigError, 'bad')
+        allow(Html2rss).to receive(:feed_result).with(config, request_id: nil).and_raise(Html2rss::ConfigError, 'bad')
         allow(Html2rss::Web::Feeds::Service).to receive(:call) { |_source, &extract| extract.call(config) }
 
         expect { described_class.call(request) }.to raise_error(Html2rss::ConfigError, 'bad')
